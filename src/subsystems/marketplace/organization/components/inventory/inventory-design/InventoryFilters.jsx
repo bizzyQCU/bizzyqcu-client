@@ -17,7 +17,7 @@ export default function InventoryFilters({
   return (
     <section
       aria-label="Filter inventory"
-      className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2.5 lg:flex-row lg:items-center"
+      className="relative z-20 flex flex-col gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 lg:flex-row lg:items-center"
     >
       <label className="relative flex-1">
         <span className="sr-only">Search products</span>
@@ -27,7 +27,7 @@ export default function InventoryFilters({
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search by product name, SKU, or category..."
-          className="inv-search h-[38px] w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-8 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-[#1a6fb5] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1a6fb5]/20"
+          className="inv-search h-[38px] w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-8 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-[#0284C7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284C7]/20"
         />
         {search && (
           <button type="button" onClick={() => onSearchChange('')} aria-label="Clear search"

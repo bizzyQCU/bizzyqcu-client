@@ -7,20 +7,10 @@ const sellerHighlights = [
   { icon: 'storefront', label: 'Verified Seller Portal' },
 ];
 
-export default function SellerShowcase({ badge = 'CAMPUS VENTURES' }) {
+export default function SellerShowcase() {
   return (
     <section className="hidden lg:flex flex-col items-center text-center" aria-label="Seller Portal Overview">
-      <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#F4EB6C]/45 border border-[#FFD444] dark:bg-amber-500/10 dark:border-amber-400/25 dark:backdrop-blur-md shadow-sm">
-        <span className="relative flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#0284C7] dark:bg-amber-400 opacity-75" />
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0284C7] dark:bg-amber-400" />
-        </span>
-        <p className="text-xs font-bold tracking-wider uppercase text-slate-900 dark:text-amber-300">
-          Seller Hub <span className="text-[#0369A1] dark:text-amber-400/50 mx-1">·</span> {badge}
-        </p>
-      </div>
-
-      <h2 className="mt-4 text-4xl xl:text-[44px] font-black tracking-tight leading-[1.1] text-slate-900 dark:text-white">
+      <h2 className="text-4xl xl:text-[44px] font-black tracking-tight leading-[1.1] text-slate-900 dark:text-white">
         Grow your venture
         <span className="block shine-text">right on campus.</span>
       </h2>

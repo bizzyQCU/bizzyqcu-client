@@ -81,8 +81,15 @@ export default function MessageWidget() {
     function onDown(e) {
       if (panelRef.current && !panelRef.current.contains(e.target)) close();
     }
+    function onKey(e) {
+      if (e.key === "Escape") close();
+    }
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [open, closing]);
 
   const isSupport = activeId === SUPPORT;
@@ -326,7 +333,7 @@ export default function MessageWidget() {
                     ? "Type your message..."
                     : `Message ${activeContact?.name ?? "seller"}...`
                 }
-                aria-label="Message"
+                aria-label={isSupport ? "Message BizzyQCU support" : `Message ${activeContact?.name ?? "seller"}`}
                 className="flex-1 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:border-sky-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 disabled:cursor-not-allowed disabled:opacity-50"
               />
               <button

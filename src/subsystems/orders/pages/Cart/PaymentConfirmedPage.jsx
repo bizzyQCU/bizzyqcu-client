@@ -50,11 +50,11 @@ export default function PaymentConfirmedPage() {
 
   return (
     <div className="flex justify-center py-6">
-      <div className="flex w-full max-w-[540px] flex-col items-center rounded-2xl border border-slate-200/90 bg-white dark:bg-slate-900 p-8 text-center shadow-sm">
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#0284C7] text-white shadow-sm">
+      <div className="flex w-full max-w-[540px] flex-col items-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center shadow-sm">
+        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm">
           <Icon name="check" className="h-8 w-8" strokeWidth={3} />
         </div>
-        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-sky-100 bg-sky-50 dark:bg-sky-950/40 px-3 py-1 text-xs font-semibold text-[#0284C7]">
+        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-3 py-1 text-xs font-semibold text-[#0284C7] dark:text-sky-300">
           <Icon name="check" className="h-3.5 w-3.5" strokeWidth={2.5} />
           <span>{isCash ? "Order placed" : "Payment confirmed"}</span>
         </div>
@@ -66,13 +66,13 @@ export default function PaymentConfirmedPage() {
         <div className="mb-6 w-full space-y-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 text-left shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-[#0369A1]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 dark:bg-sky-950/60 text-xs font-bold text-[#0369A1] dark:text-sky-300">
                 {storeInitials}
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-sm font-bold text-slate-900 dark:text-slate-100">{storeName}</span>
-                  <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-[#0284C7]">
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 px-2 py-0.5 text-[10px] font-semibold text-[#0284C7] dark:text-sky-300">
                     <VerifiedSeal className="h-3.5 w-3.5" />
                     Verified QCU
                   </span>
@@ -114,17 +114,17 @@ export default function PaymentConfirmedPage() {
         </div>
 
         <div className="mb-6 flex w-full items-center justify-between gap-3">
-          <Link to="/marketplace" className="flex-1 rounded-full border-[1.5px] border-[#8ACFF8] bg-white dark:bg-slate-900 px-4 py-2.5 text-center text-xs font-semibold text-[#0369A1] transition hover:bg-sky-50 dark:hover:bg-sky-950/40">
+          <Link to="/marketplace" className="flex-1 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-center text-xs font-semibold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40">
             Back to marketplace
           </Link>
-          <Link to={order?.id ? `/orders/${order.id}` : "/orders"} className="flex-1 rounded-full bg-[#0284C7] px-4 py-2.5 text-center text-xs font-semibold text-white shadow-sm transition hover:bg-[#0369A1]">
+          <Link to={order?.id ? `/orders/${order.id}` : "/orders"} className="flex-1 rounded-full bg-[#0284C7] dark:bg-amber-400 px-4 py-2.5 text-center text-xs font-semibold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#0369A1] dark:hover:bg-amber-300">
             Track order
           </Link>
         </div>
 
         <p className="text-xs text-slate-400 dark:text-slate-500">
           Need help with this purchase?{" "}
-          <Link to="/messages" className="font-semibold text-[#0284C7] hover:text-[#0369A1] hover:underline">Visit Help &amp; Support</Link>
+          <Link to="/messages" className="font-semibold text-[#0284C7] dark:text-sky-400 hover:underline">Visit Help &amp; Support</Link>
         </p>
       </div>
     </div>

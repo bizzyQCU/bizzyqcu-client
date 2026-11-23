@@ -10,6 +10,9 @@ import {
   uploadMultipleFiles,
   getErrorMessage,
 } from "../../../api";
+import { toast } from "../../../../../components/toast";
+import { DEMO_PRODUCTS } from "../../../../../lib/demoData.js";
+import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 import {
   deleteProductImages,
   getProductImages,
@@ -52,12 +55,13 @@ function normaliseProduct(raw) {
 }
 
 export function useProducts() {
+  const brand = useSellerBrand();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [storeInfo, setStoreInfo] = useState({
     id: null,
-    name: "Organization Store",
-    pickupLocation: "Campus Store / Booth",
+    name: brand.defaultStoreName,
+    pickupLocation: brand.defaultPickupLocation,
   });
 
   const [loading, setLoading] = useState(true);
@@ -90,8 +94,8 @@ export function useProducts() {
       if (store && store.id) {
         setStoreInfo({
           id: store.id,
-          name: store.name || "Organization Store",
-          pickupLocation: store.pickupLocation || "Campus Store / Booth",
+          name: store.name || brand.defaultStoreName,
+          pickupLocation: store.pickupLocation || brand.defaultPickupLocation,
         });
         return store;
       }
@@ -99,7 +103,7 @@ export function useProducts() {
       console.warn("Could not fetch seller store profile from backend:", err);
     }
     return null;
-  }, []);
+  }, [brand.defaultStoreName, brand.defaultPickupLocation]);
 
   // 2. Fetch Categories from backend (GET /marketplace/categories)
   const fetchCategories = useCallback(async () => {
@@ -146,8 +150,18 @@ export function useProducts() {
       setProducts(hydrated);
     } catch (err) {
       console.warn("Failed to fetch seller products from backend:", err);
-      setError(getErrorMessage(err));
-      setProducts([]);
+      const msg = getErrorMessage(err, "Unable to fetch live seller products.");
+      setError(msg);
+      toast.error(msg);
+      setProducts(
+        DEMO_PRODUCTS.map((p) =>
+          normaliseProduct({
+            ...p,
+            categoryName: p.category,
+            approvalStatus: "APPROVED",
+          })
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -296,6 +310,17 @@ export function useProducts() {
     setCurrentPage(1);
   }, []);
 
+  // Reset page when search or sort changes so results never strand on an empty page
+  const handleSetSearchTerm = useCallback((val) => {
+    setSearchTerm(val);
+    setCurrentPage(1);
+  }, []);
+
+  const handleSetSortBy = useCallback((val) => {
+    setSortBy(val);
+    setCurrentPage(1);
+  }, []);
+
   // Change page
   const handlePageChange = useCallback(
     (pageNumber) => {
@@ -349,12 +374,12 @@ export function useProducts() {
             typeof u === "string" &&
             (u.startsWith("http://") || u.startsWith("https://"))
         );
+        const fallbackPlaceholderUrl =
+          typeof window !== "undefined"
+            ? `${window.location.origin}/logo-clear.png`
+            : "http://localhost/logo-clear.png";
         const backendImageUrls =
-          validHttpUrls.length > 0
-            ? validHttpUrls
-            : [
-                "https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=600&q=80",
-              ];
+          validHttpUrls.length > 0 ? validHttpUrls : [fallbackPlaceholderUrl];
 
         // 3. POST /marketplace/products
         const payload = {
@@ -398,10 +423,12 @@ export function useProducts() {
 
         setProducts((prev) => [created, ...prev]);
         setCurrentPage(1);
+        toast.success(`Added "${created.name}" to your catalog.`);
         return created;
       } catch (err) {
         const msg = getErrorMessage(err);
         setActionError(msg);
+        toast.error(msg);
         throw err;
       } finally {
         setActionLoading(false);
@@ -440,12 +467,12 @@ export function useProducts() {
             typeof u === "string" &&
             (u.startsWith("http://") || u.startsWith("https://"))
         );
+        const fallbackPlaceholderUrl =
+          typeof window !== "undefined"
+            ? `${window.location.origin}/logo-clear.png`
+            : "http://localhost/logo-clear.png";
         const backendImageUrls =
-          validHttpUrls.length > 0
-            ? validHttpUrls
-            : [
-                "https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=600&q=80",
-              ];
+          validHttpUrls.length > 0 ? validHttpUrls : [fallbackPlaceholderUrl];
 
         // 2. PATCH /marketplace/products/:id
         const payload = {};
@@ -503,9 +530,11 @@ export function useProducts() {
             return item;
           })
         );
+        toast.success("Product updated.");
       } catch (err) {
         const msg = getErrorMessage(err);
         setActionError(msg);
+        toast.error(msg);
         throw err;
       } finally {
         setActionLoading(false);
@@ -522,9 +551,11 @@ export function useProducts() {
       await deleteSellerProduct(productId);
       await deleteProductImages(productId);
       setProducts((prev) => prev.filter((item) => item.id !== productId));
+      toast.success("Product deleted.");
     } catch (err) {
       const msg = getErrorMessage(err);
       setActionError(msg);
+      toast.error(msg);
       throw err;
     } finally {
       setActionLoading(false);
@@ -550,7 +581,7 @@ export function useProducts() {
 
     // Search & Filter
     searchTerm,
-    setSearchTerm,
+    setSearchTerm: handleSetSearchTerm,
     appliedFilters,
     activeFiltersCount,
     applyFilters,
@@ -558,7 +589,7 @@ export function useProducts() {
 
     // Sorting
     sortBy,
-    setSortBy,
+    setSortBy: handleSetSortBy,
 
     // Pagination
     currentPage: safePage,

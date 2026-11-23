@@ -1,6 +1,7 @@
 import InventoryRow from './InventoryRow';
 import Pagination from './Pagination';
-import { BoxIcon, SpinnerIcon } from './icons';
+import { SkeletonTableRows } from '../../../../../../components/Skeleton.jsx';
+import EmptyState from '../../../../../../components/EmptyState.jsx';
 
 const HEADERS = [
   { label: 'Product & SKU',         className: 'pl-4 sm:pl-5 pr-3 w-[48%]'  },
@@ -11,32 +12,51 @@ const HEADERS = [
 
 export default function InventoryTable({ products, loading, error, onRetry, drafts, onDraftChange, onDiscard, onRequestSave, onClearFilters, pagination }) {
   return (
-    <section aria-label="Inventory list" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <section aria-label="Inventory list" className="relative z-10 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] table-fixed border-collapse text-left">
-          <thead className="bg-slate-50/60">
+          <thead className="bg-slate-50/60 dark:bg-slate-800/60">
             <tr>
               {HEADERS.map((h) => (
-                <th key={h.label} scope="col" className={`py-3 text-[10.5px] font-semibold uppercase tracking-wide text-slate-700 ${h.className}`}>
+                <th key={h.label} scope="col" className={`py-3 text-[10.5px] font-semibold uppercase tracking-wide text-slate-700 dark:text-slate-300 ${h.className}`}>
                   {h.label}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {loading && <StateRow><SpinnerIcon className="h-5 w-5 text-[#1a6fb5]" /><span>Loading inventory…</span></StateRow>}
+            {loading && (
+              <tr className="border-t border-slate-200 dark:border-slate-800">
+                <td colSpan={4} className="p-4">
+                  <SkeletonTableRows rows={5} columns={4} />
+                </td>
+              </tr>
+            )}
             {!loading && error && (
               <StateRow>
-                <span className="text-red-600">{error}</span>
-                <button type="button" onClick={onRetry} className="font-medium text-[#1a6fb5] hover:underline">Try again</button>
+                <span className="text-red-600 dark:text-rose-400">{error}</span>
+                <button type="button" onClick={onRetry} className="font-medium text-[#0284C7] dark:text-amber-400 hover:underline">Try again</button>
               </StateRow>
             )}
             {!loading && !error && products.length === 0 && (
-              <StateRow>
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400"><BoxIcon className="h-5 w-5" /></span>
-                <span className="font-medium text-slate-700">No products match your filters</span>
-                <button type="button" onClick={onClearFilters} className="text-[12px] font-medium text-[#1a6fb5] hover:underline">Clear all filters</button>
-              </StateRow>
+              <tr className="border-t border-slate-200 dark:border-slate-800">
+                <td colSpan={4} className="p-6">
+                  <EmptyState
+                    variant="products"
+                    title="No products match your filters"
+                    description="Try clearing search or filter dropdown selections."
+                    action={
+                      <button
+                        type="button"
+                        onClick={onClearFilters}
+                        className="rounded-full border border-slate-300 dark:border-slate-600 px-4 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      >
+                        Clear all filters
+                      </button>
+                    }
+                  />
+                </td>
+              </tr>
             )}
             {!loading && !error && products.map((p) => (
               <InventoryRow key={p.id} product={p} draftValue={drafts[p.id]} onDraftChange={onDraftChange} onDiscard={onDiscard} onRequestSave={onRequestSave} />
@@ -51,9 +71,9 @@ export default function InventoryTable({ products, loading, error, onRetry, draf
 
 function StateRow({ children }) {
   return (
-    <tr className="border-t border-slate-200">
+    <tr className="border-t border-slate-200 dark:border-slate-800">
       <td colSpan={4} className="px-5 py-14">
-        <div className="flex flex-col items-center justify-center gap-2 text-[13px] text-slate-500">{children}</div>
+        <div className="flex flex-col items-center justify-center gap-2 text-[13px] text-slate-500 dark:text-slate-400">{children}</div>
       </td>
     </tr>
   );

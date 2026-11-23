@@ -10,12 +10,12 @@ export default function DateField({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+        <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
           <span className={`w-2 h-2 rounded-full ${dotClass}`} />
           {label}
         </label>
         {badge && (
-          <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+          <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
             {badge}
           </span>
         )}
@@ -24,15 +24,16 @@ export default function DateField({
         <input
           readOnly
           type="text"
+          aria-label={label}
           value={value ? fmt(value) : ""}
           placeholder="Select a date"
-          className={`w-full pl-3.5 pr-10 py-2.5 text-xs font-bold text-slate-800 bg-white rounded-lg shadow-sm cursor-default focus:outline-none focus:ring-2 focus:ring-sky-200 focus:border-[#0091FF] ${
+          className={`w-full pl-3.5 pr-10 py-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-950 rounded-lg shadow-sm cursor-default focus:outline-none ${
             active
-              ? "border border-[#0091FF] ring-2 ring-sky-100"
-              : "border border-slate-300"
+              ? "border border-[#0284C7] dark:border-amber-400 ring-2 ring-sky-100 dark:ring-amber-400/20"
+              : "border border-slate-300 dark:border-slate-700"
           }`}
         />
-        <div className="absolute right-3 pointer-events-none text-[#0091FF]">
+        <div className="absolute right-3 pointer-events-none text-[#0284C7] dark:text-amber-400">
           <svg
             className="w-4 h-4"
             fill="none"

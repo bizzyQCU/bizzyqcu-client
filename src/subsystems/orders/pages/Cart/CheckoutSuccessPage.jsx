@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { SkeletonDetail } from "../../../../components/Skeleton.jsx";
 import { useCart } from "../../../../lib/CartContext.jsx";
+
+const PENDING_PAYMONGO_KEY = "bizzyqcu_pending_paymongo_items";
 
 export default function CheckoutSuccessPage() {
   const navigate = useNavigate();
@@ -8,8 +11,22 @@ export default function CheckoutSuccessPage() {
   const { clearCheckedOut } = useCart();
 
   useEffect(() => {
-    // Clear checked-out items from cart upon successful PayMongo payment
-    clearCheckedOut();
+    try {
+      const raw = sessionStorage.getItem(PENDING_PAYMONGO_KEY);
+      if (raw) {
+        const ids = JSON.parse(raw);
+        if (Array.isArray(ids) && ids.length > 0) {
+          clearCheckedOut(ids.map((id) => ({ id, productId: id })));
+        } else {
+          clearCheckedOut();
+        }
+        sessionStorage.removeItem(PENDING_PAYMONGO_KEY);
+      } else {
+        clearCheckedOut();
+      }
+    } catch {
+      clearCheckedOut();
+    }
 
     const searchParams = new URLSearchParams(location.search);
     const orderNumber = searchParams.get("order");
@@ -24,13 +41,11 @@ export default function CheckoutSuccessPage() {
   }, [navigate, location.search, clearCheckedOut]);
 
   return (
-    <div className="flex justify-center py-16">
-      <div className="flex flex-col items-center gap-3">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0284C7] border-t-transparent" />
-        <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-          Confirming your PayMongo payment…
-        </p>
-      </div>
+    <div className="mx-auto max-w-xl py-8" role="status" aria-label="Confirming PayMongo payment">
+      <SkeletonDetail />
+      <p className="mt-4 text-center text-xs font-medium text-slate-600 dark:text-slate-300">
+        Confirming your PayMongo payment…
+      </p>
     </div>
   );
 }

@@ -8,6 +8,7 @@ export { default as SellerSignup } from './pages/SellerSignup.jsx';
 export { default as EnterpriseSeller } from './pages/EnterpriseSeller.jsx';
 export { default as IndividualSeller } from './pages/IndividualSeller.jsx';
 export { default as OrganizationSeller } from './pages/OrganizationSeller.jsx';
+export { default as PrivacyPolicy } from './pages/PrivacyPolicy.jsx';
 
 // Export auth guard
 export { default as RequireAuth } from './components/RequireAuth.jsx';

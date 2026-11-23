@@ -47,7 +47,7 @@ describe('Seller Login Redirection Suite', () => {
   })
 
   describe('Enterprise Seller Redirection (R3)', () => {
-    it('redirects verified Enterprise Seller with STUDENT_ENTERPRISE enum to /seller/dashboard', () => {
+    it('redirects verified Enterprise Seller with STUDENT_ENTERPRISE enum to /seller/enterprise/dashboard', () => {
       const user = {
         role: USER_ROLES.SELLER,
         verificationStatus: VERIFICATION_STATUS.VERIFIED,
@@ -55,39 +55,39 @@ describe('Seller Login Redirection Suite', () => {
           sellerType: SELLER_TYPES.STUDENT_ENTERPRISE,
         },
       }
-      assert.strictEqual(destinationFor(user), '/seller/dashboard')
+      assert.strictEqual(destinationFor(user), '/seller/enterprise/dashboard')
     })
 
-    it('redirects verified Enterprise Seller with root sellerType to /seller/dashboard', () => {
+    it('redirects verified Enterprise Seller with root sellerType to /seller/enterprise/dashboard', () => {
       const user = {
         role: USER_ROLES.SELLER,
         verificationStatus: VERIFICATION_STATUS.VERIFIED,
         sellerType: 'STUDENT_ENTERPRISE',
       }
-      assert.strictEqual(destinationFor(user), '/seller/dashboard')
+      assert.strictEqual(destinationFor(user), '/seller/enterprise/dashboard')
     })
 
-    it('redirects enterprise seller with "enterprise" string to /seller/dashboard', () => {
+    it('redirects enterprise seller with "enterprise" string to /seller/enterprise/dashboard', () => {
       const user = {
         role: USER_ROLES.SELLER,
         verificationStatus: VERIFICATION_STATUS.VERIFIED,
         sellerType: 'enterprise',
       }
-      assert.strictEqual(destinationFor(user), '/seller/dashboard')
+      assert.strictEqual(destinationFor(user), '/seller/enterprise/dashboard')
     })
 
-    it('redirects enterprise seller with "entrepreneur" string to /seller/dashboard', () => {
+    it('redirects enterprise seller with "entrepreneur" string to /seller/enterprise/dashboard', () => {
       const user = {
         role: USER_ROLES.SELLER,
         verificationStatus: VERIFICATION_STATUS.VERIFIED,
         sellerType: 'entrepreneur',
       }
-      assert.strictEqual(destinationFor(user), '/seller/dashboard')
+      assert.strictEqual(destinationFor(user), '/seller/enterprise/dashboard')
     })
   })
 
   describe('Independent Seller Redirection (R3)', () => {
-    it('redirects verified Independent Seller with INDEPENDENT_SELLER enum to /seller/dashboard', () => {
+    it('redirects verified Independent Seller with INDEPENDENT_SELLER enum to /seller/individual/dashboard', () => {
       const user = {
         role: USER_ROLES.SELLER,
         verificationStatus: VERIFICATION_STATUS.VERIFIED,
@@ -95,34 +95,34 @@ describe('Seller Login Redirection Suite', () => {
           sellerType: SELLER_TYPES.INDEPENDENT_SELLER,
         },
       }
-      assert.strictEqual(destinationFor(user), '/seller/dashboard')
+      assert.strictEqual(destinationFor(user), '/seller/individual/dashboard')
     })
 
-    it('redirects verified Independent Seller with root sellerType to /seller/dashboard', () => {
+    it('redirects verified Independent Seller with root sellerType to /seller/individual/dashboard', () => {
       const user = {
         role: USER_ROLES.SELLER,
         verificationStatus: VERIFICATION_STATUS.VERIFIED,
         sellerType: 'INDEPENDENT_SELLER',
       }
-      assert.strictEqual(destinationFor(user), '/seller/dashboard')
+      assert.strictEqual(destinationFor(user), '/seller/individual/dashboard')
     })
 
-    it('redirects independent seller with "individual" string to /seller/dashboard', () => {
+    it('redirects independent seller with "individual" string to /seller/individual/dashboard', () => {
       const user = {
         role: USER_ROLES.SELLER,
         verificationStatus: VERIFICATION_STATUS.VERIFIED,
         sellerType: 'individual',
       }
-      assert.strictEqual(destinationFor(user), '/seller/dashboard')
+      assert.strictEqual(destinationFor(user), '/seller/individual/dashboard')
     })
 
-    it('redirects independent seller with "independent" string to /seller/dashboard', () => {
+    it('redirects independent seller with "independent" string to /seller/individual/dashboard', () => {
       const user = {
         role: USER_ROLES.SELLER,
         verificationStatus: VERIFICATION_STATUS.VERIFIED,
         sellerType: 'independent',
       }
-      assert.strictEqual(destinationFor(user), '/seller/dashboard')
+      assert.strictEqual(destinationFor(user), '/seller/individual/dashboard')
     })
   })
 
@@ -164,7 +164,7 @@ describe('Seller Login Redirection Suite', () => {
       }
       assert.strictEqual(
         destinationFor(user, SELLER_TYPES.STUDENT_ENTERPRISE),
-        '/seller/dashboard'
+        '/seller/enterprise/dashboard'
       )
     })
 
@@ -175,7 +175,7 @@ describe('Seller Login Redirection Suite', () => {
       }
       assert.strictEqual(
         destinationFor(user, SELLER_TYPES.INDEPENDENT_SELLER),
-        '/seller/dashboard'
+        '/seller/individual/dashboard'
       )
     })
 
@@ -218,7 +218,7 @@ describe('Seller Login Redirection Suite', () => {
       assert.strictEqual(destinationFor(user), '/seller/org/dashboard')
     })
 
-    it('redirects UNVERIFIED status Enterprise Seller to /seller/dashboard', () => {
+    it('redirects UNVERIFIED status Enterprise Seller to /seller/enterprise/dashboard', () => {
       const user = {
         role: USER_ROLES.SELLER,
         verificationStatus: 'UNVERIFIED',
@@ -226,10 +226,10 @@ describe('Seller Login Redirection Suite', () => {
           sellerType: SELLER_TYPES.STUDENT_ENTERPRISE,
         },
       }
-      assert.strictEqual(destinationFor(user), '/seller/dashboard')
+      assert.strictEqual(destinationFor(user), '/seller/enterprise/dashboard')
     })
 
-    it('redirects Independent Seller with isVerified: false to /seller/dashboard', () => {
+    it('redirects Independent Seller with isVerified: false to /seller/individual/dashboard', () => {
       const user = {
         role: USER_ROLES.SELLER,
         isVerified: false,
@@ -237,7 +237,7 @@ describe('Seller Login Redirection Suite', () => {
           sellerType: SELLER_TYPES.INDEPENDENT_SELLER,
         },
       }
-      assert.strictEqual(destinationFor(user), '/seller/dashboard')
+      assert.strictEqual(destinationFor(user), '/seller/individual/dashboard')
     })
   })
 

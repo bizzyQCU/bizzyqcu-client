@@ -42,7 +42,7 @@ export default function InventoryRow({ product, draftValue, onDraftChange, onDis
             <div className="inv-fade-in flex items-center gap-1">
               <span className="text-[10px] text-slate-500">was {product.stock}</span>
               <button type="button" onClick={() => onRequestSave(product, proposed)}
-                className="rounded-md bg-[#1a6fb5] px-2 py-0.5 text-[10.5px] font-medium text-white transition hover:bg-[#155d98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a6fb5]/40">
+                className="rounded-md bg-[#0284C7] px-2 py-0.5 text-[10.5px] font-medium text-white transition hover:bg-[#0369A1] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7]/40">
                 Save
               </button>
               <button type="button" onClick={() => onDiscard(product.id)}

@@ -58,16 +58,16 @@ export default function FilterDropdown({
         aria-controls={listId}
         aria-label={ariaLabel}
         onClick={() => setOpen((o) => !o)}
-        className={`flex h-[38px] w-full items-center gap-2 rounded-lg border bg-white px-3 text-left text-[12.5px] text-slate-800 transition
-          ${open ? 'border-[#1a6fb5] ring-1 ring-[#1a6fb5]/20' : 'border-slate-200 hover:border-slate-300'}
-          focus:outline-none focus-visible:border-[#1a6fb5] focus-visible:ring-2 focus-visible:ring-[#1a6fb5]/20`}
+        className={`flex h-[38px] w-full items-center gap-2 rounded-lg border bg-white dark:bg-slate-900 px-3 text-left text-[12.5px] text-slate-800 dark:text-slate-100 transition
+          ${open ? 'border-[#0284C7] dark:border-amber-400 ring-1 ring-[#0284C7]/20 dark:ring-amber-400/20' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'}
+          focus:outline-none focus-visible:border-[#0284C7] focus-visible:ring-2 focus-visible:ring-[#0284C7]/20`}
       >
         {leadingIcon}
         <span className="min-w-0 flex-1 truncate">
-          {prefix && <span className="text-slate-500">{prefix} </span>}
-          <span className={prefix ? 'font-medium text-slate-800' : ''}>{selected.label}</span>
+          {prefix && <span className="text-slate-500 dark:text-slate-400">{prefix} </span>}
+          <span className={prefix ? 'font-medium text-slate-800 dark:text-slate-100' : ''}>{selected.label}</span>
         </span>
-        <ChevronDownIcon className={`h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDownIcon className={`h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
@@ -79,7 +79,7 @@ export default function FilterDropdown({
           aria-label={ariaLabel}
           aria-activedescendant={`${listId}-${activeIndex}`}
           onKeyDown={onListKeyDown}
-          className={`inv-dropdown-enter absolute z-30 mt-1.5 min-w-full overflow-hidden rounded-lg border border-slate-200 bg-white p-1 shadow-lg shadow-slate-900/10 focus:outline-none
+          className={`inv-dropdown-enter absolute z-40 mt-1.5 min-w-full overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 shadow-xl focus:outline-none
             ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
         >
           {options.map((opt, i) => {
@@ -94,11 +94,11 @@ export default function FilterDropdown({
                 onMouseEnter={() => setActiveIndex(i)}
                 onClick={() => choose(opt)}
                 className={`flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-[7px] text-[12px]
-                  ${isSelected ? 'bg-blue-50 font-medium text-[#14456e]' : isActive ? 'bg-slate-50 text-slate-800' : 'text-slate-700'}`}
+                  ${isSelected ? 'bg-sky-50 dark:bg-amber-500/15 font-medium text-[#0369A1] dark:text-amber-300' : isActive ? 'bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100' : 'text-slate-700 dark:text-slate-200'}`}
               >
                 {opt.dot && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${opt.dot}`} />}
                 <span className="flex-1">{opt.label}</span>
-                {isSelected && <CheckIcon className="ml-4 h-3.5 w-3.5 text-[#1a6fb5]" />}
+                {isSelected && <CheckIcon className="ml-4 h-3.5 w-3.5 text-[#0284C7] dark:text-amber-400" />}
               </li>
             );
           })}

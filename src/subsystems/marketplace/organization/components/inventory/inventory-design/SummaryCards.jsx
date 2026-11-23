@@ -23,7 +23,7 @@ export function SummaryCard({ label, value, caption, Icon, iconWrap, valueClass,
 
 export default function SummaryCards({ summary }) {
   const cards = [
-    { label: 'Total Products', value: summary.total,   caption: `Across ${summary.categories} ${summary.categories === 1 ? 'category' : 'categories'}`, Icon: BoxIcon,          iconWrap: 'bg-blue-50 text-[#1a6fb5]',   valueClass: 'text-slate-900', barClass: 'bg-[#1a6fb5]',  percent: summary.total ? 100 : 0 },
+    { label: 'Total Products', value: summary.total,   caption: `Across ${summary.categories} ${summary.categories === 1 ? 'category' : 'categories'}`, Icon: BoxIcon,          iconWrap: 'bg-sky-50 text-[#0284C7]',   valueClass: 'text-slate-900', barClass: 'bg-[#0284C7]',  percent: summary.total ? 100 : 0 },
     { label: 'In Stock',       value: summary.inStock, caption: 'Above 5 units',      Icon: CircleCheckIcon, iconWrap: 'bg-green-50 text-green-600',   valueClass: 'text-slate-900', barClass: 'bg-green-600', percent: summary.inStockPct },
     { label: 'Low Stock',      value: summary.low,     caption: '1–5 units left',     Icon: AlertTriangleIcon, iconWrap: 'bg-amber-50 text-amber-600', valueClass: 'text-amber-700', barClass: 'bg-amber-500', percent: summary.lowPct     },
     { label: 'Out of Stock',   value: summary.out,     caption: 'Needs replenishing', Icon: ArchiveIcon,     iconWrap: 'bg-red-50 text-red-600',       valueClass: 'text-red-600',   barClass: 'bg-red-600',   percent: summary.outPct     },

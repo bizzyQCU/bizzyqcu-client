@@ -36,7 +36,7 @@ export default function KpiRow({ kpis, critical }) {
         label="Completed Orders"
         icon={
           <svg
-            className="w-4 h-4 text-blue-700"
+            className="w-4 h-4 text-[#0369A1]"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -49,7 +49,7 @@ export default function KpiRow({ kpis, critical }) {
             />
           </svg>
         }
-        iconClass="bg-blue-100"
+        iconClass="bg-sky-100"
         value={(safeKpis.completedOrders ?? 0).toLocaleString()}
         delta={safeKpis.ordersChangePct ?? 0}
         deltaNote="fulfilled successfully"
@@ -76,7 +76,7 @@ export default function KpiRow({ kpis, critical }) {
         }
         iconClass="bg-sky-100"
         value={`${safeKpis.conversionRatePct ?? 0}%`}
-        valueClass="text-[#0091FF]"
+        valueClass="text-[#0284C7]"
         delta={safeKpis.conversionChangePct ?? 0}
         deltaNote="visitor conversion rate"
         footerLabel="Unique Visitors"

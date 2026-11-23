@@ -11,15 +11,7 @@ const highlights = [
 export default function AuthShowcase() {
   return (
     <section className="hidden lg:flex flex-col items-center text-center" aria-label="About BizzyQCU">
-      <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#F4EB6C]/45 border border-[#FFD444] dark:bg-amber-500/10 dark:border-amber-400/25 dark:backdrop-blur-md shadow-sm">
-        <span className="relative flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#0284C7] dark:bg-amber-400 opacity-75" />
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0284C7] dark:bg-amber-400" />
-        </span>
-        <p className="text-xs font-bold tracking-wider uppercase text-slate-900 dark:text-amber-300">Campus Marketplace</p>
-      </div>
-
-      <h2 className="mt-4 text-4xl xl:text-[44px] font-black tracking-tight leading-[1.1] text-slate-900 dark:text-white">
+      <h2 className="text-4xl xl:text-[44px] font-black tracking-tight leading-[1.1] text-slate-900 dark:text-white">
         Every buy builds
         <span className="block shine-text">a QCian&apos;s dream.</span>
       </h2>

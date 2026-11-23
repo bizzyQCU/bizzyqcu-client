@@ -1,47 +1,68 @@
-import { useState, useEffect } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { useSearchParams, Link, useLocation } from "react-router-dom";
+import {
+  AlertTriangle,
+  Building2,
+  ClipboardList,
+  Clock,
+  CreditCard,
+  HelpCircle,
+  Mail,
+  MapPin,
+  Package,
+  Paperclip,
+  PenLine,
+  Pin,
+  RefreshCw,
+  Send,
+} from "lucide-react";
 import { useAuth } from "../../../hooks";
+import { useToast } from "../../../components/toast";
+import Pagination from "../../../components/Pagination.jsx";
+import EmptyState from "../../../components/EmptyState.jsx";
+import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import { getCustomerComplaints, submitCustomerComplaint } from "../api";
 import { getMyOrders } from "../../orders/api";
 import { getErrorMessage } from "../../../lib/api-client";
 
 const CATEGORIES = [
-  { id: "DELIVERY", label: "Delivery / Pickup Issue", icon: "📍" },
-  { id: "PAYMENT", label: "Payment or GCash Discrepancy", icon: "💳" },
-  { id: "DEFECTIVE", label: "Defective or Damaged Product", icon: "📦" },
-  { id: "MISCONDUCT", label: "Seller Misconduct or Unresponsiveness", icon: "⚠️" },
-  { id: "INQUIRY", label: "General Campus Marketplace Inquiry", icon: "❓" },
+  { id: "DELIVERY", label: "Delivery / Pickup Issue", icon: MapPin },
+  { id: "PAYMENT", label: "Payment or GCash Discrepancy", icon: CreditCard },
+  { id: "DEFECTIVE", label: "Defective or Damaged Product", icon: Package },
+  { id: "MISCONDUCT", label: "Seller Misconduct or Unresponsiveness", icon: AlertTriangle },
+  { id: "INQUIRY", label: "General Campus Marketplace Inquiry", icon: HelpCircle },
 ];
 
 const STATUS_BADGES = {
   OPEN: {
     label: "Pending Admin Review",
-    bg: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-    dot: "bg-amber-400",
+    bg: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
+    dot: "bg-amber-500 dark:bg-amber-400",
   },
   UNDER_REVIEW: {
     label: "Under Investigation",
-    bg: "bg-blue-500/10 text-blue-400 border-blue-500/30",
-    dot: "bg-blue-400",
+    bg: "bg-sky-50 text-[#0369A1] border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
+    dot: "bg-[#0284C7] dark:bg-sky-400",
   },
   RESOLVED: {
     label: "Resolved",
-    bg: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-    dot: "bg-emerald-400",
+    bg: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+    dot: "bg-emerald-500 dark:bg-emerald-400",
   },
   DISMISSED: {
     label: "Dismissed",
-    bg: "bg-slate-500/10 text-slate-400 border-slate-500/30",
+    bg: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:border-slate-500/30",
     dot: "bg-slate-400",
   },
 };
 
-export default function ContactAdmin() {
-  const { user, isAuthenticated } = useAuth();
+export default function ContactAdmin({ embedded = false }) {
+  const { user, isAuthenticated, isVerified } = useAuth();
+  const toast = useToast();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const prefilledOrderId = searchParams.get("orderId") || "";
 
-  // Form State
   const [category, setCategory] = useState(prefilledOrderId ? "DELIVERY" : "INQUIRY");
   const [orderId, setOrderId] = useState(prefilledOrderId);
   const [subject, setSubject] = useState("");
@@ -49,43 +70,44 @@ export default function ContactAdmin() {
   const [evidenceUrlsText, setEvidenceUrlsText] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
-  const [formSuccess, setFormSuccess] = useState("");
 
-  // Customer Data State
   const [myOrders, setMyOrders] = useState([]);
   const [myTickets, setMyTickets] = useState([]);
-  const [loadingTickets, setLoadingTickets] = useState(true);
-  const [activeTab, setActiveTab] = useState("submit"); // "submit" | "tickets" | "faq"
-  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [loadingTickets, setLoadingTickets] = useState(false);
+  const [activeTab, setActiveTab] = useState("submit");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 6;
 
-  // Load orders and submitted tickets
-  const loadData = async () => {
-    if (!isAuthenticated) return;
+  const loadData = useCallback(async () => {
+    if (!isAuthenticated) {
+      setLoadingTickets(false);
+      return;
+    }
     setLoadingTickets(true);
     try {
       const [ticketsRes, ordersRes] = await Promise.allSettled([
-        getCustomerComplaints({ page: 1, limit: 30 }),
+        getCustomerComplaints({ page: 1, limit: 50 }),
         getMyOrders(),
       ]);
-
       if (ticketsRes.status === "fulfilled") {
         setMyTickets(ticketsRes.value.items || ticketsRes.value.data || []);
+      } else {
+        toast.error("Could not load your previous support tickets.");
       }
       if (ordersRes.status === "fulfilled") {
         setMyOrders(ordersRes.value.data || []);
       }
     } catch (err) {
-      console.error("Failed to load customer admin data:", err);
+      toast.error(getErrorMessage(err));
     } finally {
       setLoadingTickets(false);
     }
-  };
+  }, [isAuthenticated, toast]);
 
   useEffect(() => {
     loadData();
-  }, [isAuthenticated]);
+  }, [loadData]);
 
-  // Pre-fill subject if prefilledOrderId is present
   useEffect(() => {
     if (prefilledOrderId && myOrders.length > 0) {
       const match = myOrders.find((o) => o.id === prefilledOrderId);
@@ -98,20 +120,23 @@ export default function ContactAdmin() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError("");
-    setFormSuccess("");
 
     if (!isAuthenticated) {
-      setFormError("Please log in with your QCU student or faculty account to submit an inquiry.");
+      const msg = "Please sign in with your QCU account to submit a support ticket.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
-
     if (subject.trim().length < 5) {
-      setFormError("Subject must be at least 5 characters long.");
+      const msg = "Subject must be at least 5 characters long.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
-
     if (description.trim().length < 10) {
-      setFormError("Please provide more details in the description (at least 10 characters).");
+      const msg = "Please describe your concern in more detail (at least 10 characters).";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -120,210 +145,215 @@ export default function ContactAdmin() {
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
 
+    const categoryMeta = CATEGORIES.find((c) => c.id === category);
+    const taggedSubject =
+      subject.trim().startsWith("[") || !categoryMeta
+        ? subject.trim()
+        : `[${categoryMeta.label}] ${subject.trim()}`;
+
     setSubmitting(true);
     try {
       const res = await submitCustomerComplaint({
-        subject: subject.trim(),
+        subject: taggedSubject,
         description: description.trim(),
         orderId: orderId ? orderId.trim() : undefined,
         evidenceUrls,
       });
 
-      setFormSuccess(
-        `Your inquiry has been successfully sent to the QCU Admin Office. (Ticket Reference: #${res.data?.id?.slice(0, 8)})`
+      const refId = res?.data?.id?.slice(0, 8);
+      toast.success(
+        refId
+          ? `Support ticket #${refId} submitted to QCU Administration.`
+          : "Support ticket submitted to QCU Administration."
       );
       setSubject("");
       setDescription("");
       setEvidenceUrlsText("");
       setOrderId("");
 
-      // Refresh tickets list and switch to tickets tab
       await loadData();
+      setPage(1);
       setActiveTab("tickets");
     } catch (err) {
-      setFormError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
   };
 
+  const totalPages = Math.max(1, Math.ceil(myTickets.length / PAGE_SIZE));
+  const pagedTickets = myTickets.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const Wrapper = embedded ? "div" : "main";
+
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100 py-10 px-4 sm:px-6 lg:px-8">
+    <Wrapper className={embedded ? "py-2 sm:py-4" : "flex-1 py-8 sm:py-10 px-4 sm:px-6 lg:px-8"}>
       <div className="max-w-6xl mx-auto space-y-8">
-        {/* ============================================================== */}
-        {/* HEADER SECTION */}
-        {/* ============================================================== */}
+        {/* Header */}
         <div className="text-center space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold uppercase tracking-wider">
-            <span>🛡️</span>
-            <span>Quezon City University • Student Affairs & Platform Administration</span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
             Contact Campus Administrator
           </h1>
-          <p className="text-slate-400 max-w-2xl mx-auto text-sm sm:text-base">
-            Have an issue with a student seller, delivery discrepancy, payment problem, or a general question?
-            Submit a direct ticket to our administrative team or visit the campus office.
+          <p className="text-slate-600 dark:text-slate-300 max-w-2xl mx-auto text-sm sm:text-base">
+            Report an order discrepancy, request help with a seller, or ask a marketplace policy question. Check our{" "}
+            <Link to="/#faq" className="font-bold text-[#0284C7] dark:text-amber-300 hover:underline">
+              FAQ
+            </Link>{" "}
+            or submit a support ticket below.
           </p>
         </div>
 
-        {/* ============================================================== */}
-        {/* DIRECT CAMPUS CONTACT INFORMATION CARDS */}
-        {/* ============================================================== */}
+        {/* Direct Contact Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-[#1E293B] border border-slate-700/80 rounded-2xl p-5 shadow-lg flex items-start gap-4">
-            <div className="w-12 h-12 rounded-xl bg-amber-400/10 border border-amber-400/20 flex items-center justify-center text-xl shrink-0">
-              🏛️
+          <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex items-start gap-4">
+            <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-400/15 border border-amber-200 dark:border-amber-400/30 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <Building2 className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-xs font-bold uppercase text-amber-400 tracking-wider">Campus Office</h3>
-              <p className="text-sm font-semibold text-white">Student Affairs & Administration</p>
-              <p className="text-xs text-slate-400">
-                Administration Building, Ground Floor, San Bartolome Campus, Novaliches, Quezon City
+              <h2 className="text-xs font-extrabold uppercase text-amber-700 dark:text-amber-400 tracking-wider">Campus Office</h2>
+              <p className="text-sm font-bold text-slate-900 dark:text-white">Student Affairs &amp; Administration</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Administration Building, Ground Floor, San Bartolome Campus, Quezon City
               </p>
             </div>
           </div>
 
-          <div className="bg-[#1E293B] border border-slate-700/80 rounded-2xl p-5 shadow-lg flex items-start gap-4">
-            <div className="w-12 h-12 rounded-xl bg-blue-400/10 border border-blue-400/20 flex items-center justify-center text-xl shrink-0">
-              ✉️
+          <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex items-start gap-4">
+            <div className="w-11 h-11 rounded-xl bg-sky-50 dark:bg-sky-400/15 border border-sky-200 dark:border-sky-400/30 text-[#0284C7] dark:text-sky-300 flex items-center justify-center shrink-0">
+              <Mail className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-xs font-bold uppercase text-blue-400 tracking-wider">Direct Email</h3>
-              <p className="text-sm font-semibold text-white">admin@bizzyqcu.edu.ph</p>
-              <p className="text-xs text-slate-400">
+              <h2 className="text-xs font-extrabold uppercase text-[#0369A1] dark:text-sky-400 tracking-wider">Direct Email</h2>
+              <p className="text-sm font-bold text-slate-900 dark:text-white">admin@bizzyqcu.edu.ph</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Official inquiries are acknowledged within 24 business hours.
               </p>
             </div>
           </div>
 
-          <div className="bg-[#1E293B] border border-slate-700/80 rounded-2xl p-5 shadow-lg flex items-start gap-4">
-            <div className="w-12 h-12 rounded-xl bg-emerald-400/10 border border-emerald-400/20 flex items-center justify-center text-xl shrink-0">
-              ⏰
+          <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex items-start gap-4">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-400/15 border border-emerald-200 dark:border-emerald-400/30 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+              <Clock className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-xs font-bold uppercase text-emerald-400 tracking-wider">Operating Hours</h3>
-              <p className="text-sm font-semibold text-white">Monday – Friday: 8:00 AM – 5:00 PM</p>
-              <p className="text-xs text-slate-400">
-                Closed during university holidays and non-academic weekends.
+              <h2 className="text-xs font-extrabold uppercase text-emerald-700 dark:text-emerald-400 tracking-wider">Operating Hours</h2>
+              <p className="text-sm font-bold text-slate-900 dark:text-white">Monday – Friday: 8:00 AM – 5:00 PM</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Closed during university holidays and weekends.
               </p>
             </div>
           </div>
         </div>
 
-        {/* ============================================================== */}
-        {/* NAVIGATION TABS */}
-        {/* ============================================================== */}
-        <div className="flex border-b border-slate-700 space-x-4">
+        {/* Tabs */}
+        <div className="flex border-b border-slate-200 dark:border-slate-800 gap-4 overflow-x-auto">
           <button
+            type="button"
             onClick={() => setActiveTab("submit")}
-            className={`pb-3 px-2 text-sm font-bold flex items-center gap-2 border-b-2 transition-colors ${
+            className={`pb-3 px-2 text-sm font-bold inline-flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors ${
               activeTab === "submit"
-                ? "border-amber-400 text-amber-400"
-                : "border-transparent text-slate-400 hover:text-white"
+                ? "border-[#0284C7] text-[#0284C7] dark:border-amber-400 dark:text-amber-400"
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <span>✍️</span>
-            <span>Send Message or File Ticket</span>
+            <PenLine className="w-4 h-4" aria-hidden="true" />
+            <span>Submit Support Ticket</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab("tickets")}
-            className={`pb-3 px-2 text-sm font-bold flex items-center gap-2 border-b-2 transition-colors ${
+            className={`pb-3 px-2 text-sm font-bold inline-flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors ${
               activeTab === "tickets"
-                ? "border-amber-400 text-amber-400"
-                : "border-transparent text-slate-400 hover:text-white"
+                ? "border-[#0284C7] text-[#0284C7] dark:border-amber-400 dark:text-amber-400"
+                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <span>📋</span>
-            <span>My Support Tickets & Inquiries</span>
+            <ClipboardList className="w-4 h-4" aria-hidden="true" />
+            <span>My Support Tickets</span>
             {myTickets.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-xs font-mono bg-amber-500/20 text-amber-300">
+              <span className="px-2 py-0.5 rounded-full text-xs font-mono bg-sky-100 text-[#0369A1] dark:bg-amber-500/20 dark:text-amber-300">
                 {myTickets.length}
               </span>
             )}
           </button>
         </div>
 
-        {/* ============================================================== */}
-        {/* TAB 1: SUBMIT NEW INQUIRY / COMPLAINT TICKET */}
-        {/* ============================================================== */}
+        {/* Tab 1: Submit Ticket */}
         {activeTab === "submit" && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 bg-[#1E293B] border border-slate-700/80 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6">
+            <div className="lg:col-span-2 bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
               <div>
-                <h2 className="text-lg font-bold text-white">Create a Direct Support Ticket</h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  All submitted tickets are recorded directly in the administrative queue and tracked with an official audit trail.
+                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Create a Direct Support Ticket</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Tickets are routed directly to campus administrators with full order traceability.
                 </p>
               </div>
 
               {!isAuthenticated && (
-                <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex items-center justify-between">
-                  <div className="text-xs text-amber-300">
-                    You are browsing as a guest. Please log in with your QCU account to link inquiries and receive real-time admin resolution alerts.
+                <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs text-amber-800 dark:text-amber-300">
+                    You are browsing as a guest. Log in with your QCU account to submit tickets and track administrator responses.
                   </div>
                   <Link
                     to="/login"
-                    className="ml-4 px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-lg whitespace-nowrap"
+                    state={{ from: location.pathname }}
+                    className="px-4 py-1.5 bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs rounded-lg whitespace-nowrap"
                   >
                     Log In Now
                   </Link>
                 </div>
               )}
 
-              {formSuccess && (
-                <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm p-4 rounded-xl flex items-center gap-3">
-                  <span className="text-xl">✅</span>
-                  <span>{formSuccess}</span>
-                </div>
-              )}
-
               {formError && (
-                <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm p-4 rounded-xl flex items-center gap-3">
-                  <span className="text-xl">⚠️</span>
+                <div role="alert" className="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-sm p-4 rounded-xl flex items-center gap-3">
+                  <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
                   <span>{formError}</span>
                 </div>
               )}
 
               <form onSubmit={handleSubmit} className="space-y-5">
-                {/* Issue Category */}
+                <fieldset disabled={!isAuthenticated} className="space-y-5 disabled:opacity-60">
                 <div className="space-y-2">
-                  <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  <span className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                     Category of Concern
-                  </label>
+                  </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {CATEGORIES.map((c) => (
-                      <button
-                        type="button"
-                        key={c.id}
-                        onClick={() => setCategory(c.id)}
-                        className={`p-3 rounded-xl border text-left text-xs font-semibold flex items-center gap-2.5 transition-all ${
-                          category === c.id
-                            ? "bg-amber-400 text-slate-950 border-amber-400 shadow-md font-bold"
-                            : "bg-[#0B1120] text-slate-300 border-slate-700 hover:border-slate-500"
-                        }`}
-                      >
-                        <span className="text-base">{c.icon}</span>
-                        <span>{c.label}</span>
-                      </button>
-                    ))}
+                    {CATEGORIES.map((c) => {
+                      const IconComp = c.icon;
+                      return (
+                        <button
+                          type="button"
+                          key={c.id}
+                          onClick={() => setCategory(c.id)}
+                          className={`p-3 rounded-xl border text-left text-xs font-semibold flex items-center gap-2.5 transition-all ${
+                            category === c.id
+                              ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 border-[#0284C7] dark:border-amber-400 shadow-sm font-bold"
+                              : "bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#8ACFF8] dark:hover:border-slate-500"
+                          }`}
+                        >
+                          <IconComp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>{c.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Referenced Order (Optional dropdown if customer has orders) */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center justify-between">
+                  <label htmlFor="contact-order-id" className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center justify-between">
                     <span>Related Order (Optional)</span>
-                    <span className="text-slate-500 text-[11px] normal-case">Attach to a specific order</span>
+                    <span className="text-slate-400 text-[11px] normal-case">Attach to a transaction</span>
                   </label>
                   {myOrders.length > 0 ? (
                     <select
+                      id="contact-order-id"
                       value={orderId}
                       onChange={(e) => setOrderId(e.target.value)}
-                      className="w-full bg-[#0B1120] text-sm text-white px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-400"
+                      className="w-full bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
                     >
-                      <option value="">-- No specific order (General Inquiry / Campus Concern) --</option>
+                      <option value="">-- No specific order (General Inquiry) --</option>
                       {myOrders.map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.orderNumber} • ₱{Number(o.totalAmount).toFixed(2)} • {o.store?.name} ({o.orderStatus})
@@ -332,113 +362,113 @@ export default function ContactAdmin() {
                     </select>
                   ) : (
                     <input
+                      id="contact-order-id"
                       type="text"
                       value={orderId}
                       onChange={(e) => setOrderId(e.target.value)}
-                      placeholder="Paste Order UUID if referencing a transaction..."
-                      className="w-full bg-[#0B1120] text-sm text-white px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-400 font-mono text-xs"
+                      placeholder="Paste Order UUID if referencing a transaction…"
+                      className="w-full bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400 font-mono"
                     />
                   )}
                 </div>
 
-                {/* Subject */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                    Subject / Concern Title <span className="text-rose-400">*</span>
+                  <label htmlFor="contact-subject" className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Subject / Concern Title <span className="text-rose-500">*</span>
                   </label>
                   <input
+                    id="contact-subject"
                     type="text"
                     required
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
-                    placeholder="Brief summary of your concern..."
-                    className="w-full bg-[#0B1120] text-sm text-white px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-400"
+                    placeholder="Brief summary of your concern…"
+                    className="w-full bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
                   />
                 </div>
 
-                {/* Description */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                    Detailed Message & Explanation <span className="text-rose-400">*</span>
+                  <label htmlFor="contact-description" className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Detailed Message &amp; Explanation <span className="text-rose-500">*</span>
                   </label>
                   <textarea
+                    id="contact-description"
                     required
                     rows={4}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Please explain the details, dates, store name, location, and the resolution you are seeking..."
-                    className="w-full bg-[#0B1120] text-sm text-white p-3.5 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-400"
+                    placeholder="Explain the details, dates, store name, campus location, and desired resolution…"
+                    className="w-full bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
                   />
                 </div>
 
-                {/* Evidence URLs */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center justify-between">
-                    <span>Evidence / Photo Attachments</span>
-                    <span className="text-slate-500 text-[11px] normal-case">One link per line</span>
+                  <label htmlFor="contact-evidence" className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center justify-between">
+                    <span>Evidence Image URLs (Optional)</span>
+                    <span className="text-slate-400 text-[11px] normal-case">One link per line</span>
                   </label>
                   <textarea
+                    id="contact-evidence"
                     rows={2}
                     value={evidenceUrlsText}
                     onChange={(e) => setEvidenceUrlsText(e.target.value)}
-                    placeholder="Enter image URLs (e.g. uploaded screenshot of GCash receipt or photo of item)..."
-                    className="w-full bg-[#0B1120] text-xs text-white p-3 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-400 font-mono"
+                    placeholder="Paste screenshot or photo URLs…"
+                    className="w-full bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400 font-mono"
                   />
                 </div>
+                </fieldset>
 
-                {/* Submit Action */}
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="w-full py-3 px-6 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                  disabled={submitting || !isAuthenticated}
+                  className="w-full py-3 px-6 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 font-extrabold text-sm shadow-md transition-colors flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {submitting ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-                      <span>Submitting to Admin Queue...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>📨</span>
-                      <span>Send Ticket to QCU Administration</span>
-                    </>
-                  )}
+                  <Send className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    {!isAuthenticated
+                      ? "Sign In Required to Send Ticket"
+                      : submitting
+                        ? "Submitting to Admin Queue…"
+                        : "Send Ticket to QCU Administration"}
+                  </span>
                 </button>
               </form>
             </div>
 
-            {/* Sidebar Guidelines */}
             <div className="space-y-6">
-              <div className="bg-[#1E293B] border border-slate-700/80 rounded-2xl p-6 shadow-xl space-y-4">
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <span>📌</span>
+              <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Pin className="w-4 h-4 text-[#0284C7] dark:text-amber-400" aria-hidden="true" />
                   <span>Administrative Guidelines</span>
                 </h3>
-                <ul className="text-xs text-slate-300 space-y-2.5 list-disc list-inside">
+                <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-2.5 list-disc list-inside leading-relaxed">
                   <li>
-                    <strong className="text-white">Fair Dispute Resolution:</strong> Admins act as neutral mediators for campus transactions under University rules.
+                    <strong className="text-slate-900 dark:text-white">Fair Dispute Resolution:</strong> Admins mediate campus transactions objectively.
                   </li>
                   <li>
-                    <strong className="text-white">Campus Pickup Verification:</strong> Meetups must occur at designated university lobbies (Academic Building 1, Library ground floor, or Student Center).
+                    <strong className="text-slate-900 dark:text-white">Campus Pickup Safety:</strong> Meetups should occur in designated public campus lobbies.
                   </li>
                   <li>
-                    <strong className="text-white">Official Receipt Retention:</strong> Keep your digital GCash transaction slips and order confirmations until pickup is completed.
-                  </li>
-                  <li>
-                    <strong className="text-white">Audit Log Record:</strong> Every ticket resolution is permanently timestamped with the acting administrator's staff ID.
+                    <strong className="text-slate-900 dark:text-white">Keep Receipts:</strong> Save your PayMongo / GCash confirmation until pickup completes.
                   </li>
                 </ul>
               </div>
 
               {user && (
-                <div className="bg-[#1E293B] border border-slate-700/80 rounded-2xl p-5 shadow-xl space-y-2">
-                  <div className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
-                    Logged-in Student Identity
+                <div className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-2">
+                  <div className="text-[11px] font-bold uppercase text-slate-400 tracking-wider">
+                    Signed-In Identity
                   </div>
-                  <div className="text-sm font-bold text-white">{user.fullName}</div>
-                  <div className="text-xs text-slate-400 font-mono">{user.email} • ID: {user.qcuIdNumber}</div>
-                  <div className="text-xs text-emerald-400 font-semibold mt-1">
-                    ✓ Verified QCU Member ({user.role})
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">{user.fullName}</div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                    {user.email} • {user.qcuIdNumber}
+                  </div>
+                  <div
+                    className={`text-xs font-bold mt-1 ${
+                      isVerified ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
+                    }`}
+                  >
+                    {isVerified ? `Verified QCU Member (${user.role})` : `Verification: ${user.verificationStatus || "PENDING"}`}
                   </div>
                 </div>
               )}
@@ -446,149 +476,153 @@ export default function ContactAdmin() {
           </div>
         )}
 
-        {/* ============================================================== */}
-        {/* TAB 2: MY TICKETS & ADMIN RESOLUTIONS */}
-        {/* ============================================================== */}
+        {/* Tab 2: My Tickets */}
         {activeTab === "tickets" && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-white">Your Submitted Support Tickets</h2>
-                <p className="text-xs text-slate-400">
-                  Track progress and view official resolution notes issued by university administrators.
+                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Your Submitted Support Tickets</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Track status updates and administrator resolution notes.
                 </p>
               </div>
               <button
+                type="button"
                 onClick={loadData}
-                className="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1.5"
+                disabled={loadingTickets}
+                className="text-xs px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 inline-flex items-center gap-1.5 font-semibold disabled:opacity-50"
               >
-                <span>🔄</span>
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingTickets ? "animate-spin" : ""}`} aria-hidden="true" />
                 <span>Refresh Status</span>
               </button>
             </div>
 
-            {loadingTickets ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((n) => (
-                  <div key={n} className="bg-[#1E293B] p-6 rounded-2xl border border-slate-800 animate-pulse space-y-3">
-                    <div className="h-4 bg-slate-700 rounded w-1/4" />
-                    <div className="h-6 bg-slate-700 rounded w-1/2" />
-                    <div className="h-12 bg-slate-800 rounded w-full" />
-                  </div>
-                ))}
-              </div>
+            {!isAuthenticated ? (
+              <EmptyState
+                variant="complaints"
+                title="Sign in to view your support tickets"
+                description="Your personal support history and administrator responses appear once you sign in."
+                action={
+                  <Link
+                    to="/login"
+                    state={{ from: location.pathname }}
+                    className="px-5 py-2.5 rounded-xl bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold"
+                  >
+                    Sign In
+                  </Link>
+                }
+              />
+            ) : loadingTickets ? (
+              <SkeletonTableRows rows={3} />
             ) : myTickets.length === 0 ? (
-              <div className="bg-[#1E293B] border border-dashed border-slate-700 p-12 rounded-2xl text-center space-y-3">
-                <div className="text-3xl">📭</div>
-                <h3 className="text-base font-bold text-white">No tickets submitted yet</h3>
-                <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  You have not filed any inquiries or complaints. If you need assistance with an order, click below.
-                </p>
-                <button
-                  onClick={() => setActiveTab("submit")}
-                  className="mt-2 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl"
-                >
-                  Send a Message to Admin
-                </button>
-              </div>
+              <EmptyState
+                variant="complaints"
+                title="No tickets submitted yet"
+                description="You have not filed any inquiries or disputes yet."
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("submit")}
+                    className="px-5 py-2.5 rounded-xl bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold"
+                  >
+                    Submit a Ticket
+                  </button>
+                }
+              />
             ) : (
-              <div className="space-y-4">
-                {myTickets.map((ticket) => {
-                  const badge = STATUS_BADGES[ticket.status] || STATUS_BADGES.OPEN;
-                  return (
-                    <div
-                      key={ticket.id}
-                      className="bg-[#1E293B] border border-slate-700/80 rounded-2xl p-5 shadow-lg space-y-4 transition-all hover:border-slate-600"
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-700/60 pb-3">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs text-slate-400">
-                              Ticket #{ticket.id.slice(0, 8)}
-                            </span>
-                            <span className="text-slate-500">•</span>
-                            <span className="text-xs text-slate-400">
-                              {new Date(ticket.createdAt).toLocaleDateString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                                year: "numeric",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </span>
+              <>
+                <div className="space-y-4">
+                  {pagedTickets.map((ticket) => {
+                    const badge = STATUS_BADGES[ticket.status] || STATUS_BADGES.OPEN;
+                    return (
+                      <article
+                        key={ticket.id}
+                        className="bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                          <div className="space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                              <span className="font-mono">Ticket #{ticket.id.slice(0, 8)}</span>
+                              <span>•</span>
+                              <span>{new Date(ticket.createdAt).toLocaleString()}</span>
+                            </div>
+                            <h3 className="text-base font-bold text-slate-900 dark:text-white">{ticket.subject}</h3>
                           </div>
-                          <h3 className="text-base font-bold text-white">{ticket.subject}</h3>
-                        </div>
 
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border self-start sm:self-auto ${badge.bg}`}
-                        >
-                          <span className={`w-2 h-2 rounded-full ${badge.dot}`} />
-                          <span>{badge.label}</span>
-                        </span>
-                      </div>
-
-                      {/* Complaint Details */}
-                      <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
-                        {ticket.description}
-                      </p>
-
-                      {/* Referenced Order */}
-                      {ticket.order && (
-                        <div className="bg-[#0B1120] p-3 rounded-xl border border-slate-800 text-xs flex items-center justify-between">
-                          <span className="text-slate-400">
-                            Attached Order: <strong className="text-white font-mono">{ticket.order.orderNumber}</strong>
-                          </span>
-                          <span className="text-amber-400 font-bold">
-                            Total: ₱{Number(ticket.order.totalAmount).toFixed(2)}
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border self-start sm:self-auto ${badge.bg}`}
+                          >
+                            <span className={`w-2 h-2 rounded-full ${badge.dot}`} />
+                            <span>{badge.label}</span>
                           </span>
                         </div>
-                      )}
 
-                      {/* OFFICIAL ADMIN RESOLUTION NOTE (Highlighted) */}
-                      {ticket.adminResolutionNote ? (
-                        <div className="bg-emerald-950/40 border border-emerald-500/40 p-4 rounded-xl space-y-1.5">
-                          <div className="flex items-center gap-2 text-xs font-bold text-emerald-400 uppercase tracking-wider">
-                            <span>🛡️</span>
-                            <span>Official Administrator Resolution Note</span>
+                        <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                          {ticket.description}
+                        </p>
+
+                        {ticket.order && (
+                          <div className="bg-slate-50 dark:bg-slate-950/60 p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-400">
+                              Attached Order: <strong className="text-slate-900 dark:text-white font-mono">{ticket.order.orderNumber}</strong>
+                            </span>
+                            <span className="text-[#0284C7] dark:text-amber-400 font-bold">
+                              Total: ₱{Number(ticket.order.totalAmount).toFixed(2)}
+                            </span>
                           </div>
-                          <p className="text-xs sm:text-sm text-emerald-200 font-medium whitespace-pre-line">
-                            {ticket.adminResolutionNote}
-                          </p>
-                        </div>
-                      ) : ticket.status === "OPEN" ? (
-                        <div className="bg-amber-500/5 border border-amber-500/20 p-3 rounded-xl text-xs text-amber-300/80 flex items-center gap-2">
-                          <span>⏳</span>
-                          <span>An administrator has received your inquiry and will review it during campus office hours.</span>
-                        </div>
-                      ) : null}
+                        )}
 
-                      {/* Evidence URLs */}
-                      {ticket.evidenceUrls && ticket.evidenceUrls.length > 0 && (
-                        <div className="flex items-center gap-2 pt-1 text-xs text-slate-400">
-                          <span>📎 Attachments ({ticket.evidenceUrls.length}):</span>
-                          {ticket.evidenceUrls.map((url, idx) => (
-                            <a
-                              key={idx}
-                              href={url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-amber-400 hover:underline font-mono"
-                            >
-                              [Evidence #{idx + 1}]
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                        {ticket.adminResolutionNote ? (
+                          <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/40 p-4 rounded-xl space-y-1.5">
+                            <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
+                              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                              <span>Official Administrator Resolution Note</span>
+                            </div>
+                            <p className="text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 font-medium whitespace-pre-line">
+                              {ticket.adminResolutionNote}
+                            </p>
+                          </div>
+                        ) : ticket.status === "OPEN" ? (
+                          <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 p-3 rounded-xl text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                            <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>An administrator has received your ticket and will review it during campus office hours.</span>
+                          </div>
+                        ) : null}
+
+                        {ticket.evidenceUrls?.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-500 dark:text-slate-400">
+                            <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Attachments ({ticket.evidenceUrls.length}):</span>
+                            {ticket.evidenceUrls.map((url, idx) => (
+                              <a
+                                key={idx}
+                                href={url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[#0284C7] dark:text-amber-400 hover:underline font-mono"
+                              >
+                                [Evidence #{idx + 1}]
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <Pagination
+                  page={page}
+                  totalPages={totalPages}
+                  totalItems={myTickets.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setPage}
+                />
+              </>
             )}
           </div>
         )}
       </div>
-    </div>
+    </Wrapper>
   );
 }
-

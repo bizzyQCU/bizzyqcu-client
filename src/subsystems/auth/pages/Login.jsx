@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { AuthShowcase } from '../components'
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AuthShowcase } from '../components';
 import {
   Alert,
   AuthCard,
@@ -11,37 +11,39 @@ import {
   PasswordToggle,
   Spinner,
   TrustBadges,
-} from '../components/AuthUI.jsx'
-import { requestPasswordOtp, verifyPasswordOtp, loginWithPasskey } from '../api'
-import { getWebAuthnErrorMessage, isWebAuthnSupported } from '../../../lib/webauthn'
-import { useAuth } from '../../../hooks/useAuth'
-import { getErrorMessage } from '../../../lib/api-client'
-import { destinationFor as sellerDestinationFor } from '../utils/sellerRedirect.js'
+} from '../components/AuthUI.jsx';
+import { requestPasswordOtp, verifyPasswordOtp, loginWithPasskey } from '../api';
+import { getWebAuthnErrorMessage, isWebAuthnSupported } from '../../../lib/webauthn';
+import { useAuth } from '../../../hooks/useAuth';
+import { getErrorMessage } from '../../../lib/api-client';
+import { destinationFor as sellerDestinationFor } from '../utils/sellerRedirect.js';
+import { sanitizeQcuId } from '../../../lib/sanitize.js';
+import { validateQcuId, validatePassword } from '../../../lib/validation.js';
+import { getSharedQcuIdDraft, setSharedQcuIdDraft, clearSharedQcuIdDraft } from '../../../hooks/useFormDraft.js';
+import { useToast } from '../../../components/toast';
 
-// Mirrors bizzyqcu-server: OTP_EXPIRY_MINUTES = 5 (utils/otp.ts).
-const OTP_TTL_SECONDS = 5 * 60
-// Client-side cooldown so users don't burn through the server limit (5 OTP requests / 15 min).
-const RESEND_COOLDOWN_SECONDS = 60
+const OTP_TTL_SECONDS = 5 * 60;
+const RESEND_COOLDOWN_SECONDS = 60;
 
 const submitBtn = (done) =>
   `w-full py-2.5 rounded-xl font-extrabold text-sm sm:text-base transition-all duration-200 flex items-center justify-center gap-2 active:scale-[0.98] disabled:cursor-not-allowed dark:ring-1 dark:ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200 ${
     done
       ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:ring-emerald-300/40 shadow-lg shadow-emerald-500/25'
       : 'bg-[#0284C7] hover:bg-[#0369A1] text-white shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:hover:from-amber-300 dark:hover:via-amber-400 dark:hover:to-amber-500 dark:text-slate-950 dark:ring-amber-200/50 dark:shadow-lg dark:shadow-amber-500/25 dark:hover:shadow-xl dark:hover:shadow-amber-500/40 disabled:opacity-60'
-  }`
+  }`;
 
-const formatClock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+const formatClock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /** Where to send the user after a successful sign-in. */
 function destinationFor(user, from) {
-  if (user?.role === 'SELLER') return sellerDestinationFor(user)
-  if (from && from !== '/login') return from
-  if (user?.verificationStatus !== 'VERIFIED') return '/account'
-  if (user?.role === 'ADMIN') return '/admin'
-  return '/marketplace'
+  if (user?.role === 'ADMIN') return '/admin';
+  if (user?.role === 'SELLER') return sellerDestinationFor(user);
+  if (user?.verificationStatus !== 'VERIFIED') return '/account';
+  if (from && from !== '/login' && !from.startsWith('/admin')) return from;
+  return '/marketplace';
 }
 
-function QcuIdInput({ id, value, onChange, disabled, inputRef }) {
+function QcuIdInput({ id, value, error, onChange, disabled, inputRef }) {
   return (
     <div>
       <label className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200" htmlFor={id}>
@@ -55,151 +57,196 @@ function QcuIdInput({ id, value, onChange, disabled, inputRef }) {
           ref={inputRef}
           id={id}
           type="text"
+          inputMode="numeric"
+          maxLength={7}
           required
           autoComplete="username webauthn"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : undefined}
           value={value}
           disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange(sanitizeQcuId(e.target.value))}
           placeholder="e.g. 24-0001"
-          className={`${inputBase} border-slate-200 dark:border-white/10 pl-11 pr-4`}
+          className={`${inputBase} ${error ? 'border-rose-400 dark:border-red-400/70' : 'border-slate-200 dark:border-white/10'} pl-11 pr-4`}
         />
       </div>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="mt-1 text-[11px] text-rose-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
     </div>
-  )
+  );
 }
 
 export default function Login() {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const { login: authLogin } = useAuth()
-  const passkeyCapable = isWebAuthnSupported()
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { login: authLogin } = useAuth();
+  const toast = useToast();
+  const passkeyCapable = isWebAuthnSupported();
 
-  const [step, setStep] = useState('password') // password | otp
-  const [identifier, setIdentifier] = useState(location.state?.qcuIdNumber || '')
-  const [password, setPassword] = useState('')
-  const [otp, setOtp] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [loginState, setLoginState] = useState('idle') // idle | loading | done
-  const [bioState, setBioState] = useState('idle') // idle | scanning | done
-  const [loginError, setLoginError] = useState(null)
-  const [otpNotice, setOtpNotice] = useState(null)
-  const [otpExpiresAt, setOtpExpiresAt] = useState(null)
-  const [resendAt, setResendAt] = useState(null)
-  const [now, setNow] = useState(() => Date.now())
-  const idInputRef = useRef(null)
-  const timers = useRef([])
+  const [step, setStep] = useState('password');
+  const [identifier, setIdentifier] = useState(
+    () => sanitizeQcuId(location.state?.qcuIdNumber || getSharedQcuIdDraft() || '')
+  );
+  const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginState, setLoginState] = useState('idle');
+  const [bioState, setBioState] = useState('idle');
+  const [loginError, setLoginError] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [otpNotice, setOtpNotice] = useState(null);
+  const [otpExpiresAt, setOtpExpiresAt] = useState(null);
+  const [resendAt, setResendAt] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+  const idInputRef = useRef(null);
+  const timers = useRef([]);
 
   const later = (fn, ms) => {
-    timers.current.push(setTimeout(fn, ms))
-  }
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+    timers.current.push(setTimeout(fn, ms));
+  };
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  // Tick once a second while an OTP is outstanding (expiry + resend countdowns).
   useEffect(() => {
-    if (step !== 'otp') return undefined
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [step])
+    setSharedQcuIdDraft(identifier);
+  }, [identifier]);
 
-  const otpSecondsLeft = otpExpiresAt ? Math.max(0, Math.ceil((otpExpiresAt - now) / 1000)) : 0
-  const resendSecondsLeft = resendAt ? Math.max(0, Math.ceil((resendAt - now) / 1000)) : 0
-  const otpExpired = step === 'otp' && otpSecondsLeft === 0
+  useEffect(() => {
+    if (step !== 'otp') return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [step]);
+
+  const otpSecondsLeft = otpExpiresAt ? Math.max(0, Math.ceil((otpExpiresAt - now) / 1000)) : 0;
+  const resendSecondsLeft = resendAt ? Math.max(0, Math.ceil((resendAt - now) / 1000)) : 0;
+  const otpExpired = step === 'otp' && otpSecondsLeft === 0;
 
   const finishLogin = (session) => {
-    const { token, accessToken, user } = session
-    authLogin(user, token || accessToken)
-    later(() => navigate(destinationFor(user, location.state?.from), { replace: true }), 600)
-  }
+    const { token, accessToken, user } = session;
+    clearSharedQcuIdDraft();
+    authLogin(user, token || accessToken);
+    toast.success(`Welcome back, ${user?.fullName || 'QCUian'}!`);
+    later(() => navigate(destinationFor(user, location.state?.from), { replace: true }), 450);
+  };
 
-  // 1. POST /auth/login/password — verify credentials; issues session directly for dev test accounts or sends OTP.
   const handleRequestOtp = async (e) => {
-    e?.preventDefault()
-    setLoginError(null)
-    setLoginState('loading')
-    try {
-      const result = await requestPasswordOtp({ qcuIdNumber: identifier.trim(), password })
-      if (result?.data?.accessToken || result?.data?.token) {
-        setLoginState('done')
-        finishLogin(result.data)
-        return
-      }
-      const sentAt = Date.now()
-      setOtpNotice(result.message || 'Verification code sent to your registered email.')
-      setOtpExpiresAt(sentAt + OTP_TTL_SECONDS * 1000)
-      setResendAt(sentAt + RESEND_COOLDOWN_SECONDS * 1000)
-      setNow(sentAt)
-      setOtp('')
-      setStep('otp')
-      setLoginState('idle')
-    } catch (err) {
-      setLoginError(getErrorMessage(err))
-      setLoginState('idle')
-    }
-  }
+    e?.preventDefault();
+    setLoginError(null);
 
-  // 2. POST /auth/login/otp/verify — consume the code and receive the JWT session.
-  const handleVerifyOtp = async (e) => {
-    e.preventDefault()
-    setLoginError(null)
-    setLoginState('loading')
-    try {
-      const result = await verifyPasswordOtp({ qcuIdNumber: identifier.trim(), otp: otp.trim() })
-      setLoginState('done')
-      finishLogin(result.data)
-    } catch (err) {
-      setLoginError(getErrorMessage(err))
-      setLoginState('idle')
+    const cleanId = sanitizeQcuId(identifier);
+    const idCheck = validateQcuId(cleanId);
+    const passCheck = validatePassword(password);
+    const nextFieldErrors = {};
+    if (!idCheck.valid) nextFieldErrors.identifier = idCheck.error;
+    if (!passCheck.valid) nextFieldErrors.password = passCheck.error;
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      const firstErr = nextFieldErrors.identifier || nextFieldErrors.password;
+      setLoginError(firstErr);
+      toast.error(firstErr);
+      return;
     }
-  }
+
+    setFieldErrors({});
+    setLoginState('loading');
+    try {
+      const result = await requestPasswordOtp({ qcuIdNumber: cleanId, password });
+      if (result?.data?.accessToken || result?.data?.token) {
+        setLoginState('done');
+        finishLogin(result.data);
+        return;
+      }
+      const sentAt = Date.now();
+      const msg = result.message || 'Verification code sent to your registered email.';
+      setOtpNotice(msg);
+      setOtpExpiresAt(sentAt + OTP_TTL_SECONDS * 1000);
+      setResendAt(sentAt + RESEND_COOLDOWN_SECONDS * 1000);
+      setNow(sentAt);
+      setOtp('');
+      setStep('otp');
+      setLoginState('idle');
+      toast.info(msg);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setLoginError(msg);
+      toast.error(msg);
+      setLoginState('idle');
+    }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    setLoginError(null);
+    setLoginState('loading');
+    try {
+      const result = await verifyPasswordOtp({ qcuIdNumber: sanitizeQcuId(identifier), otp: otp.trim() });
+      setLoginState('done');
+      finishLogin(result.data);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setLoginError(msg);
+      toast.error(msg);
+      setLoginState('idle');
+    }
+  };
 
   const backToPassword = () => {
-    setStep('password')
-    setOtp('')
-    setOtpNotice(null)
-    setOtpExpiresAt(null)
-    setLoginError(null)
-  }
+    setStep('password');
+    setOtp('');
+    setOtpNotice(null);
+    setOtpExpiresAt(null);
+    setLoginError(null);
+  };
 
-  // 3. WebAuthn passkey login — options -> device prompt -> verify -> JWT session.
   const handlePasskeyLogin = async () => {
-    setLoginError(null)
-    if (!identifier.trim()) {
-      setLoginError('Enter your QCU ID Number first to sign in with a passkey.')
-      idInputRef.current?.focus()
-      return
+    setLoginError(null);
+    const cleanId = sanitizeQcuId(identifier);
+    const idCheck = validateQcuId(cleanId);
+    if (!idCheck.valid) {
+      const msg = 'Enter a valid QCU ID Number (YY-NNNN) first to sign in with a passkey.';
+      setFieldErrors({ identifier: idCheck.error });
+      setLoginError(msg);
+      toast.error(msg);
+      idInputRef.current?.focus();
+      return;
     }
-    setBioState('scanning')
+    setFieldErrors({});
+    setBioState('scanning');
     try {
-      const session = await loginWithPasskey(identifier.trim())
-      setBioState('done')
-      finishLogin(session)
+      const session = await loginWithPasskey(cleanId);
+      setBioState('done');
+      finishLogin(session);
     } catch (err) {
-      setBioState('idle')
-      setLoginError(getWebAuthnErrorMessage(err) || getErrorMessage(err))
+      setBioState('idle');
+      const msg = getWebAuthnErrorMessage(err) || getErrorMessage(err);
+      setLoginError(msg);
+      toast.error(msg);
     }
-  }
+  };
 
-  const busy = loginState !== 'idle' || bioState !== 'idle'
+  const busy = loginState !== 'idle' || bioState !== 'idle';
 
   const passwordBtn = {
     idle: { text: 'Continue / Send Code', icon: 'login' },
     loading: { text: 'Checking credentials…', icon: null },
     done: { text: 'Signed in!', icon: 'check_circle' },
-  }[loginState] || { text: 'Continue / Send Code', icon: 'login' }
+  }[loginState] || { text: 'Continue / Send Code', icon: 'login' };
 
   const otpBtn = {
     idle: { text: 'Verify & Sign In', icon: 'login' },
     loading: { text: 'Signing in…', icon: null },
     done: { text: 'Signed in!', icon: 'check_circle' },
-  }[loginState]
+  }[loginState];
 
   return (
-    <main className="flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-20 pb-2 lg:py-4 grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] gap-8 lg:gap-16 items-center">
+    <main id="main-content" className="flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-20 pb-2 lg:py-4 grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] gap-8 lg:gap-16 items-center">
       <AuthShowcase />
 
       <section className="w-full max-w-[420px] mx-auto lg:mx-0 lg:justify-self-end" aria-labelledby="login-title">
         <AuthCard>
-          {/* Header */}
           <div className="text-center mb-3.5">
             <div className="mx-auto mb-2 w-10 h-10 rounded-xl bg-gradient-to-br from-[#F4EB6C] via-[#FFD444] to-[#EFE768] dark:from-amber-300 dark:via-amber-400 dark:to-amber-600 flex items-center justify-center shadow-md shadow-[#FFD444]/35 dark:shadow-lg dark:shadow-amber-500/30 ring-1 ring-inset ring-white/70 dark:ring-white/30">
               <Icon name="storefront" className="text-slate-900 dark:text-slate-950 text-[20px]" />
@@ -207,7 +254,9 @@ export default function Login() {
             <h1 id="login-title" className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Welcome back
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">Sign in to your BizzyQCU account</p>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              Sign in with your Buyer or Admin account
+            </p>
           </div>
 
           <AuthModeTabs active="login" loginTo="/login" signupTo="/signup" />
@@ -215,12 +264,15 @@ export default function Login() {
           {loginError && <Alert tone="error" className="mb-3">{loginError}</Alert>}
 
           {step === 'password' ? (
-            /* STEP 1: Single Login Form (QCU ID + Password -> Email OTP, or Passkey) */
-            <form className="space-y-3" onSubmit={handleRequestOtp}>
+            <form className="space-y-3" onSubmit={handleRequestOtp} noValidate>
               <QcuIdInput
                 id="login-identifier"
                 value={identifier}
-                onChange={setIdentifier}
+                error={fieldErrors.identifier}
+                onChange={(val) => {
+                  setIdentifier(val);
+                  if (fieldErrors.identifier) setFieldErrors((p) => ({ ...p, identifier: undefined }));
+                }}
                 disabled={busy}
                 inputRef={idInputRef}
               />
@@ -239,14 +291,21 @@ export default function Login() {
                     required
                     minLength={8}
                     autoComplete="current-password"
+                    aria-invalid={Boolean(fieldErrors.password)}
                     value={password}
                     disabled={busy}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+                    }}
                     placeholder="Enter your password"
-                    className={`${inputBase} border-slate-200 dark:border-white/10 pl-11 pr-11`}
+                    className={`${inputBase} ${fieldErrors.password ? 'border-rose-400 dark:border-red-400/70' : 'border-slate-200 dark:border-white/10'} pl-11 pr-11`}
                   />
                   <PasswordToggle visible={showPassword} onToggle={() => setShowPassword((s) => !s)} />
                 </div>
+                {fieldErrors.password && (
+                  <p role="alert" className="mt-1 text-[11px] text-rose-600 dark:text-red-400">{fieldErrors.password}</p>
+                )}
               </div>
 
               <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
@@ -267,12 +326,13 @@ export default function Login() {
               />
             </form>
           ) : (
-            /* STEP 2: Email OTP */
             <form className="space-y-4" onSubmit={handleVerifyOtp}>
               {otpNotice && (
                 <Alert tone="info" icon="mark_email_read">
                   {otpNotice}
-                  <span className="block text-xs text-[#0369A1]/80 dark:text-amber-200/70 mt-0.5">Signing in as {identifier.trim()}</span>
+                  <span className="block text-xs text-[#0369A1]/80 dark:text-amber-200/70 mt-0.5">
+                    Signing in as {identifier.trim()}
+                  </span>
                 </Alert>
               )}
 
@@ -331,7 +391,6 @@ export default function Login() {
             </form>
           )}
 
-          {/* Footer */}
           <div className="mt-3.5 pt-3 border-t border-slate-200 dark:border-white/10 text-center">
             <Link
               to="/seller-login-form"
@@ -346,5 +405,5 @@ export default function Login() {
         <TrustBadges />
       </section>
     </main>
-  )
+  );
 }

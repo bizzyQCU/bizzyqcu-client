@@ -5,7 +5,6 @@ import {
   X,
   Pencil,
   Trash2,
-  ImageOff,
   SlidersHorizontal,
   ChevronLeft,
   ChevronRight,
@@ -15,9 +14,15 @@ import {
   CheckCircle2,
   Clock,
   Check,
+  RotateCw,
 } from "lucide-react";
+import { SkeletonGrid } from "../../../../../components/Skeleton.jsx";
+import EmptyState from "../../../../../components/EmptyState.jsx";
+import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
+import { makeProductSvg } from "../../../../../lib/demoData.js";
 import { DEFAULT_CATEGORIES } from "./useProducts";
 import ProductDetailsModal from "./ProductDetailsModal";
+import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 
 // Helper for subtle stock level indicators and effects
 const getStockDetails = (quantity) => {
@@ -97,6 +102,7 @@ export default function ProductList({
   const [selectedProductDetails, setSelectedProductDetails] = useState(null);
 
   // Local state for filter modal before applying
+  const brand = useSellerBrand();
   const [draftFilters, setDraftFilters] = useState(appliedFilters);
 
   // Sync draft filters when modal opens
@@ -110,10 +116,15 @@ export default function ProductList({
     setImageErrors((prev) => ({ ...prev, [id]: true }));
   };
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (deletingProduct) {
-      deleteProduct(deletingProduct.id);
+      const targetId = deletingProduct.id;
       setDeletingProduct(null);
+      try {
+        await deleteProduct(targetId);
+      } catch {
+        // Error toast already triggered in useProducts
+      }
     }
   };
 
@@ -155,16 +166,30 @@ export default function ProductList({
             Products
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Manage your organization's product listings, availability, and inventory.
+            {brand.productsSubtitle}
           </p>
         </div>
-        <button
-          onClick={onAddProduct}
-          className="flex items-center space-x-2 px-4 py-2.5 bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold rounded-lg shadow-sm transition-colors shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Product</span>
-        </button>
+        <div className="flex items-center gap-2.5 shrink-0">
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-lg shadow-sm transition-colors disabled:opacity-50"
+            >
+              <RotateCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+              <span>Refresh</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onAddProduct}
+            className="flex items-center space-x-2 px-4 py-2.5 bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold rounded-lg shadow-sm transition-colors shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Product</span>
+          </button>
+        </div>
       </div>
 
       {/* ================= 2. FOUR OVERVIEW CARDS ================= */}
@@ -180,7 +205,7 @@ export default function ProductList({
             </div>
           </div>
           <div className="text-2xl font-bold text-slate-900">{metrics.total}</div>
-          <p className="text-xs text-slate-500 mt-1">Total org listings</p>
+          <p className="text-xs text-slate-500 mt-1">{brand.totalListingsCaption}</p>
         </div>
 
         {/* Active for Sale */}
@@ -309,46 +334,40 @@ export default function ProductList({
       )}
 
       {/* Loading State Skeleton */}
-      {loading && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-xs">
-          <div className="w-10 h-10 border-4 border-sky-500/20 border-t-[#0284C7] rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm font-semibold text-slate-700">Loading products from store...</p>
-          <p className="text-xs text-slate-400 mt-1">Retrieving latest listings from backend</p>
-        </div>
-      )}
+      {loading && <SkeletonGrid count={6} />}
 
       {/* ================= 4. EMPTY STATE ================= */}
       {!loading && paginatedProducts.length === 0 && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-md mx-auto shadow-sm">
-          <div className="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
-            <Package className="w-8 h-8" />
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 mb-1">
-            {searchTerm || activeFiltersCount > 0 ? "No products found" : "No products listed yet"}
-          </h2>
-          <p className="text-sm text-slate-500 mb-6">
-            {searchTerm || activeFiltersCount > 0
+        <EmptyState
+          variant="products"
+          title={searchTerm || activeFiltersCount > 0 ? "No products found" : "No products listed yet"}
+          description={
+            searchTerm || activeFiltersCount > 0
               ? "No products match your current search, filter selections, or sorting criteria."
-              : "Your organization does not have any product listings in the store yet."}
-          </p>
-          {searchTerm || activeFiltersCount > 0 ? (
-            <button
-              onClick={clearAllFilters}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 border border-slate-300 rounded-lg bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 shadow-sm transition-colors"
-            >
-              <X className="w-4 h-4" />
-              <span>Reset Search & Filters</span>
-            </button>
-          ) : (
-            <button
-              onClick={onAddProduct}
-              className="inline-flex items-center space-x-1.5 px-5 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Your First Product</span>
-            </button>
-          )}
-        </div>
+              : brand.emptyProductsDesc
+          }
+          action={
+            searchTerm || activeFiltersCount > 0 ? (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="inline-flex items-center space-x-1.5 px-4 py-2 border border-slate-300 rounded-lg bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 shadow-sm transition-colors"
+              >
+                <X className="w-4 h-4" />
+                <span>Reset Search &amp; Filters</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onAddProduct}
+                className="inline-flex items-center space-x-1.5 px-5 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Your First Product</span>
+              </button>
+            )
+          }
+        />
       )}
 
       {/* ================= 5. RESPONSIVE PRODUCT CARD GRID ================= */}
@@ -356,27 +375,24 @@ export default function ProductList({
       {!loading && paginatedProducts.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {paginatedProducts.map((product) => {
-            const hasImage =
-              product.imageUrls &&
-              product.imageUrls.length > 0 &&
-              !imageErrors[product.id];
+            const rawUrl = product.imageUrls?.[0];
+            const resolvedUrl =
+              !imageErrors[product.id] && rawUrl
+                ? resolveMediaUrl(rawUrl) || rawUrl
+                : makeProductSvg(product.name, "#0F2756", "#0284C7");
             const stockDetails = getStockDetails(product.stockQuantity);
 
             return (
-              <div
+              <article
                 key={product.id}
-                role="button"
-                tabIndex={0}
-                aria-label={`View details for ${product.name}`}
-                onClick={() => setSelectedProductDetails(product)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setSelectedProductDetails(product);
-                  }
-                }}
-                className={`product-card bg-white rounded-2xl border ${stockDetails.cardBorder} p-4 shadow-sm hover:shadow-md transition-all flex flex-col justify-between cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500/30 h-full`}
+                className={`product-card bg-white rounded-2xl border ${stockDetails.cardBorder} p-4 shadow-sm hover:shadow-md transition-all flex flex-col justify-between h-full`}
               >
+                <button
+                  type="button"
+                  aria-label={`View details for ${product.name}`}
+                  onClick={() => setSelectedProductDetails(product)}
+                  className="text-left flex-1 flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 rounded-xl"
+                >
                 {/* Product Image Container with Overlay Badges */}
                 <div className="relative w-full aspect-[4/3] rounded-xl bg-slate-50 overflow-hidden flex items-center justify-center border border-slate-100">
                   {/* Availability Badge (Upper-Left) */}
@@ -413,20 +429,13 @@ export default function ProductList({
                     </span>
                   </div>
 
-                  {/* Image or Placeholder */}
-                  {hasImage ? (
-                    <img
-                      src={product.imageUrls[0]}
-                      alt={product.name}
-                      onError={() => handleImageError(product.id)}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex flex-col items-center justify-center text-slate-400 p-4">
-                      <ImageOff className="w-8 h-8 mb-1" />
-                      <span className="text-[11px]">No image</span>
-                    </div>
-                  )}
+                  {/* Image with branded SVG fallback */}
+                  <img
+                    src={resolvedUrl}
+                    alt={product.name}
+                    onError={() => handleImageError(product.id)}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
 
                 {/* Card Content Details */}
@@ -479,15 +488,13 @@ export default function ProductList({
                     </div>
                   </div>
                 </div>
+                </button>
 
-                {/* Edit & Delete Action Buttons (Stops propagation to prevent opening details modal) */}
+                {/* Edit & Delete Action Buttons */}
                 <div className="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEditProduct(product);
-                    }}
+                    onClick={() => onEditProduct(product)}
                     className="flex items-center justify-center space-x-1.5 py-2 px-3 border border-sky-300 rounded-lg text-sky-600 text-xs font-semibold hover:bg-sky-50 transition-colors"
                   >
                     <Pencil className="w-3.5 h-3.5 text-sky-500" />
@@ -495,17 +502,14 @@ export default function ProductList({
                   </button>
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDeletingProduct(product);
-                    }}
+                    onClick={() => setDeletingProduct(product)}
                     className="flex items-center justify-center space-x-1.5 py-2 px-3 border border-rose-300 rounded-lg text-rose-600 text-xs font-semibold hover:bg-rose-50 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5 text-rose-500" />
                     <span>Delete</span>
                   </button>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -759,7 +763,7 @@ export default function ProductList({
                 <div className="mt-3 p-3 bg-amber-50/70 border border-amber-200/80 rounded-lg flex items-start space-x-2">
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <p className="text-xs text-amber-800 leading-snug">
-                    This action cannot be undone. The product will be permanently removed from your organization catalog and student view.
+                    {brand.deleteCatalogNote}
                   </p>
                 </div>
               </div>

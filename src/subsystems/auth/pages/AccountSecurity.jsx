@@ -28,9 +28,12 @@ import {
 import ImageDropzone from '../components/ImageDropzone.jsx'
 import CameraCapture from '../components/CameraCapture.jsx'
 import PasskeySetup from '../components/PasskeySetup.jsx'
+import { SkeletonProfile } from '../../../components/Skeleton.jsx'
 import { useAuth } from '../../../hooks/useAuth'
+import { useToast } from '../../../components/toast'
 import { getErrorMessage } from '../../../lib/api-client'
 import { MEMBER_TYPES, MIN_PASSWORD_LENGTH, SELLER_TYPES } from '../../../lib/constants'
+import { destinationFor as sellerDestinationFor } from '../utils/sellerRedirect.js'
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: 'Student Enterprise (BSE / OJT)',
@@ -130,6 +133,7 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
               <input
                 type="text"
                 maxLength={100}
+                aria-label="New device name"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 disabled={savingName}
@@ -172,7 +176,7 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
               </span>
             ))}
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-500">
+          <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
             Added {formatDate(device.createdAt)} ·{' '}
             {device.lastUsedAt ? `Last used ${formatDate(device.lastUsedAt)}` : 'Never used to sign in'}
           </p>
@@ -233,14 +237,26 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
 
 export default function AccountSecurity() {
   const navigate = useNavigate()
-  const { user, isSeller, logout, refreshUser } = useAuth()
+  const toast = useToast()
+  const { user, isSeller, isAdmin, logout, refreshUser } = useAuth()
   const [profile, setProfile] = useState(null)
-  const sellerRole = isSeller || user?.role === 'SELLER' || profile?.role === 'SELLER'
-  const returnDestination = sellerRole ? '/seller/org/dashboard' : '/marketplace'
-  const returnLabel = sellerRole ? 'Back to Seller Dashboard' : 'Back to Marketplace'
+  const effectiveUser = profile || user
+  const adminRole = isAdmin || effectiveUser?.role === 'ADMIN'
+  const sellerRole = !adminRole && (isSeller || effectiveUser?.role === 'SELLER')
+  const returnDestination = adminRole
+    ? '/admin'
+    : sellerRole
+      ? sellerDestinationFor(effectiveUser)
+      : '/marketplace'
+  const returnLabel = adminRole
+    ? 'Back to Admin Console'
+    : sellerRole
+      ? 'Back to Seller Dashboard'
+      : 'Back to Marketplace'
   const [statusData, setStatusData] = useState(null)
   const [devices, setDevices] = useState([])
   const [loading, setLoading] = useState(true)
+  const [refreshingStatus, setRefreshingStatus] = useState(false)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
 
@@ -306,14 +322,31 @@ export default function AccountSecurity() {
 
   const handleRenameDevice = async (id, deviceName) => {
     const res = await updateDeviceName(id, deviceName)
-    setNotice(res.message || 'Device name updated.')
+    const msg = res.message || 'Device name updated.'
+    setNotice(msg)
+    toast.success(msg)
     await reloadDevices()
   }
 
   const handleDeleteDevice = async (id) => {
     const res = await deleteDevice(id)
-    setNotice(res.message || 'Device removed.')
+    const msg = res.message || 'Device removed.'
+    setNotice(msg)
+    toast.success(msg)
     await reloadDevices()
+  }
+
+  const handleRefreshStatus = async () => {
+    setRefreshingStatus(true)
+    try {
+      await refreshUser()
+      await load()
+      toast.info('Verification status refreshed.')
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setRefreshingStatus(false)
+    }
   }
 
   // POST /auth/resubmit-verification
@@ -341,13 +374,17 @@ export default function AccountSecurity() {
         })
       }
       const res = await resubmitUserVerification(payload)
-      setResubmitUserMsg(res.message || 'Verification documents resubmitted for administrator review.')
+      const msg = res.message || 'Verification documents resubmitted for administrator review.'
+      setResubmitUserMsg(msg)
+      toast.success(msg)
       setResubmitIdFile(null)
       setResubmitSelfie(null)
       await refreshUser()
       await load()
     } catch (err) {
-      setResubmitUserErr(getErrorMessage(err))
+      const msg = getErrorMessage(err)
+      setResubmitUserErr(msg)
+      toast.error(msg)
     } finally {
       setResubmittingUser(false)
     }
@@ -360,6 +397,7 @@ export default function AccountSecurity() {
     setSellerMsg(null)
     if (!sellerDocFile) {
       setSellerErr('Please upload your supporting endorsement document.')
+      toast.error('Please upload your supporting endorsement document.')
       return
     }
     setSubmittingSeller(true)
@@ -371,12 +409,16 @@ export default function AccountSecurity() {
       const res = isResubmit
         ? await resubmitSellerVerification({ sellerType: sellerTypeInput, supportingDocumentUrl })
         : await applyForSeller({ sellerType: sellerTypeInput, supportingDocumentUrl })
-      setSellerMsg(res.message || 'Seller endorsement submitted for administrator review.')
+      const msg = res.message || 'Seller endorsement submitted for administrator review.'
+      setSellerMsg(msg)
+      toast.success(msg)
       setSellerDocFile(null)
       await refreshUser()
       await load()
     } catch (err) {
-      setSellerErr(getErrorMessage(err))
+      const msg = getErrorMessage(err)
+      setSellerErr(msg)
+      toast.error(msg)
     } finally {
       setSubmittingSeller(false)
     }
@@ -389,16 +431,20 @@ export default function AccountSecurity() {
     setEmailMsg(null)
     if (!/^\S+@\S+\.\S+$/.test(newEmail.trim())) {
       setEmailErr('Enter a valid email address.')
+      toast.error('Enter a valid email address.')
       return
     }
     setSavingEmail(true)
     try {
       await updateEmail({ email: newEmail.trim() })
       setEmailMsg('Email address updated.')
+      toast.success('Email address updated.')
       await refreshUser()
       await load()
     } catch (err) {
-      setEmailErr(getErrorMessage(err))
+      const msg = getErrorMessage(err)
+      setEmailErr(msg)
+      toast.error(msg)
     } finally {
       setSavingEmail(false)
     }
@@ -410,11 +456,14 @@ export default function AccountSecurity() {
     setPassErr(null)
     setPassMsg(null)
     if (passwords.newPassword.length < MIN_PASSWORD_LENGTH) {
-      setPassErr(`New password must be at least ${MIN_PASSWORD_LENGTH} characters.`)
+      const msg = `New password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+      setPassErr(msg)
+      toast.error(msg)
       return
     }
     if (passwords.newPassword !== passwords.confirmPassword) {
       setPassErr('New passwords do not match.')
+      toast.error('New passwords do not match.')
       return
     }
     setSavingPass(true)
@@ -423,10 +472,14 @@ export default function AccountSecurity() {
         currentPassword: passwords.currentPassword || 'passkey-only',
         newPassword: passwords.newPassword,
       })
-      setPassMsg(res.message || 'Password updated successfully.')
+      const msg = res.message || 'Password updated successfully.'
+      setPassMsg(msg)
+      toast.success(msg)
       setPasswords({ currentPassword: '', newPassword: '', confirmPassword: '' })
     } catch (err) {
-      setPassErr(getErrorMessage(err))
+      const msg = getErrorMessage(err)
+      setPassErr(msg)
+      toast.error(msg)
     } finally {
       setSavingPass(false)
     }
@@ -434,14 +487,14 @@ export default function AccountSecurity() {
 
   const handleLogout = async () => {
     await logout()
+    toast.info('Signed out successfully.')
     navigate('/login', { replace: true })
   }
 
   if (loading) {
     return (
-      <main className="flex-grow flex items-center justify-center py-20 text-slate-600 dark:text-slate-300 gap-2">
-        <Spinner />
-        <span className="text-sm">Loading your account…</span>
+      <main className="flex-grow w-full px-4 pt-20 pb-8">
+        <SkeletonProfile />
       </main>
     )
   }
@@ -504,7 +557,7 @@ export default function AccountSecurity() {
         <button
           type="button"
           onClick={handleLogout}
-          className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 border-[1.5px] dark:border border-[#8ACFF8] hover:border-[#0284C7] text-[#0369A1] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:border-white/10 text-sm font-semibold dark:text-slate-200 transition-colors"
+          className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 border-[1.5px] dark:border border-[#8ACFF8] hover:border-[#0284C7] text-[#0369A1] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:border-white/10 dark:hover:border-amber-400/50 text-sm font-semibold dark:text-slate-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
         >
           <Icon name="logout" className="text-[18px]" />
           <span>Sign out</span>
@@ -546,7 +599,18 @@ export default function AccountSecurity() {
 
         {profile.verificationStatus === 'PENDING' && (
           <Alert tone="info" icon="hourglass_top" className="mt-4">
-            Your QCU ID and live selfie are awaiting administrator verification.
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>Your QCU ID and live selfie are awaiting administrator verification.</span>
+              <button
+                type="button"
+                onClick={handleRefreshStatus}
+                disabled={refreshingStatus}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 border border-sky-200 dark:border-amber-400/30 text-xs font-bold text-[#0369A1] dark:text-amber-300 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-60"
+              >
+                <Icon name="refresh" className={`text-[14px] ${refreshingStatus ? 'animate-spin' : ''}`} />
+                <span>{refreshingStatus ? 'Checking…' : 'Refresh status'}</span>
+              </button>
+            </div>
           </Alert>
         )}
 
@@ -870,9 +934,9 @@ export default function AccountSecurity() {
         </div>
       </AuthCard>
 
-      <p className="text-center text-xs text-slate-500">
+      <p className="text-center text-xs text-slate-500 dark:text-slate-400">
         <Link to={returnDestination} className="text-[#0369A1] hover:text-[#0284C7] dark:text-amber-300 dark:hover:text-amber-200 font-semibold hover:underline">
-          {sellerRole ? '← Return to Seller Dashboard' : 'Continue to marketplace →'}
+          {returnLabel}
         </Link>
       </p>
     </main>

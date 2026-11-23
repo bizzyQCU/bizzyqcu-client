@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { toast } from '../../../../../components/toast';
+import { useSellerBrand } from '../../../shared/SellerBrandContext.jsx';
 import {
   getSettingsData,
   updateStoreSettings,
@@ -52,6 +54,7 @@ const calculateInitialTimeLefts = (cds) => {
 };
 
 export function useAccountSettings() {
+  const brand = useSellerBrand();
   const [isVerifying, setIsVerifying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -255,12 +258,12 @@ export function useAccountSettings() {
       setNewPassword('');
       setConfirmPassword('');
       setStatusMessage('Password updated successfully! 7-day cooldown started for Password.');
-      alert('Password updated successfully! 7-day cooldown started.');
+      toast.success('Password updated successfully! 7-day cooldown started.');
     } catch (err) {
       console.error('Password update error:', err);
       const msg = getErrorMessage(err);
       setErrorMessage(msg);
-      alert(msg);
+      toast.error(msg);
     } finally {
       setIsVerifying(false);
     }
@@ -321,7 +324,7 @@ export function useAccountSettings() {
     }
 
     if (activeModal === 'name' && trimmed.length < 3) {
-      setModalError('Organization name must be at least 3 characters.');
+      setModalError(`${brand.entityNameLabel} must be at least 3 characters.`);
       return;
     }
 
@@ -357,7 +360,7 @@ export function useAccountSettings() {
           ...(activeModal === 'location' ? { location: trimmed } : {}),
           ...(activeModal === 'bio' ? { bio: trimmed } : {}),
         }));
-        setStatusMessage('Organization profile updated successfully.');
+        setStatusMessage(brand.profileUpdatedMsg);
       }
 
       // Apply 7-day cooldown strictly to this field only!
@@ -392,13 +395,14 @@ export function useAccountSettings() {
       if (uploadedUrl) {
         await updateStoreSettings({ logoUrl: uploadedUrl });
         setAvatarPreview(uploadedUrl);
-        setStatusMessage('Organization logo uploaded and saved successfully.');
+        setStatusMessage(brand.logoUploadedMsg);
+        toast.success(brand.logoUploadedToast);
       }
     } catch (err) {
       console.error('Logo upload error:', err);
       const msg = getErrorMessage(err);
       setErrorMessage(msg);
-      alert(`Logo upload failed: ${msg}`);
+      toast.error(`Logo upload failed: ${msg}`);
     } finally {
       setIsVerifying(false);
     }

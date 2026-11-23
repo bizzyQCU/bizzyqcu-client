@@ -1,127 +1,360 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import {
+  BarChart3,
+  ExternalLink,
+  LogOut,
+  Menu,
+  MessageSquareWarning,
+  ScrollText,
+  ShieldAlert,
+  ShieldCheck,
+  Store,
+  TrendingUp,
+  Users,
+  X,
+} from "lucide-react";
+import darkLogoImage from "../../auth/assets/bizzyqcu-logo.png";
+import { DotGridBackground } from "../../auth/components";
+import ThemeToggleButton from "../../../components/ThemeToggleButton.jsx";
+import { useGlobalTheme } from "../../../lib/theme.js";
 import { useAuth } from "../../../hooks";
-import AdminLogin from "./AdminLogin";
+import { destinationFor } from "../../auth/utils/sellerRedirect.js";
+import { useToast } from "../../../components/toast";
+import { SkeletonKpiRow, SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import AnalyticsTab from "../components/AnalyticsTab";
 import VerificationTab from "../components/VerificationTab";
 import ComplaintsTab from "../components/ComplaintsTab";
 import DuplicatesTab from "../components/DuplicatesTab";
 import DemandTab from "../components/DemandTab";
 import AuditLogTab from "../components/AuditLogTab";
+import "./AdminDashboard.css";
+
+const NAV_TABS = [
+  { id: "complaints", label: "Complaints", icon: MessageSquareWarning },
+  { id: "verification", label: "Verification Queue", icon: ShieldCheck },
+  { id: "audit", label: "Audit & Transactions", icon: ScrollText },
+  { id: "analytics", label: "Page Analytics", icon: BarChart3 },
+  { id: "demand", label: "Demand Trends", icon: TrendingUp },
+  { id: "duplicates", label: "Duplicate Scan", icon: Users },
+];
+
+function BrandIdentity({ onClick, onDarkSurface = false }) {
+  return (
+    <Link
+      to="/"
+      onClick={onClick}
+      aria-label="BizzyQCU Home"
+      className="flex items-center gap-2.5 group focus:outline-none"
+    >
+      {onDarkSurface ? (
+        <img
+          src={darkLogoImage}
+          alt="BizzyQCU"
+          className="h-8 sm:h-9 w-auto object-contain select-none drop-shadow-[0_1px_4px_rgba(0,0,0,0.22)] transition-transform duration-200 group-hover:scale-[1.03]"
+        />
+      ) : (
+        <>
+          <img
+            src="/logo-clear.png"
+            alt="BizzyQCU"
+            className="h-8 sm:h-9 w-auto object-contain select-none transition-transform duration-200 group-hover:scale-[1.03] dark:hidden"
+          />
+          <img
+            src={darkLogoImage}
+            alt="BizzyQCU"
+            className="hidden dark:block h-8 sm:h-9 w-auto object-contain select-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)] transition-transform duration-200 group-hover:scale-[1.03]"
+          />
+        </>
+      )}
+      <span
+        className={
+          onDarkSurface
+            ? "px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-white/20 text-white border border-white/30 dark:bg-amber-400/15 dark:text-amber-300 dark:border-amber-400/30"
+            : "px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-sky-50 dark:bg-amber-400/15 text-[#0284C7] dark:text-amber-300 border border-sky-200 dark:border-amber-400/30"
+        }
+      >
+        Admin
+      </span>
+    </Link>
+  );
+}
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("complaints");
-  const { user, isAuthenticated, isAdmin, logout } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { theme } = useGlobalTheme();
+  const { user, loading, isAuthenticated, isAdmin, logout } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
 
-  // Guard: if user is not authenticated or not an admin, show the secure Admin Login gate
-  if (!isAuthenticated || !isAdmin) {
-    return <AdminLogin />;
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileMenuOpen]);
+
+  if (loading) {
+    return (
+      <DotGridBackground
+        data-theme={theme}
+        className={`${theme === "dark" ? "dark " : ""}min-h-screen text-slate-900 dark:text-white p-6 sm:p-10 space-y-6`}
+      >
+        <div className="max-w-7xl mx-auto space-y-6">
+          <div className="h-16 rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 animate-pulse" />
+          <SkeletonKpiRow count={4} />
+          <SkeletonTableRows rows={5} />
+        </div>
+      </DotGridBackground>
+    );
   }
 
-  const tabs = [
-    { id: "complaints", label: "Complaints & Tickets", badge: "Subsystem 4" },
-    { id: "audit", label: "Audit & Transactions", badge: "System Log" },
-    { id: "verification", label: "Verification Queue", badge: null },
-    { id: "analytics", label: "Sales Analytics", badge: null },
-    { id: "demand", label: "Demand Trends", badge: null },
-    { id: "duplicates", label: "Duplicate Scan", badge: null },
-  ];
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: "/admin" }} />;
+  }
+
+  if (!isAdmin) {
+    return (
+      <DotGridBackground
+        data-theme={theme}
+        className={`${theme === "dark" ? "dark " : ""}min-h-screen text-slate-900 dark:text-white flex items-center justify-center px-4 py-12`}
+      >
+        <div className="max-w-md w-full rounded-3xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-8 text-center shadow-xl space-y-4">
+          <div className="mx-auto flex justify-center">
+            <BrandIdentity />
+          </div>
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+            <ShieldAlert className="w-7 h-7" aria-hidden="true" />
+          </div>
+          <h1 className="text-xl font-black text-slate-900 dark:text-white">Administrator Access Required</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            Your signed-in account ({user?.role || "USER"}) does not have permission to view the BizzyQCU Administration Console.
+          </p>
+          <div className="pt-2 flex flex-col sm:flex-row gap-2.5 justify-center">
+            <Link
+              to={user?.role === "SELLER" ? destinationFor(user) : "/marketplace"}
+              className="px-6 py-2.5 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold shadow-sm transition-colors"
+            >
+              Return to Portal
+            </Link>
+            <Link
+              to="/login"
+              className="px-6 py-2.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors"
+            >
+              Switch Account
+            </Link>
+          </div>
+        </div>
+      </DotGridBackground>
+    );
+  }
+
+  const handleSignOut = async () => {
+    await logout();
+    toast.info("Signed out of Administration Console.");
+    navigate("/login", { replace: true });
+  };
+
+  const activeIndex = Math.max(
+    0,
+    NAV_TABS.findIndex((t) => t.id === activeTab)
+  );
+  const activeTabInfo = NAV_TABS[activeIndex] || NAV_TABS[0];
+
+  const renderSidebarNav = (label, onPick) => (
+    <div className="admin-nav-wrap">
+      <nav className="admin-nav" aria-label={label} style={{ "--i": activeIndex }}>
+        <span className="tab" aria-hidden="true" />
+        {NAV_TABS.map((tab) => {
+          const IconComp = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              aria-current={isActive ? "page" : undefined}
+              onClick={() => {
+                setActiveTab(tab.id);
+                onPick?.();
+              }}
+              className="admin-nav-item"
+            >
+              <IconComp className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="text-sm truncate">{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100 font-sans selection:bg-amber-400 selection:text-slate-950 pb-16">
-      {/* ------------------------------------------------------------------ */}
-      {/* Top Navigation & Status Header */}
-      {/* ------------------------------------------------------------------ */}
-      <header className="border-b border-slate-800/80 bg-[#0F172A]/70 backdrop-blur-md sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-amber-500 to-yellow-600 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg shadow-amber-500/20 ring-1 ring-white/20">
-              Q
+    <div
+      data-theme={theme}
+      className={`admin-shell ${theme === "dark" ? "dark " : ""}min-h-screen flex w-full text-slate-900 dark:text-white font-sans selection:bg-[#0284C7] selection:text-white dark:selection:bg-amber-400 dark:selection:text-slate-950`}
+    >
+      {/* Desktop Sticky Sidebar */}
+      <aside className="admin-sidebar hidden lg:flex w-72 shrink-0 sticky top-0 h-screen flex-col justify-between">
+        <div>
+          <div className="h-20 px-6 border-b border-white/15 flex items-center justify-between">
+            <BrandIdentity onDarkSurface />
+          </div>
+
+          <div className="px-6 pt-5 pb-0">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-sky-100/85 dark:text-sky-200/75">
+              Governance &amp; Trust
+            </p>
+          </div>
+
+          {renderSidebarNav("Admin navigation")}
+        </div>
+
+        <div className="p-4 border-t border-white/15 space-y-2.5">
+          <div className="px-3.5 py-3 rounded-2xl bg-white/15 dark:bg-white/10 border border-white/20 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-full bg-white text-[#0284C7] dark:bg-amber-400/20 dark:text-amber-300 dark:border dark:border-amber-400/30 font-black flex items-center justify-center text-xs shrink-0">
+              {user?.fullName ? user.fullName[0].toUpperCase() : "A"}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold text-white tracking-tight">BizzyQCU Administration</h1>
-                <span className="text-[10px] font-mono uppercase bg-amber-500/15 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold">
-                  v2.0 Backend Connected
-                </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-extrabold text-white truncate">
+                {user?.fullName || "Admin Officer"}
               </div>
-              <p className="text-xs text-slate-400">Campus Marketplace Management & Regulatory Oversight</p>
+              <div className="text-[11px] text-sky-100 dark:text-amber-300 font-mono font-semibold truncate">
+                {user?.qcuIdNumber || user?.email || "Administrator"}
+              </div>
             </div>
           </div>
 
-          {/* User profile / session state */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-3 bg-[#1E293B] px-3.5 py-1.5 rounded-xl border border-slate-700">
-              <div className="w-7 h-7 rounded-lg bg-amber-400/20 text-amber-400 font-bold flex items-center justify-center text-xs">
-                {user?.fullName ? user.fullName[0].toUpperCase() : "A"}
+          <button
+            type="button"
+            onClick={handleSignOut}
+            aria-label="Sign out of Admin Console"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-extrabold text-white bg-white/15 hover:bg-rose-500 border border-white/25 hover:border-rose-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Slide-Over Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex bg-slate-900/60 dark:bg-black/70 backdrop-blur-sm animate-fade-in"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setMobileMenuOpen(false);
+          }}
+        >
+          <aside className="admin-sidebar admin-sidebar-drawer w-72 max-w-[85vw] h-full flex flex-col justify-between shadow-2xl">
+            <div>
+              <div className="h-20 px-5 border-b border-white/15 flex items-center justify-between">
+                <BrandIdentity onDarkSurface onClick={() => setMobileMenuOpen(false)} />
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation drawer"
+                  className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/15"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
               </div>
-              <div className="text-left text-xs">
-                <div className="font-bold text-white leading-tight">{user?.fullName || "Admin Officer"}</div>
-                <div className="text-[10px] text-amber-400 font-mono">
-                  {user?.role} • {user?.qcuIdNumber || "24-0001"}
+
+              {renderSidebarNav("Mobile admin navigation", () => setMobileMenuOpen(false))}
+            </div>
+
+            <div className="p-4 border-t border-white/15 space-y-2.5">
+              <div className="px-3.5 py-2.5 rounded-2xl bg-white/15 dark:bg-white/10 border border-white/20 text-xs">
+                <div className="font-extrabold text-white truncate">
+                  {user?.fullName || "Admin Officer"}
+                </div>
+                <div className="text-sky-100 dark:text-amber-300 font-mono font-semibold truncate">
+                  {user?.qcuIdNumber || user?.email}
                 </div>
               </div>
               <button
-                onClick={logout}
-                className="ml-2 text-xs text-slate-400 hover:text-rose-400 transition-colors p-1"
-                title="Sign Out"
+                type="button"
+                onClick={handleSignOut}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-extrabold text-white bg-white/15 hover:bg-rose-500 border border-white/25 hover:border-rose-400 transition-colors"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                </svg>
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+                <span>Sign Out</span>
               </button>
             </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="admin-content-panel flex-1 min-w-0 flex flex-col">
+        <header className="h-20 sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0B1120]/95 backdrop-blur-md px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+            >
+              <Menu className="w-5 h-5" aria-hidden="true" />
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight truncate">
+                  {activeTabInfo.label}
+                </h1>
+                <span className="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-amber-400/15 text-[#0369A1] dark:text-amber-300 border border-sky-200 dark:border-amber-400/30">
+                  QCU Verified Governance
+                </span>
+              </div>
+              <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 truncate">
+                Quezon City University Campus Marketplace Administration Console
+              </p>
+            </div>
           </div>
-        </div>
-      </header>
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Main Container */}
-      {/* ------------------------------------------------------------------ */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-        {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-800 pb-3 mb-6 scrollbar-none">
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`relative px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-2 ${
-                  isActive
-                    ? "bg-[#1E293B] text-amber-400 border border-amber-500/30 shadow-lg shadow-amber-500/5 ring-1 ring-amber-400/20"
-                    : "text-slate-400 hover:text-white hover:bg-slate-800/40 border border-transparent"
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.badge && (
-                  <span
-                    className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold uppercase tracking-wider ${
-                      isActive
-                        ? "bg-amber-400 text-slate-950"
-                        : "bg-slate-800 text-slate-400"
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-                {isActive && (
-                  <span className="absolute -bottom-3 left-4 right-4 h-0.5 bg-amber-400 rounded-full" />
-                )}
-              </button>
-            );
-          })}
-        </div>
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <ThemeToggleButton />
 
-        {/* Tab Content Display */}
-        <section className="transition-all animate-fade-in">
-          {activeTab === "complaints" && <ComplaintsTab />}
-          {activeTab === "audit" && <AuditLogTab />}
-          {activeTab === "verification" && <VerificationTab />}
-          {activeTab === "analytics" && <AnalyticsTab />}
-          {activeTab === "demand" && <DemandTab />}
-          {activeTab === "duplicates" && <DuplicatesTab />}
-        </section>
-      </main>
+            <Link
+              to="/"
+              className="hidden md:inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800/80 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors"
+            >
+              <span>Landing Page</span>
+            </Link>
+
+            <Link
+              to="/marketplace"
+              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-xs font-extrabold text-white dark:text-slate-950 shadow-sm transition-colors"
+            >
+              <Store className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Marketplace</span>
+              <ExternalLink className="w-3 h-3 opacity-80" aria-hidden="true" />
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              aria-label="Sign out"
+              className="lg:hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-xs font-bold text-rose-600 dark:text-rose-300"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 pb-16">
+          <section className="animate-fade-in">
+            {activeTab === "complaints" && <ComplaintsTab />}
+            {activeTab === "verification" && <VerificationTab />}
+            {activeTab === "audit" && <AuditLogTab />}
+            {activeTab === "analytics" && <AnalyticsTab />}
+            {activeTab === "demand" && <DemandTab />}
+            {activeTab === "duplicates" && <DuplicatesTab />}
+          </section>
+        </main>
+      </div>
     </div>
   );
 }

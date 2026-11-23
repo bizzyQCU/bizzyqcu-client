@@ -33,7 +33,7 @@ export function destinationFor(user, fallbackSellerType) {
       return '/seller/org/dashboard'
     }
 
-    // Enterprise Seller -> /seller/dashboard
+    // Enterprise Seller -> /seller/enterprise/dashboard
     if (
       normalized === SELLER_TYPES.STUDENT_ENTERPRISE ||
       normalized === 'ENTERPRISE' ||
@@ -41,10 +41,10 @@ export function destinationFor(user, fallbackSellerType) {
       normalized.includes('ENTERPRISE') ||
       normalized.includes('ENTREPRENEUR')
     ) {
-      return '/seller/dashboard'
+      return '/seller/enterprise/dashboard'
     }
 
-    // Independent Seller -> /seller/dashboard
+    // Independent Seller -> /seller/individual/dashboard
     if (
       normalized === SELLER_TYPES.INDEPENDENT_SELLER ||
       normalized === 'INDIVIDUAL' ||
@@ -52,7 +52,7 @@ export function destinationFor(user, fallbackSellerType) {
       normalized.includes('INDEPENDENT') ||
       normalized.includes('INDIVIDUAL')
     ) {
-      return '/seller/dashboard'
+      return '/seller/individual/dashboard'
     }
 
     // Any other seller default -> /seller/dashboard

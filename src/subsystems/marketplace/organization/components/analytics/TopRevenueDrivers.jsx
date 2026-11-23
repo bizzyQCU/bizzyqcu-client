@@ -1,13 +1,15 @@
 import { Link } from "react-router-dom";
 import { peso } from "../../../shared/utils/format";
+import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 
 const toneClass = {
   amber: "bg-amber-100 text-amber-800",
-  blue: "bg-blue-100 text-blue-800",
+  blue: "bg-sky-100 text-[#0369A1]",
   emerald: "bg-emerald-100 text-emerald-800",
 };
 
 export default function TopRevenueDrivers({ products = [], totalRevenue = 0 }) {
+  const brand = useSellerBrand();
   const safeProducts = Array.isArray(products) ? products : [];
   const topThreeRevenue = safeProducts.reduce((sum, p) => sum + (p.revenue || 0), 0);
   const topThreeShare = totalRevenue > 0 ? ((topThreeRevenue / totalRevenue) * 100).toFixed(1) : "0.0";
@@ -70,8 +72,8 @@ export default function TopRevenueDrivers({ products = [], totalRevenue = 0 }) {
           <span className="font-bold text-slate-900">{topThreeShare}%</span>
         </div>
         <Link
-          to="/seller/org/products"
-          className="text-[#0091FF] hover:text-[#0284C7] font-semibold hover:underline"
+          to={`${brand.basePrefix}/products`}
+          className="text-[#0284C7] hover:text-[#0369A1] font-semibold hover:underline"
         >
           View All Products →
         </Link>

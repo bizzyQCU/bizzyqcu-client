@@ -34,7 +34,7 @@ export default function Pagination({ page, totalPages, totalResults, pageSize, o
           ) : (
             <button key={p} type="button" onClick={() => onPageChange(p)} aria-current={p === page ? 'page' : undefined}
               className={`h-[26px] min-w-[26px] rounded-md px-1.5 text-[11.5px] font-medium transition
-                ${p === page ? 'bg-[#1a6fb5] text-white shadow-sm' : 'text-slate-700 hover:bg-slate-100'}`}>
+                ${p === page ? 'bg-[#0284C7] text-white shadow-sm' : 'text-slate-700 hover:bg-slate-100'}`}>
               {p}
             </button>
           )

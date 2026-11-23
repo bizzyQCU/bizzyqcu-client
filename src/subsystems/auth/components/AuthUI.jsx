@@ -11,7 +11,7 @@ export const primaryButton =
   'w-full py-2.5 rounded-xl font-extrabold text-sm sm:text-base text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:hover:from-amber-300 dark:hover:via-amber-400 dark:hover:to-amber-500 dark:ring-1 dark:ring-inset dark:ring-amber-200/50 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-lg dark:shadow-amber-500/25 dark:hover:shadow-xl dark:hover:shadow-amber-500/40 transition-all duration-200 flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200'
 
 export const secondaryButton =
-  'w-full py-2 rounded-xl bg-white hover:bg-sky-50 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border-[1.5px] dark:border border-[#8ACFF8] hover:border-[#0284C7] dark:border-white/10 dark:hover:border-amber-400/40 text-[#0369A1] dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed'
+  'w-full py-2 rounded-xl bg-white hover:bg-sky-50 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border-[1.5px] dark:border border-[#8ACFF8] hover:border-[#0284C7] dark:border-white/10 dark:hover:border-amber-400/40 text-[#0369A1] dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-400/70'
 
 export function Icon({ name, className = '' }) {
   return (
@@ -90,7 +90,7 @@ export function Field({ id, label, icon, error, hint, required = true, rightSlot
         {rightSlot}
       </div>
       {error && (
-        <p className="mt-1 text-[11px] text-rose-600 dark:text-red-400">{error}</p>
+        <p id={`${id}-error`} role="alert" className="mt-1 text-[11px] text-rose-600 dark:text-red-400">{error}</p>
       )}
     </div>
   )
@@ -101,6 +101,7 @@ export function PasswordToggle({ visible, onToggle }) {
     <button
       type="button"
       aria-label={visible ? 'Hide password' : 'Show password'}
+      aria-pressed={visible}
       onClick={onToggle}
       className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 dark:text-slate-500 hover:text-[#0369A1] dark:hover:text-amber-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-400/60"
     >

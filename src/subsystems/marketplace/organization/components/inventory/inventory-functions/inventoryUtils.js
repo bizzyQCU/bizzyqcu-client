@@ -61,9 +61,9 @@ export function filterProducts(products, { search, category, stockStatus }) {
     if (stockStatus !== STOCK_STATUS.ALL && getStockStatus(p.stock) !== stockStatus) return false;
     if (!q) return true;
     return (
-      p.name.toLowerCase().includes(q)     ||
-      p.sku.toLowerCase().includes(q)      ||
-      p.category.toLowerCase().includes(q)
+      (p.name || '').toLowerCase().includes(q)     ||
+      (p.sku || '').toLowerCase().includes(q)      ||
+      (p.category || '').toLowerCase().includes(q)
     );
   });
 }

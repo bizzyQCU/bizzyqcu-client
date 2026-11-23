@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "react";
 import { useDraftRange } from "../../../shared/hooks/useDateRange";
 import { useScrollLock } from "../../../shared/hooks/useScrollLock";
-import { fmtRange, previousPeriod, fmt } from "../../../shared/utils/dates";
+import { fmtRange, previousPeriod, fmt, startOfDay } from "../../../shared/utils/dates";
 import { events, boothHours } from "../../../shared/data/academicCalendar";
 import PresetList from "./PresetList";
 import RangeCalendar from "./RangeCalendar";
 import DateField from "./DateField";
 
-const ICON_CLASSES = "w-10 h-10 rounded-xl bg-sky-50 text-[#0091FF] border border-sky-100 flex items-center justify-center shrink-0 mt-0.5";
+const ICON_CLASSES =
+  "w-10 h-10 rounded-xl bg-sky-50 dark:bg-amber-500/15 text-[#0284C7] dark:text-amber-400 border border-sky-100 dark:border-amber-400/30 flex items-center justify-center shrink-0 mt-0.5";
 const BUTTON_BASE = "px-4 py-2 text-xs font-semibold rounded-lg shadow-sm transition-colors";
 
 export default function DateRangeModal({ open, applied, onApply, onClose }) {
@@ -46,10 +47,9 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
         aria-modal="true"
         aria-labelledby="date-modal-title"
         tabIndex={-1}
-        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-[880px] max-h-[95vh] overflow-y-auto flex flex-col outline-none"
+        className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-[880px] max-h-[95vh] overflow-y-auto flex flex-col outline-none"
       >
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-start gap-3">
             <div className={ICON_CLASSES}>
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -57,10 +57,10 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
               </svg>
             </div>
             <div>
-              <h3 id="date-modal-title" className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+              <h3 id="date-modal-title" className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
                 Select Date Range
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Filter sales metrics, order transactions, and stock reports by academic period or custom dates.
               </p>
             </div>
@@ -69,7 +69,7 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
             type="button"
             aria-label="Close modal"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-2 rounded-lg transition-colors ml-3"
+            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 p-2 rounded-lg transition-colors ml-3"
           >
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -77,13 +77,12 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
           </button>
         </div>
 
-        {/* Body */}
         <div className="flex flex-col md:flex-row md:min-h-[440px]">
           <PresetList
             activeId={draft.presetId}
             onPick={pickPreset}
             onCustom={() => setDraft((d) => ({ ...d, presetId: "custom" }))}
-            today={new Date(2026, 10, 7)}
+            today={startOfDay(new Date())}
           />
 
           <div className="flex-1 p-6 space-y-5">
@@ -91,7 +90,7 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
               <DateField label="Start Date" dotClass="bg-emerald-500" value={draft.start} />
               <DateField
                 label="End Date"
-                dotClass="bg-[#0091FF]"
+                dotClass="bg-[#0284C7] dark:bg-amber-400"
                 value={draft.end}
                 active
                 badge={days ? `${days} day${days > 1 ? "s" : ""} selected` : null}
@@ -114,12 +113,12 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
                 type="checkbox"
                 checked={draft.compare}
                 onChange={(e) => setDraft((d) => ({ ...d, compare: e.target.checked }))}
-                className="w-4 h-4 text-[#0091FF] border-slate-300 rounded focus:ring-[#0091FF] focus:ring-offset-0"
+                className="w-4 h-4 accent-[#0284C7] dark:accent-amber-400 border-slate-300 dark:border-slate-600 rounded"
               />
-              <span className="text-xs text-slate-700 font-medium select-none">
+              <span className="text-xs text-slate-700 dark:text-slate-200 font-medium select-none">
                 Compare to previous period
                 {prev && (
-                  <span className="text-slate-400 font-normal ml-1.5">
+                  <span className="text-slate-400 dark:text-slate-500 font-normal ml-1.5">
                     ({fmt(prev.start)} – {fmt(prev.end)} • {days} days)
                   </span>
                 )}
@@ -128,15 +127,18 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-slate-600">
-            <span className={`w-2.5 h-2.5 rounded-full ${complete ? "bg-emerald-500 animate-pulse" : "bg-slate-300"}`} />
+        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <span className={`w-2.5 h-2.5 rounded-full ${complete ? "bg-emerald-500 animate-pulse" : "bg-slate-300 dark:bg-slate-600"}`} />
             {complete ? (
               <span>
-                Selected: <strong className="text-slate-900 font-bold">{fmtRange(draft.start, draft.end)}</strong> ({days} days)
+                Selected:{" "}
+                <strong className="text-slate-900 dark:text-white font-bold">
+                  {fmtRange(draft.start, draft.end)}
+                </strong>{" "}
+                ({days} days)
                 {overlapsEvent.length > 0 && (
-                  <span className="text-[#0091FF] font-semibold">
+                  <span className="text-[#0284C7] dark:text-amber-300 font-semibold">
                     {" "}• {overlapsEvent.map((e) => e.label).join(", ")} included
                   </span>
                 )}
@@ -149,7 +151,7 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
             <button
               type="button"
               onClick={onClose}
-              className={`${BUTTON_BASE} text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 hover:text-slate-800`}
+              className={`${BUTTON_BASE} text-slate-600 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800`}
             >
               Cancel
             </button>
@@ -160,7 +162,7 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
                 onApply(draft);
                 onClose();
               }}
-              className={`${BUTTON_BASE} text-white bg-[#0091FF] hover:bg-[#0284C7] font-bold disabled:opacity-50 disabled:cursor-not-allowed`}
+              className={`${BUTTON_BASE} text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 font-bold disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               Apply Date Filter
             </button>

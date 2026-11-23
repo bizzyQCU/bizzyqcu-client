@@ -1,22 +1,38 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { flyToCart } from "../../../../lib/flyToCart.js";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import ConfirmDialog from "../../components/Dialogs/ConfirmDialog.jsx";
 import FullScreenPage from "../../components/MobileUI/FullScreenPage.jsx";
 import Icon from "../../../../components/Icon.jsx";
 import VerifiedSeal from "../../../../components/VerifiedSeal.jsx";
+import { Skeleton, SkeletonGrid } from "../../../../components/Skeleton.jsx";
+import EmptyState from "../../../../components/EmptyState.jsx";
+import { useToast } from "../../../../components/toast";
+import { useAuth } from "../../../../hooks/useAuth";
 import { useCart } from "../../../../lib/CartContext.jsx";
 import { useMessages } from "../../../../lib/MessageContext.jsx";
 import { useRatings } from "../../../../lib/RatingContext.jsx";
 import ReviewsSection from "../../components/MarketPage/ReviewsSection.jsx";
 import { getStore } from "../../../marketplace/api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
+import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
+import { DEMO_PRODUCTS, DEMO_STORES, makeProductSvg } from "../../../../lib/demoData.js";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
   RECOGNIZED_ORGANIZATION: "Organization",
   INDEPENDENT_SELLER: "Independent Seller",
 };
+
+function findDemoStore(id) {
+  const demo = DEMO_STORES.find((s) => s.id === id);
+  if (!demo) return null;
+  return {
+    ...demo,
+    sellerProfile: { sellerType: demo.sellerType || "STUDENT_ENTERPRISE" },
+    products: DEMO_PRODUCTS.filter((p) => p.storeId === demo.id),
+  };
+}
 
 function Stat({ value, label }) {
   return (
@@ -31,7 +47,8 @@ export default function MB_StorePage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  // React Router marks the first page of a session with key "default".
+  const toast = useToast();
+  const { isAuthenticated } = useAuth();
   const goBack = () => (location.key !== "default" ? navigate(-1) : navigate("/marketplace"));
   const { add, count } = useCart();
   const { openSeller } = useMessages();
@@ -39,46 +56,94 @@ export default function MB_StorePage() {
 
   const [store, setStore] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [confirm, setConfirm] = useState(null);
 
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-    getStore(id)
-      .then((data) => {
-        const s = data.data;
+  const loadStore = useCallback(
+    async ({ silent = false } = {}) => {
+      if (silent) setRefreshing(true);
+      else setLoading(true);
+      setError(null);
+
+      if (String(id).startsWith("demo-store-")) {
+        const demo = findDemoStore(id);
+        setStore(demo);
+        setSelectedId(demo?.products?.[0]?.id ?? null);
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
+
+      try {
+        const data = await getStore(id);
+        const s = data?.data || findDemoStore(id) || null;
         setStore(s);
-        setSelectedId(s?.products[0]?.id ?? null);
-      })
-      .catch((err) => setError(getErrorMessage(err)))
-      .finally(() => setLoading(false));
-  }, [id]);
+        setSelectedId(s?.products?.[0]?.id ?? null);
+      } catch (err) {
+        const demo = findDemoStore(id);
+        if (demo) {
+          setStore(demo);
+          setSelectedId(demo?.products?.[0]?.id ?? null);
+        } else {
+          const msg = getErrorMessage(err, "Unable to load store.");
+          setError(msg);
+          if (silent) toast.error(msg);
+        }
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [id, toast]
+  );
+
+  useEffect(() => {
+    loadStore();
+  }, [loadStore]);
 
   if (loading) {
     return (
       <FullScreenPage
         header={
           <div className="flex items-center px-4 py-3">
-            <button type="button" aria-label="Back" onClick={goBack} className="rounded-full p-1.5 text-slate-700 dark:text-slate-200">
+            <button
+              type="button"
+              aria-label="Back"
+              onClick={goBack}
+              className="rounded-full p-1.5 text-slate-700 dark:text-slate-200"
+            >
               <Icon name="arrowLeft" className="h-5 w-5" />
             </button>
           </div>
         }
       >
-        <p className="py-20 text-center text-sm text-slate-500 dark:text-slate-400">Loading store…</p>
+        <div className="space-y-4 p-4">
+          <Skeleton className="h-32 w-full rounded-2xl" />
+          <SkeletonGrid count={2} columns="grid-cols-1" />
+        </div>
       </FullScreenPage>
     );
   }
 
   if (error || !store) {
     return (
-      <div className="py-20 text-center">
-        <p className="text-sm text-rose-600 dark:text-rose-400">{error ?? "This store doesn't exist."}</p>
-        <button type="button" onClick={() => navigate("/marketplace")} className="mt-3 text-sm font-semibold text-sky-600">
-          Back to marketplace
-        </button>
+      <div className="p-6">
+        <EmptyState
+          variant="products"
+          title="Store not found"
+          description={error ?? "This store doesn't exist."}
+          action={
+            <button
+              type="button"
+              onClick={() => navigate("/marketplace")}
+              className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
+            >
+              Back to marketplace
+            </button>
+          }
+        />
       </div>
     );
   }
@@ -90,7 +155,10 @@ export default function MB_StorePage() {
     .map((w) => w[0])
     .join("")
     .toUpperCase();
-  const selected = store.products.find((p) => p.id === selectedId) ?? store.products[0];
+  const products = Array.isArray(store.products) ? store.products : [];
+  const selected = products.find((p) => p.id === selectedId) ?? products[0];
+  const bannerSrc = store.bannerUrl ? resolveMediaUrl(store.bannerUrl) : null;
+  const logoSrc = store.logoUrl ? resolveMediaUrl(store.logoUrl) : null;
 
   function toCartItem(p) {
     return {
@@ -98,9 +166,10 @@ export default function MB_StorePage() {
       productId: p.id,
       storeId: store.id,
       storeName: store.name,
+      pickupLocation: store.pickupLocation || "Campus Pickup Counter",
       title: p.name,
       name: p.name,
-      meta: p.category?.name ?? "",
+      meta: typeof p.category === "string" ? p.category : p.category?.name ?? "",
       price: parseFloat(p.price),
       quantity: 1,
       qty: 1,
@@ -109,28 +178,45 @@ export default function MB_StorePage() {
     };
   }
 
-  function addSelected(fromEl) {
-    add(toCartItem(selected));
-    flyToCart(fromEl, "cart-button-store");
+  function handleMessageSeller() {
+    if (!isAuthenticated) {
+      toast.info("Please sign in to message this seller.");
+      return;
+    }
+    openSeller({ key: `store-${store.id}`, name: store.name, initials });
   }
 
-  /**
-   * Buy Now — navigates to checkout with product as a single-item order group.
-   * Does NOT create an order, does NOT touch the cart.
-   */
+  function addSelected(fromEl) {
+    if (!isAuthenticated) {
+      toast.info("Please sign in to add items to your cart.");
+      return;
+    }
+    if (!selected) return;
+    if (!add(toCartItem(selected))) return;
+    flyToCart(fromEl, "cart-button-store");
+    toast.success(`Added ${selected.name} to cart.`);
+  }
+
   function buySelected() {
+    if (!isAuthenticated) {
+      toast.info("Please sign in to purchase items.");
+      return;
+    }
     if (!selected) return;
     navigate("/checkout", {
       state: {
         items: [
           {
+            id: selected.id,
             productId: selected.id,
             storeId: store.id,
             storeName: store.name,
+            pickupLocation: store.pickupLocation || "Campus Pickup Counter",
             name: selected.name,
             price: parseFloat(selected.price),
             quantity: 1,
             stockQuantity: selected.stockQuantity,
+            imageUrl: selected.imageUrls?.[0] || null,
           },
         ],
         storeId: store.id,
@@ -138,20 +224,48 @@ export default function MB_StorePage() {
     });
   }
 
+  const outOfStock = selected && typeof selected.stockQuantity === "number" && selected.stockQuantity <= 0;
+
   return (
     <FullScreenPage
       header={
         <div className="flex items-center justify-between px-4 py-3">
-          <button type="button" aria-label="Back" onClick={goBack} className="rounded-full p-1.5 text-slate-700 dark:text-slate-200">
+          <button
+            type="button"
+            aria-label="Back"
+            onClick={goBack}
+            className="rounded-full p-1.5 text-slate-700 dark:text-slate-200"
+          >
             <Icon name="arrowLeft" className="h-5 w-5" />
           </button>
           <span className="truncate px-2 text-sm font-bold text-slate-900 dark:text-slate-100">{store.name}</span>
-          <button type="button" id="cart-button-store" aria-label="Cart" onClick={() => navigate("/cart")} className="relative rounded-full p-1.5 text-slate-700 dark:text-slate-200">
-            <Icon name="cart" className="h-5 w-5" />
-            {count > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0284C7] px-1 text-[9px] font-bold text-white ring-2 ring-white dark:ring-slate-900">{count}</span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Refresh store"
+              onClick={() => loadStore({ silent: true })}
+              disabled={refreshing}
+              className="rounded-full p-1.5 text-slate-600 dark:text-slate-300"
+            >
+              <Icon name="refresh" className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            </button>
+            {isAuthenticated && (
+              <button
+                type="button"
+                id="cart-button-store"
+                aria-label="Cart"
+                onClick={() => navigate("/cart")}
+                className="relative rounded-full p-1.5 text-slate-700 dark:text-slate-200"
+              >
+                <Icon name="cart" className="h-5 w-5" />
+                {count > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0284C7] dark:bg-amber-400 px-1 text-[9px] font-bold text-white dark:text-slate-950 ring-2 ring-white dark:ring-slate-900">
+                    {count}
+                  </span>
+                )}
+              </button>
             )}
-          </button>
+          </div>
         </div>
       }
       footer={
@@ -159,23 +273,29 @@ export default function MB_StorePage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => openSeller({ key: `store-${store.id}`, name: store.name, initials })}
-              className="flex flex-col items-center gap-0.5 px-2 text-[10px] font-semibold text-slate-600 dark:text-slate-300"
+              disabled={!isAuthenticated}
+              title={!isAuthenticated ? "Sign in to message this seller" : undefined}
+              onClick={handleMessageSeller}
+              className="flex flex-col items-center gap-0.5 px-2 text-[10px] font-semibold text-slate-600 dark:text-slate-300 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Icon name="chat" className="h-5 w-5" />
               Message
             </button>
             <button
               type="button"
+              disabled={!isAuthenticated || !selected || outOfStock}
+              title={!isAuthenticated ? "Sign in required" : undefined}
               onClick={(e) => addSelected(e.currentTarget)}
-              className="flex-1 rounded-full border-[1.5px] border-[#8ACFF8] bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-[#0369A1] transition active:scale-95"
+              className="flex-1 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-[#0369A1] dark:text-sky-300 transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Add to Cart
             </button>
             <button
               type="button"
+              disabled={!isAuthenticated || !selected || outOfStock}
+              title={!isAuthenticated ? "Sign in required" : undefined}
               onClick={buySelected}
-              className="flex-1 rounded-full bg-[#0284C7] py-2.5 text-xs font-bold text-white shadow-sm transition active:scale-95"
+              className="flex-1 rounded-full bg-[#0284C7] dark:bg-amber-400 py-2.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Buy Now
             </button>
@@ -183,35 +303,62 @@ export default function MB_StorePage() {
         </div>
       }
     >
-      <div className="h-32 bg-gradient-to-br from-sky-200 to-sky-300" />
+      <div className="h-32 bg-gradient-to-br from-[#0F2756] to-[#0284C7]">
+        {bannerSrc && <img src={bannerSrc} alt="" className="h-full w-full object-cover opacity-85" />}
+      </div>
 
       <div className="px-4 pb-6">
-        <div className="-mt-10 flex h-20 w-20 items-center justify-center rounded-full border-4 border-white bg-sky-100 text-xl font-bold text-sky-700 shadow-sm">
-          {initials}
+        <div className="relative z-10 -mt-10 flex h-20 w-20 items-center justify-center overflow-hidden rounded-full border-4 border-white dark:border-slate-900 bg-sky-100 dark:bg-slate-800 text-xl font-bold text-sky-700 dark:text-amber-300 shadow-sm">
+          {logoSrc ? <img src={logoSrc} alt="" className="h-full w-full object-cover" /> : initials}
         </div>
         <div className="mt-3 flex items-center gap-1.5">
           <h1 className="text-lg font-extrabold leading-tight text-slate-900 dark:text-slate-100">{store.name}</h1>
           <VerifiedSeal className="h-4 w-4" />
         </div>
         <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-          {SELLER_TYPE_LABELS[store.sellerProfile?.sellerType] ?? store.sellerProfile?.sellerType}
+          {SELLER_TYPE_LABELS[store.sellerProfile?.sellerType] ??
+            store.sellerProfile?.sellerType ??
+            "Campus Store"}
+          {store.pickupLocation ? ` · ${store.pickupLocation}` : ""}
         </p>
         <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{store.description}</p>
 
         <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 text-center">
-          <Stat value={store.products.length} label="Items" />
-          <Stat value={rating.avg ? rating.avg.toFixed(1) : "New"} label={`${rating.count} ${rating.count === 1 ? "rating" : "ratings"}`} />
-          <Stat value={SELLER_TYPE_LABELS[store.sellerProfile?.sellerType] ?? "—"} label="Seller type" />
+          <Stat value={products.length} label="Items" />
+          <Stat
+            value={rating.avg ? rating.avg.toFixed(1) : store.rating ? Number(store.rating).toFixed(1) : "New"}
+            label={`${rating.count || store.reviewCount || 0} ${(rating.count || store.reviewCount || 0) === 1 ? "rating" : "ratings"}`}
+          />
+          <Stat value={SELLER_TYPE_LABELS[store.sellerProfile?.sellerType] ?? "Verified"} label="Seller type" />
         </div>
+
+        {!isAuthenticated && (
+          <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-500/10 px-3.5 py-2.5 text-[11px] text-amber-800 dark:text-amber-200">
+            <span>Sign in to add to cart, buy, or message this seller.</span>
+            <Link
+              to="/login"
+              state={{ from: location.pathname }}
+              className="shrink-0 rounded-full bg-[#0284C7] dark:bg-amber-400 px-3.5 py-1 text-[11px] font-extrabold text-white dark:text-slate-950"
+            >
+              Sign in
+            </Link>
+          </div>
+        )}
 
         <div className="mt-6 flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Products</h2>
-          <span className="text-xs text-slate-500 dark:text-slate-400">{store.products.length} {store.products.length === 1 ? "item" : "items"}</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            {products.length} {products.length === 1 ? "item" : "items"}
+          </span>
         </div>
 
         <ul className="mt-3 space-y-3">
-          {store.products.map((p) => {
-            const active = p.id === (selected?.id);
+          {products.map((p) => {
+            const active = p.id === selected?.id;
+            const thumb = p.imageUrls?.[0]
+              ? resolveMediaUrl(p.imageUrls[0]) || p.imageUrls[0]
+              : makeProductSvg(p.name, "#0F2756", "#0284C7");
+            const catName = typeof p.category === "string" ? p.category : p.category?.name ?? "";
             return (
               <li key={p.id}>
                 <button
@@ -219,17 +366,22 @@ export default function MB_StorePage() {
                   aria-pressed={active}
                   onClick={() => setSelectedId(p.id)}
                   className={`flex w-full items-center gap-3 rounded-2xl border bg-white dark:bg-slate-900 p-3 text-left transition ${
-                    active ? "border-[#0284C7] ring-1 ring-[#0284C7]" : "border-slate-200 dark:border-slate-800"
+                    active ? "border-[#0284C7] dark:border-amber-400 ring-1 ring-[#0284C7] dark:ring-amber-400" : "border-slate-200 dark:border-slate-800"
                   }`}
                 >
-                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
-                    <Icon name="book" className="h-6 w-6" />
+                  <span className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-sky-100 dark:bg-slate-800">
+                    <img src={thumb} alt={p.name} className="h-full w-full object-cover" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold text-slate-900 dark:text-slate-100">{p.name}</span>
-                    <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">{p.category?.name ?? ""}</span>
+                    <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      {catName}
+                      {typeof p.stockQuantity === "number" ? ` · ${p.stockQuantity} left` : ""}
+                    </span>
                   </span>
-                  <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100">₱{Number(p.price).toLocaleString("en-PH")}</span>
+                  <span className="text-sm font-extrabold text-slate-900 dark:text-amber-300">
+                    ₱{Number(p.price).toLocaleString("en-PH")}
+                  </span>
                 </button>
               </li>
             );

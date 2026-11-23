@@ -1,0 +1,303 @@
+/* ============================================================================
+   Enterprise Seller Portal Theme (QCU Deep Navy & Venture Gold Identity)
+   Scoped to html.seller-portal.seller-portal-enterprise so it never collides
+   with Organization or Individual seller styles regardless of CSS bundle order.
+   ============================================================================ */
+
+/* Light mode: Canonical BizzyQCU canvas */
+html.seller-portal.seller-portal-enterprise div.flex.min-h-screen,
+html.seller-portal.seller-portal-enterprise div.flex.h-screen,
+html.seller-portal.seller-portal-enterprise .seller-messages {
+  background-color: #F8FAFC !important;
+  color: #0F172A;
+}
+
+/* Light mode: Deep QCU Navy primary buttons & CTAs */
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * button.bg-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * a.bg-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * div.bg-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * button.bg-\[\#0091FF\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * a.bg-\[\#0091FF\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * button.bg-blue-600,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * button.bg-\[\#1e2746\],
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 button.bg-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 button.bg-\[\#1a6fb5\] {
+  background-color: #0F2756 !important;
+  border-color: #0A1D42 !important;
+  color: #FFFFFF !important;
+}
+
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * button.bg-\[\#0284C7\]:hover,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * a.bg-\[\#0284C7\]:hover,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * button.bg-\[\#0091FF\]:hover,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * a.bg-\[\#0091FF\]:hover,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * button.bg-blue-600:hover,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * button.bg-\[\#1e2746\]:hover,
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 button.bg-\[\#0284C7\]:hover,
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 button.bg-\[\#1a6fb5\]:hover {
+  background-color: #1A365D !important;
+}
+
+/* Light mode: Deep Navy brand text, links, chart peaks & active borders */
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .text-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .text-\[\#0369A1\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .text-\[\#14456e\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .text-\[\#0091FF\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .text-blue-600,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .text-blue-500,
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 .text-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 .text-\[\#0369A1\] {
+  color: #0F2756 !important;
+}
+
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * div.bg-\[\#0091FF\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * span.bg-\[\#0091FF\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * span.bg-\[\#0284C7\] {
+  background-color: #0F2756 !important;
+}
+
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .bg-sky-50,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .bg-sky-50\/40,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .bg-sky-50\/70,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .bg-sky-100,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .bg-blue-50,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .bg-blue-50\/60,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .bg-blue-100,
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 .bg-sky-50,
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 .bg-sky-50\/70,
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 .bg-sky-100,
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 .bg-blue-50\/60 {
+  background-color: #EEF2F9 !important;
+  border-color: #CBD5E1 !important;
+}
+
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .text-sky-700,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .text-sky-600,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .text-sky-900,
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .text-blue-700 {
+  color: #0F2756 !important;
+}
+
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .border-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .hover\:border-\[\#0284C7\]:hover {
+  border-color: #0F2756 !important;
+}
+
+html.seller-portal.seller-portal-enterprise .seller-sidebar ~ * .border-\[\#0284C7\]\/40,
+html.seller-portal.seller-portal-enterprise body > div.fixed.inset-0 .border-\[\#0284C7\]\/40 {
+  border-color: rgba(15, 39, 86, 0.4) !important;
+}
+
+html.seller-portal.seller-portal-enterprise input[type="checkbox"],
+html.seller-portal.seller-portal-enterprise input[type="radio"] {
+  accent-color: #0F2756;
+}
+
+/* Light mode: SellerMessages Enterprise Navy & Gold tokens */
+html.seller-portal.seller-portal-enterprise .seller-messages {
+  --sm-primary: #0F2756;
+  --sm-link: #1A365D;
+}
+
+html.seller-portal.seller-portal-enterprise .seller-messages .sm-unread-count,
+html.seller-portal.seller-portal-enterprise .seller-messages .sm-student-badge,
+html.seller-portal.seller-portal-enterprise .seller-messages .sm-status-badge {
+  background: #EEF2F9;
+  border-color: #CBD5E1;
+  color: #0F2756;
+}
+
+html.seller-portal.seller-portal-enterprise .seller-messages .sm-conversation.active {
+  background: #EEF2F9;
+  border-color: #94A3B8;
+  box-shadow: inset 0 0 0 1px rgba(15, 39, 86, 0.25);
+}
+
+html.seller-portal.seller-portal-enterprise .seller-messages .sm-filters button.selected,
+html.seller-portal.seller-portal-enterprise .seller-messages .outgoing .sm-bubble,
+html.seller-portal.seller-portal-enterprise .seller-messages .sm-send {
+  background: #0F2756;
+  border-color: #0F2756;
+  color: #FFFFFF;
+}
+
+html.seller-portal.seller-portal-enterprise .seller-messages .sm-order-icon {
+  background: #EEF2F9;
+  border-color: #CBD5E1;
+  color: #0F2756;
+}
+
+html.seller-portal.seller-portal-enterprise .seller-messages .sm-open-order {
+  border-color: #0F2756;
+  color: #0F2756;
+}
+
+/* ============================================================================
+   Dark Mode: Deep QCU Obsidian-Navy Canvas & Venture Gold Accents
+   ============================================================================ */
+
+html.seller-portal.seller-portal-enterprise.dark div.flex.min-h-screen,
+html.seller-portal.seller-portal-enterprise.dark div.flex.h-screen,
+html.seller-portal.seller-portal-enterprise.dark .seller-messages {
+  background-color: #0B1120 !important;
+  color: #F8FAFC;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .bg-white,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * header.bg-white,
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 .bg-white {
+  background-color: rgba(15, 23, 42, 0.94) !important;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * a.bg-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * div.bg-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-\[\#0091FF\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * a.bg-\[\#0091FF\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-blue-600,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-\[\#1e2746\],
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 button.bg-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 button.bg-\[\#1a6fb5\] {
+  background: linear-gradient(to right, #FFD444, #F59E0B, #D97706) !important;
+  color: #0F2756 !important;
+  border-color: rgba(255, 212, 68, 0.5) !important;
+  box-shadow: 0 8px 20px -6px rgba(245, 158, 11, 0.35);
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-\[\#0284C7\]:hover,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * a.bg-\[\#0284C7\]:hover,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-\[\#0091FF\]:hover,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * a.bg-\[\#0091FF\]:hover,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-blue-600:hover,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-\[\#1e2746\]:hover,
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 button.bg-\[\#0284C7\]:hover,
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 button.bg-\[\#1a6fb5\]:hover {
+  background: linear-gradient(to right, #FEF08A, #FFD444, #F59E0B) !important;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * div.bg-\[\#0091FF\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * span.bg-\[\#0091FF\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * span.bg-\[\#0284C7\] {
+  background-color: #F59E0B !important;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .text-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .text-\[\#0369A1\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .text-\[\#14456e\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .text-\[\#0091FF\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .text-blue-600,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .text-blue-500,
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 .text-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 .text-\[\#0369A1\] {
+  color: #FBBF24 !important;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .bg-sky-50,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .bg-sky-50\/40,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .bg-sky-50\/70,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .bg-blue-50,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .bg-blue-50\/60,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .bg-blue-100,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .bg-sky-100,
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 .bg-sky-50,
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 .bg-sky-50\/70,
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 .bg-sky-100,
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 .bg-blue-50\/60 {
+  background-color: rgba(15, 39, 86, 0.55) !important;
+  border-color: rgba(251, 191, 36, 0.35) !important;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .text-sky-700,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .text-sky-600,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .text-sky-900,
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .text-blue-700 {
+  color: #FDE68A !important;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .border-\[\#0284C7\],
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .hover\:border-\[\#0284C7\]:hover {
+  border-color: #FBBF24 !important;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .border-\[\#0284C7\]\/40,
+html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 .border-\[\#0284C7\]\/40 {
+  border-color: rgba(251, 191, 36, 0.4) !important;
+}
+
+html.seller-portal.seller-portal-enterprise.dark input[type="checkbox"],
+html.seller-portal.seller-portal-enterprise.dark input[type="radio"] {
+  accent-color: #FBBF24;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .overflow-x-auto::-webkit-scrollbar-track {
+  background: #0B1120;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * .overflow-x-auto::-webkit-scrollbar-thumb {
+  background: rgba(251, 191, 36, 0.35);
+}
+
+/* Dark mode SellerMessages overrides */
+html.seller-portal.seller-portal-enterprise.dark .seller-messages {
+  --sm-primary: #FBBF24;
+  --sm-link: #FBBF24;
+  --sm-canvas: #0B1120;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-panel,
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-conversation {
+  background: rgba(15, 23, 42, 0.92);
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-conversation:hover {
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-conversation.active {
+  background: rgba(15, 39, 86, 0.6);
+  border-color: rgba(251, 191, 36, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.35);
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-order-id,
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-view-order,
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-location-pin {
+  color: #FBBF24;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-unread-count,
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-student-badge,
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-status-badge {
+  background: rgba(15, 39, 86, 0.6);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #FDE68A;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-order-icon {
+  background: rgba(15, 39, 86, 0.6);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #FDE68A;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-filters button.selected {
+  background: #F59E0B;
+  border-color: #F59E0B;
+  color: #0F2756;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .outgoing .sm-bubble,
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-send {
+  background: linear-gradient(to right, #FFD444, #F59E0B);
+  border-color: #F59E0B;
+  color: #0F2756 !important;
+  font-weight: 600;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-open-order {
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #FDE68A !important;
+}
+
+html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-open-order:hover {
+  background: rgba(15, 39, 86, 0.5);
+}

@@ -29,8 +29,15 @@ export default function Popover({ open, onClose, className = "", children }) {
       if (e.target.closest && e.target.closest("[data-popover-trigger]")) return;
       onClose?.();
     }
+    function onKey(e) {
+      if (e.key === "Escape") onClose?.();
+    }
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [open, onClose]);
 
   if (!mounted) return null;

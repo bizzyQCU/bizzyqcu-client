@@ -40,10 +40,10 @@ export default function MobileTabBar({ unread = 0 }) {
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[44px] bg-gradient-to-b from-[#FFF6CC] to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[44px] bg-gradient-to-b from-[#FFF6CC] dark:from-amber-400/20 to-transparent"
         style={{ clipPath: clip, transition: 'clip-path 210ms cubic-bezier(0.5, 0, 0.2, 1)' }}
       >
-        <i className="absolute inset-x-0 top-0 block h-[3px] bg-[#FFD444]" />
+        <i className="absolute inset-x-0 top-0 block h-[3px] bg-[#FFD444] dark:bg-amber-400" />
       </div>
 
       <div className="flex h-full pb-[env(safe-area-inset-bottom)]">
@@ -55,7 +55,7 @@ export default function MobileTabBar({ unread = 0 }) {
               to={t.to}
               aria-current={on ? 'page' : undefined}
               className={`flex flex-1 flex-col items-center justify-center gap-1 pt-1 transition-colors duration-200 ${
-                on ? 'text-[#0369A1]' : 'text-slate-500 dark:text-slate-400'
+                on ? 'text-[#0369A1] dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               <span className="relative flex h-[22px] w-[22px] items-center justify-center">

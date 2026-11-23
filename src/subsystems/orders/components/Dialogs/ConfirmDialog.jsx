@@ -23,7 +23,7 @@ export default function ConfirmDialog({ open, title, message, confirmLabel = "Co
         <button
           type="button"
           onClick={onCancel}
-          className="whitespace-nowrap rounded-xl bg-slate-100 dark:bg-slate-800 py-3.5 px-4 text-sm font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-200 active:scale-[0.98]"
+          className="whitespace-nowrap rounded-xl bg-slate-100 dark:bg-slate-800 py-3.5 px-4 text-sm font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-[0.98]"
         >
           {cancelLabel}
         </button>

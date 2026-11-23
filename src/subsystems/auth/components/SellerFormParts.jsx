@@ -1,8 +1,8 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import SellerShowcase from './SellerShowcase.jsx'
-import { registerUser } from '../api'
-import { uploadVerificationImage } from '../upload'
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import SellerShowcase from './SellerShowcase.jsx';
+import { registerUser } from '../api';
+import { uploadVerificationImage } from '../upload';
 import {
   Alert,
   AuthCard,
@@ -15,29 +15,33 @@ import {
   Spinner,
   TrustBadges,
   VerificationBadge,
-} from './AuthUI.jsx'
-import ImageDropzone from './ImageDropzone.jsx'
-import CameraCapture from './CameraCapture.jsx'
-import PasskeySetup from './PasskeySetup.jsx'
-import { EulaConsentField, EulaModal } from './EulaModal.jsx'
-import { RegistrationOtpStep, useRegistrationOtp } from './RegistrationOtpStep.jsx'
-import { MEMBER_TYPES, MIN_PASSWORD_LENGTH, QCU_ID_PATTERN } from '../../../lib/constants'
-import { isWebAuthnSupported } from '../../../lib/webauthn'
+} from './AuthUI.jsx';
+import ImageDropzone from './ImageDropzone.jsx';
+import CameraCapture from './CameraCapture.jsx';
+import PasskeySetup from './PasskeySetup.jsx';
+import { EulaConsentField, EulaModal } from './EulaModal.jsx';
+import { RegistrationOtpStep, useRegistrationOtp } from './RegistrationOtpStep.jsx';
+import { MEMBER_TYPES, MIN_PASSWORD_LENGTH } from '../../../lib/constants';
+import { isWebAuthnSupported } from '../../../lib/webauthn';
+import { sanitizeQcuId } from '../../../lib/sanitize.js';
+import { validateQcuId, validateEmail, validateFullName, validatePassword } from '../../../lib/validation.js';
+import { useFormDraft } from '../../../hooks/useFormDraft.js';
+import { useToast } from '../../../components/toast';
 
-export { fieldBorder, Icon, PasswordToggle }
-export const sellerInputBase = inputBase
+export { fieldBorder, Icon, PasswordToggle };
+export const sellerInputBase = inputBase;
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: 'Student Enterprise (BSE / OJT)',
   INDEPENDENT_SELLER: 'Independent Student Seller',
   RECOGNIZED_ORGANIZATION: 'Recognized Student Organization',
-}
+};
 
 const SERVER_FIELD_MAP = {
   qcuIdPhotoUrl: 'idPhoto',
   liveSelfieUrl: 'selfie',
   supportingDocumentUrl: 'endorsementDoc',
-}
+};
 
 const SUBMIT_TEXT = {
   idle: 'Continue & Verify Email',
@@ -45,17 +49,10 @@ const SUBMIT_TEXT = {
   verifying_otp: 'Verifying email…',
   uploading: 'Uploading verification documents…',
   submitting: 'Submitting seller application…',
-}
+};
 
-/**
- * Shared Seller Registration Form connected to bizzyqcu-server:
- *   1. Requests and verifies a 6-digit Email OTP challenge via POST /auth/register/otp/{request,verify}
- *   2. Uploads QCU_ID, LIVE_SELFIE, and SELLER_ENDORSEMENT via POST /auth/uploads/verification
- *   3. Submits { qcuIdNumber, email, emailVerificationToken, fullName, memberType: 'STUDENT', role: 'SELLER',
- *      sellerType, qcuIdPhotoUrl, liveSelfieUrl, supportingDocumentUrl, password? }
- *      to POST /auth/register
- *   4. Offers WebAuthn Passkey registration on the confirmation screen
- */
+const DRAFT_KEYS = ['fullName', 'qcuIdNumber', 'email'];
+
 export function SellerRegistrationForm({
   portalKey,
   sellerType,
@@ -70,131 +67,163 @@ export function SellerRegistrationForm({
   emailLabel = 'QCU Email Address',
   emailPlaceholder = 'you@qcu.edu.ph',
   endorsementLabel,
-  endorsementHint,
 }) {
-  const navigate = useNavigate()
-  const passkeyCapable = isWebAuthnSupported()
-  const otpFlow = useRegistrationOtp(SERVER_FIELD_MAP)
+  const navigate = useNavigate();
+  const toast = useToast();
+  const passkeyCapable = isWebAuthnSupported();
+  const otpFlow = useRegistrationOtp(SERVER_FIELD_MAP);
 
-  const [form, setForm] = useState({
-    fullName: '',
-    qcuIdNumber: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-  })
-  const [usePassword, setUsePassword] = useState(true)
-  const [endorsementDoc, setEndorsementDoc] = useState(null)
-  const [idPhoto, setIdPhoto] = useState(null)
-  const [selfie, setSelfie] = useState(null)
-  const [showPass, setShowPass] = useState(false)
-  const [showConfirm, setShowConfirm] = useState(false)
-  const [status, setStatus] = useState('idle') // idle | requesting_otp | verifying_otp | uploading | submitting
-  const [errors, setErrors] = useState({})
-  const [registered, setRegistered] = useState(null)
-  const [passkeyAdded, setPasskeyAdded] = useState(false)
-  const [eulaAccepted, setEulaAccepted] = useState(false)
-  const [eulaModalOpen, setEulaModalOpen] = useState(true)
+  const [draft, setDraft, clearDraft] = useFormDraft(
+    `bizzyqcu_seller_signup_draft_${portalKey || 'default'}`,
+    { fullName: '', qcuIdNumber: '', email: '' },
+    DRAFT_KEYS
+  );
+  const [passwords, setPasswords] = useState({ password: '', confirmPassword: '' });
+  const [usePassword, setUsePassword] = useState(true);
+  const [endorsementDoc, setEndorsementDoc] = useState(null);
+  const [idPhoto, setIdPhoto] = useState(null);
+  const [selfie, setSelfie] = useState(null);
+  const [showPass, setShowPass] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [status, setStatus] = useState('idle');
+  const [errors, setErrors] = useState({});
+  const [registered, setRegistered] = useState(null);
+  const [passkeyAdded, setPasskeyAdded] = useState(false);
+  const [eulaAccepted, setEulaAccepted] = useState(false);
+  const [eulaModalOpen, setEulaModalOpen] = useState(false);
 
-  const busy = status !== 'idle'
-  const emailAlreadyVerified = Boolean(otpFlow.getVerifiedEmailToken(form.email))
+  const busy = status !== 'idle';
+  const emailAlreadyVerified = Boolean(otpFlow.getVerifiedEmailToken(draft.email));
 
-  const clearError = (key) => setErrors((prev) => ({ ...prev, [key]: undefined }))
-  const update = (key) => (e) => {
-    setForm((f) => ({ ...f, [key]: e.target.value }))
-    clearError(key)
-  }
+  const clearError = (key) => setErrors((prev) => ({ ...prev, [key]: undefined }));
 
-  // Mirrors registerUserSchema (role === 'SELLER') in bizzyqcu-server/src/modules/auth/auth.validation.ts
-  const validate = () => {
-    const next = {}
-    if (form.fullName.trim().length < 2) next.fullName = 'Full name must be at least 2 characters'
-    if (!QCU_ID_PATTERN.test(form.qcuIdNumber.trim())) next.qcuIdNumber = 'Format must be YY-NNNN (e.g. 24-0001)'
-    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) next.email = 'Enter a valid email address'
+  const updateDraft = (key) => (e) => {
+    const val = key === 'qcuIdNumber' ? sanitizeQcuId(e.target.value) : e.target.value;
+    setDraft((f) => ({ ...f, [key]: val }));
+    clearError(key);
+  };
+
+  const updatePassword = (key) => (e) => {
+    setPasswords((p) => ({ ...p, [key]: e.target.value }));
+    clearError(key);
+  };
+
+  const validateDetails = ({ requireEula = true } = {}) => {
+    const next = {};
+    const nameCheck = validateFullName(draft.fullName);
+    if (!nameCheck.valid) next.fullName = nameCheck.error;
+
+    const idCheck = validateQcuId(draft.qcuIdNumber);
+    if (!idCheck.valid) next.qcuIdNumber = idCheck.error;
+
+    const emailCheck = validateEmail(draft.email);
+    if (!emailCheck.valid) next.email = emailCheck.error;
+
     if (usePassword) {
-      if (form.password.length < MIN_PASSWORD_LENGTH) {
-        next.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
-      }
-      if (form.confirmPassword !== form.password) {
-        next.confirmPassword = 'Passwords do not match'
+      const passCheck = validatePassword(passwords.password, MIN_PASSWORD_LENGTH);
+      if (!passCheck.valid) next.password = passCheck.error;
+      if (passwords.confirmPassword !== passwords.password) {
+        next.confirmPassword = 'Passwords do not match';
       }
     }
-    if (!endorsementDoc) next.endorsementDoc = `${endorsementLabel} is required`
-    if (!idPhoto) next.idPhoto = 'Please upload a photo of your QCU ID'
-    if (!selfie) next.selfie = 'Please take a live selfie with your camera'
-    if (!eulaAccepted) next.eula = 'Please read and agree to the BizzyQCU End-User License Agreement to continue.'
-    return next
-  }
+    if (!endorsementDoc) next.endorsementDoc = `${endorsementLabel} is required`;
+    if (!idPhoto) next.idPhoto = 'Please upload a photo of your QCU ID';
+    if (!selfie) next.selfie = 'Please take a live selfie with your camera';
+    if (requireEula && !eulaAccepted) {
+      next.eula = 'Please read and agree to the BizzyQCU End-User License Agreement to continue.';
+    }
+    return next;
+  };
 
   const completeRegistration = async (emailVerificationToken) => {
-    const qcuIdNumber = form.qcuIdNumber.trim()
-    setStatus('uploading')
+    const qcuIdNumber = sanitizeQcuId(draft.qcuIdNumber);
+    setStatus('uploading');
     const [supportingDocumentUrl, qcuIdPhotoUrl, liveSelfieUrl] = await Promise.all([
       uploadVerificationImage(endorsementDoc, { documentType: 'SELLER_ENDORSEMENT', qcuIdNumber }),
       uploadVerificationImage(idPhoto, { documentType: 'QCU_ID', qcuIdNumber }),
       uploadVerificationImage(selfie, { documentType: 'LIVE_SELFIE', qcuIdNumber }),
-    ])
+    ]);
 
-    setStatus('submitting')
+    setStatus('submitting');
     const result = await registerUser({
       qcuIdNumber,
-      email: form.email.trim(),
+      email: draft.email.trim(),
       emailVerificationToken,
-      fullName: form.fullName.trim(),
+      fullName: draft.fullName.trim(),
       memberType: MEMBER_TYPES.STUDENT,
       role: 'SELLER',
       sellerType,
       supportingDocumentUrl,
       qcuIdPhotoUrl,
       liveSelfieUrl,
-      ...(usePassword ? { password: form.password } : {}),
-    })
-    setRegistered(result.data)
-  }
+      ...(usePassword ? { password: passwords.password } : {}),
+    });
+    clearDraft();
+    toast.success('Seller application submitted for admin review!');
+    setRegistered(result.data);
+  };
+
+  const submitAfterDetails = async ({ skipEula = false } = {}) => {
+    await otpFlow.handleFormSubmit({
+      email: draft.email,
+      qcuIdNumber: draft.qcuIdNumber,
+      validate: () => validateDetails({ requireEula: !skipEula }),
+      completeRegistration,
+      setErrors,
+      setStatus,
+    });
+  };
 
   const handleSubmit = (e) => {
-    e.preventDefault()
-    if (!eulaAccepted) {
-      setErrors(validate())
-      setEulaModalOpen(true)
-      return undefined
+    e.preventDefault();
+    const detailErrors = validateDetails({ requireEula: false });
+    if (Object.keys(detailErrors).length > 0) {
+      setErrors(detailErrors);
+      toast.error('Please complete all required seller details and documents.');
+      return undefined;
     }
-    return otpFlow.handleFormSubmit({
-      email: form.email,
-      qcuIdNumber: form.qcuIdNumber,
-      validate,
+
+    if (!eulaAccepted) {
+      setErrors({});
+      setEulaModalOpen(true);
+      return undefined;
+    }
+
+    return submitAfterDetails({ skipEula: false });
+  };
+
+  const handleConfirmEula = () => {
+    setEulaAccepted(true);
+    clearError('eula');
+    setEulaModalOpen(false);
+    submitAfterDetails({ skipEula: true });
+  };
+
+  const handleVerifyAndSubmit = async (e) => {
+    e.preventDefault();
+    await otpFlow.handleOtpSubmit({
+      email: draft.email,
       completeRegistration,
       setErrors,
       setStatus,
-    })
-  }
+    });
+  };
 
-  const handleVerifyAndSubmit = (e) => {
-    e.preventDefault()
-    return otpFlow.handleOtpSubmit({
-      email: form.email,
-      completeRegistration,
-      setErrors,
+  const handleResendOtp = async () => {
+    await otpFlow.handleResendOtp({
+      email: draft.email,
+      qcuIdNumber: draft.qcuIdNumber,
       setStatus,
-    })
-  }
+    });
+    toast.info('A new verification code was sent to your email.');
+  };
 
-  const handleResendOtp = () =>
-    otpFlow.handleResendOtp({
-      email: form.email,
-      qcuIdNumber: form.qcuIdNumber,
-      setStatus,
-    })
-
-  // --------------------------------------------------------------------------
-  // Post-registration screen: shows User + SellerProfile status & Passkey setup
-  // --------------------------------------------------------------------------
   if (registered) {
-    const needsPasskey = !usePassword && !passkeyAdded
-    const sellerStatus = registered.sellerProfile?.verificationStatus || 'PENDING'
+    const needsPasskey = !usePassword && !passkeyAdded;
+    const sellerStatus = registered.sellerProfile?.verificationStatus || 'PENDING';
 
     return (
-      <main className="flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-20 pb-2 lg:py-4 grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] gap-8 lg:gap-16 items-center">
+      <main id="main-content" className="flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-20 pb-2 lg:py-4 grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] gap-8 lg:gap-16 items-center">
         <SellerShowcase badge={badge} />
         <section className="w-full max-w-[490px] mx-auto lg:mx-0 lg:justify-self-end" aria-labelledby="seller-done-title">
           <AuthCard className="border-[#8ACFF8]/70 dark:border-amber-400/20">
@@ -267,16 +296,13 @@ export function SellerRegistrationForm({
           <TrustBadges items={['Official QCU Seller Portal', 'WebAuthn FIDO2 Protected']} />
         </section>
       </main>
-    )
+    );
   }
 
-  // --------------------------------------------------------------------------
-  // Seller Registration Form
-  // --------------------------------------------------------------------------
-  const sellerSignupInput = `${inputBase} !py-1.5`
+  const sellerSignupInput = `${inputBase} !py-1.5`;
 
   return (
-    <main className="flex-1 min-h-0 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-16 pb-1 lg:py-2 grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
+    <main id="main-content" className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-16 pb-6 lg:py-4 grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
       <SellerShowcase badge={badge} />
 
       <section className="w-full max-w-[580px] mx-auto lg:mx-0 lg:justify-self-end">
@@ -285,41 +311,36 @@ export function SellerRegistrationForm({
           onClose={() => navigate('/seller-signup')}
           closeLabel="Back to seller portals"
         >
-            {/* Header */}
-            <div className="text-center mb-3 px-4">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F4EB6C]/45 border border-[#FFD444] text-[10px] font-extrabold tracking-wider uppercase text-slate-900 dark:bg-amber-400/10 dark:border-amber-400/30 dark:text-amber-300 mb-1">
-                <Icon name="storefront" className="text-[13px] text-[#0284C7] dark:text-amber-300" />
-                <span>{SELLER_TYPE_LABELS[sellerType] || badge}</span>
-              </span>
-              <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                {titlePrefix}{' '}
-                <span className="text-[#0284C7] dark:text-amber-400">{titleHighlight}</span>
-                {titleSuffix && ` ${titleSuffix}`}
-              </h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                {subtitle || 'Verified QCU students only. Store profile details are set up after seller approval.'}
-              </p>
-            </div>
+          <div className="text-center mb-3 px-4">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              {titlePrefix}{' '}
+              <span className="text-[#0284C7] dark:text-amber-400">{titleHighlight}</span>
+              {titleSuffix && ` ${titleSuffix}`}
+            </h1>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              {subtitle || 'Verified QCU students only. Store profile details are set up after seller approval.'}
+            </p>
+          </div>
 
-            {otpFlow.step === 'otp' ? (
-              <RegistrationOtpStep
-                id={`${portalKey}-otp`}
-                email={form.email}
-                otp={otpFlow.otp}
-                onOtpChange={otpFlow.setOtp}
-                notice={otpFlow.otpNotice}
-                secondsLeft={otpFlow.otpSecondsLeft}
-                resendSecondsLeft={otpFlow.resendSecondsLeft}
-                busy={busy}
-                error={otpFlow.formError}
-                submitLabel="Verify & Submit Application"
-                busyLabel={SUBMIT_TEXT[status]}
-                onSubmit={handleVerifyAndSubmit}
-                onResend={handleResendOtp}
-                onBack={otpFlow.backToForm}
-              />
-            ) : (
-              <form className="space-y-2.5" onSubmit={handleSubmit} noValidate>
+          {otpFlow.step === 'otp' ? (
+            <RegistrationOtpStep
+              id={`${portalKey}-otp`}
+              email={draft.email}
+              otp={otpFlow.otp}
+              onOtpChange={otpFlow.setOtp}
+              notice={otpFlow.otpNotice}
+              secondsLeft={otpFlow.otpSecondsLeft}
+              resendSecondsLeft={otpFlow.resendSecondsLeft}
+              busy={busy}
+              error={otpFlow.formError}
+              submitLabel="Verify & Submit Application"
+              busyLabel={SUBMIT_TEXT[status]}
+              onSubmit={handleVerifyAndSubmit}
+              onResend={handleResendOtp}
+              onBack={otpFlow.backToForm}
+            />
+          ) : (
+            <form className="space-y-2.5" onSubmit={handleSubmit} noValidate>
               {otpFlow.formError && <Alert tone="error">{otpFlow.formError}</Alert>}
 
               <Field id={`${portalKey}-full-name`} label={fullNameLabel} icon="person" error={errors.fullName}>
@@ -328,8 +349,8 @@ export function SellerRegistrationForm({
                   type="text"
                   autoComplete="name"
                   disabled={busy}
-                  value={form.fullName}
-                  onChange={update('fullName')}
+                  value={draft.fullName}
+                  onChange={updateDraft('fullName')}
                   placeholder={fullNamePlaceholder}
                   className={`${sellerSignupInput} ${fieldBorder(errors.fullName)} pl-10 pr-3.5`}
                 />
@@ -349,8 +370,8 @@ export function SellerRegistrationForm({
                     autoComplete="username"
                     maxLength={7}
                     disabled={busy}
-                    value={form.qcuIdNumber}
-                    onChange={update('qcuIdNumber')}
+                    value={draft.qcuIdNumber}
+                    onChange={updateDraft('qcuIdNumber')}
                     placeholder="e.g. 24-0001"
                     className={`${sellerSignupInput} ${fieldBorder(errors.qcuIdNumber)} pl-10 pr-3.5`}
                   />
@@ -367,15 +388,14 @@ export function SellerRegistrationForm({
                     type="email"
                     autoComplete="email"
                     disabled={busy}
-                    value={form.email}
-                    onChange={update('email')}
+                    value={draft.email}
+                    onChange={updateDraft('email')}
                     placeholder={emailPlaceholder}
                     className={`${sellerSignupInput} ${fieldBorder(errors.email)} pl-10 pr-3.5`}
                   />
                 </Field>
               </div>
 
-              {/* Optional password (or Passkey-only) */}
               <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] dark:border-white/10 dark:bg-white/[0.02] px-3.5 py-2.5 space-y-2">
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
@@ -383,9 +403,9 @@ export function SellerRegistrationForm({
                     checked={usePassword}
                     disabled={busy}
                     onChange={(e) => {
-                      setUsePassword(e.target.checked)
-                      clearError('password')
-                      clearError('confirmPassword')
+                      setUsePassword(e.target.checked);
+                      clearError('password');
+                      clearError('confirmPassword');
                     }}
                     className="w-4 h-4 rounded bg-white border-slate-300 text-[#0284C7] focus:ring-[#8ACFF8] focus:ring-offset-white dark:bg-white/5 dark:border-white/20 dark:text-amber-500 dark:focus:ring-amber-400 dark:focus:ring-offset-slate-900 shrink-0"
                   />
@@ -408,8 +428,8 @@ export function SellerRegistrationForm({
                         type={showPass ? 'text' : 'password'}
                         autoComplete="new-password"
                         disabled={busy}
-                        value={form.password}
-                        onChange={update('password')}
+                        value={passwords.password}
+                        onChange={updatePassword('password')}
                         placeholder="Create a password"
                         className={`${sellerSignupInput} ${fieldBorder(errors.password)} pl-10 pr-9`}
                       />
@@ -427,8 +447,8 @@ export function SellerRegistrationForm({
                         type={showConfirm ? 'text' : 'password'}
                         autoComplete="new-password"
                         disabled={busy}
-                        value={form.confirmPassword}
-                        onChange={update('confirmPassword')}
+                        value={passwords.confirmPassword}
+                        onChange={updatePassword('confirmPassword')}
                         placeholder="Re-enter password"
                         className={`${sellerSignupInput} ${fieldBorder(errors.confirmPassword)} pl-10 pr-9`}
                       />
@@ -437,7 +457,6 @@ export function SellerRegistrationForm({
                 )}
               </div>
 
-              {/* Seller Verification Documents (Endorsement, QCU ID, Live Selfie) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch">
                 <ImageDropzone
                   id={`${portalKey}-endorsement-file`}
@@ -448,8 +467,8 @@ export function SellerRegistrationForm({
                   error={errors.endorsementDoc}
                   disabled={busy}
                   onChange={(file) => {
-                    setEndorsementDoc(file)
-                    clearError('endorsementDoc')
+                    setEndorsementDoc(file);
+                    clearError('endorsementDoc');
                   }}
                   onError={(msg) => setErrors((prev) => ({ ...prev, endorsementDoc: msg }))}
                 />
@@ -462,8 +481,8 @@ export function SellerRegistrationForm({
                   error={errors.idPhoto}
                   disabled={busy}
                   onChange={(file) => {
-                    setIdPhoto(file)
-                    clearError('idPhoto')
+                    setIdPhoto(file);
+                    clearError('idPhoto');
                   }}
                   onError={(msg) => setErrors((prev) => ({ ...prev, idPhoto: msg }))}
                 />
@@ -475,8 +494,8 @@ export function SellerRegistrationForm({
                   error={errors.selfie}
                   disabled={busy}
                   onCapture={(file) => {
-                    setSelfie(file)
-                    clearError('selfie')
+                    setSelfie(file);
+                    clearError('selfie');
                   }}
                 />
               </div>
@@ -492,34 +511,37 @@ export function SellerRegistrationForm({
                 error={errors.eula}
                 disabled={busy}
                 onToggle={(val) => {
-                  setEulaAccepted(val)
-                  if (val) clearError('eula')
+                  setEulaAccepted(val);
+                  if (val) clearError('eula');
                 }}
                 onOpenModal={() => setEulaModalOpen(true)}
               />
 
-              <button type="submit" disabled={busy || !eulaAccepted} className={`${primaryButton} !py-2`}>
-                <span>{status === 'idle' && emailAlreadyVerified ? 'Submit Seller Application' : SUBMIT_TEXT[status]}</span>
+              <button type="submit" disabled={busy} className={`${primaryButton} !py-2`}>
+                <span>
+                  {status === 'idle' && emailAlreadyVerified
+                    ? 'Submit Seller Application'
+                    : SUBMIT_TEXT[status]}
+                </span>
                 {busy && <Spinner />}
               </button>
             </form>
-            )}
+          )}
 
-            {/* Footer link */}
-            <div className="mt-2 pt-2 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span>
-                Already registered?{' '}
-                <Link
-                  className="text-[#0369A1] hover:text-[#0284C7] dark:text-amber-300 dark:hover:text-amber-200 font-bold hover:underline"
-                  to={`/seller-login-form?type=${portalKey}`}
-                >
-                  Seller Log In
-                </Link>
-              </span>
-              <Link className="text-slate-500 hover:text-[#0369A1] dark:text-slate-400 dark:hover:text-white text-xs" to="/seller-signup">
-                ← Switch seller type
+          <div className="mt-2 pt-2 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              Already registered?{' '}
+              <Link
+                className="text-[#0369A1] hover:text-[#0284C7] dark:text-amber-300 dark:hover:text-amber-200 font-bold hover:underline"
+                to={`/seller-login-form?type=${portalKey}`}
+              >
+                Seller Log In
               </Link>
-            </div>
+            </span>
+            <Link className="text-slate-500 hover:text-[#0369A1] dark:text-slate-400 dark:hover:text-white text-xs" to="/seller-signup">
+              ← Switch seller type
+            </Link>
+          </div>
         </AuthCard>
 
         <TrustBadges items={['Official QCU Seller Portal', 'WebAuthn FIDO2 Protected']} />
@@ -529,11 +551,12 @@ export function SellerRegistrationForm({
         open={eulaModalOpen && !registered}
         accepted={eulaAccepted}
         onToggle={(val) => {
-          setEulaAccepted(val)
-          if (val) clearError('eula')
+          setEulaAccepted(val);
+          if (val) clearError('eula');
         }}
         onClose={() => setEulaModalOpen(false)}
+        onConfirm={handleConfirmEula}
       />
     </main>
-  )
+  );
 }

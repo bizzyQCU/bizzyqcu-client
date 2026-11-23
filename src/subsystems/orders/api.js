@@ -91,21 +91,29 @@ export const createMultiStoreOrders = async (orderGroups) => {
   for (const orderData of orderGroups) {
     try {
       const response = await apiClient.post('/orders', orderData);
-      if (response.data?.data?.orders) {
-        results.orders.push(...response.data.data.orders);
-        response.data.data.orders.forEach((order) => {
-          if (order.checkoutUrl) {
-            results.gcashCheckoutUrls.push({
-              storeId: orderData.storeId,
-              checkoutUrl: order.checkoutUrl,
-              orderNumber: order.orderNumber,
-            });
-          }
-        });
-      }
+      const payload = response.data?.data ?? response.data;
+      const createdOrders = Array.isArray(payload?.orders)
+        ? payload.orders
+        : Array.isArray(payload)
+          ? payload
+          : payload && (payload.id || payload.orderNumber)
+            ? [payload]
+            : [];
+
+      results.orders.push(...createdOrders);
+      createdOrders.forEach((order) => {
+        const checkoutUrl = order?.checkoutUrl || order?.payment?.checkoutUrl || payload?.checkoutUrl;
+        if (checkoutUrl) {
+          results.gcashCheckoutUrls.push({
+            storeId: orderData.storeId || order?.storeId,
+            checkoutUrl,
+            orderNumber: order?.orderNumber || order?.id,
+          });
+        }
+      });
     } catch (error) {
       results.errors[orderData.storeId] = {
-        message: error.response?.data?.message || error.message,
+        message: error.apiMessage || error.response?.data?.message || error.message,
       };
     }
   }

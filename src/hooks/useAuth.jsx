@@ -1,4 +1,4 @@
-import { useState, useEffect, createContext, useContext } from 'react';
+import { useState, useEffect, createContext, useContext, useCallback } from 'react';
 import { getCurrentUser } from '../subsystems/auth/api';
 import { AUTH_TOKEN_KEY } from '../lib/api-client';
 
@@ -8,17 +8,14 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    checkAuth();
-  }, []);
-
-  // Loads the profile (GET /auth/profile) for the stored token.
-  const checkAuth = async () => {
+  const checkAuth = useCallback(async () => {
     try {
       const token = localStorage.getItem(AUTH_TOKEN_KEY);
       if (token) {
         const userData = await getCurrentUser();
         setUser(userData);
+      } else {
+        setUser(null);
       }
     } catch (error) {
       console.error('Auth check failed:', error);
@@ -27,7 +24,30 @@ export const AuthProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    checkAuth();
+  }, [checkAuth]);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null);
+    };
+    const handleStorage = (e) => {
+      if (e.key === AUTH_TOKEN_KEY) {
+        if (!e.newValue) setUser(null);
+        else checkAuth();
+      }
+    };
+
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [checkAuth]);
 
   const login = (userData, token) => {
     localStorage.setItem(AUTH_TOKEN_KEY, token);

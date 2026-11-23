@@ -1,7 +1,7 @@
 import { CircleCheckIcon, CircleXIcon, ClockIcon } from './icons';
 
 const VERIFICATION = {
-  approved: { label: 'Approved',      Icon: CircleCheckIcon, className: 'border-sky-200 bg-sky-50 text-[#1a6fb5]'       },
+  approved: { label: 'Approved',      Icon: CircleCheckIcon, className: 'border-sky-200 bg-sky-50 text-[#0369A1]'       },
   pending:  { label: 'Pending Review', Icon: ClockIcon,       className: 'border-amber-200 bg-amber-100 text-amber-800'  },
   rejected: { label: 'Rejected',      Icon: CircleXIcon,     className: 'border-red-200 bg-red-50 text-red-600'          },
 };

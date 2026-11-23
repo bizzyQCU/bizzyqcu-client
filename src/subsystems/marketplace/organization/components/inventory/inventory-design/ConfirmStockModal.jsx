@@ -74,7 +74,7 @@ export default function ConfirmStockModal({ open, product, proposedStock, saving
             Cancel
           </button>
           <button ref={confirmRef} type="button" onClick={onConfirm} disabled={saving}
-            className="flex h-9 min-w-[118px] items-center justify-center gap-2 rounded-lg bg-[#1a6fb5] px-4 text-[12.5px] font-medium text-white transition hover:bg-[#155d98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1a6fb5]/40 focus-visible:ring-offset-2 disabled:opacity-80">
+            className="flex h-9 min-w-[118px] items-center justify-center gap-2 rounded-lg bg-[#0284C7] px-4 text-[12.5px] font-medium text-white transition hover:bg-[#0369A1] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7]/40 focus-visible:ring-offset-2 disabled:opacity-80">
             {saving ? <><SpinnerIcon className="h-3.5 w-3.5" /> Saving…</> : 'Save changes'}
           </button>
         </div>
@@ -86,7 +86,7 @@ export default function ConfirmStockModal({ open, product, proposedStock, saving
 
 function StockBox({ label, value, level, highlight = false }) {
   return (
-    <div className={`flex flex-col items-center gap-1.5 rounded-xl border px-3 py-3 text-center ${highlight ? 'border-[#1a6fb5]/40 bg-blue-50/60' : 'border-slate-200 bg-white'}`}>
+    <div className={`flex flex-col items-center gap-1.5 rounded-xl border px-3 py-3 text-center ${highlight ? 'border-[#0284C7]/40 bg-sky-50/70' : 'border-slate-200 bg-white'}`}>
       <span className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">{label}</span>
       <span className={`text-2xl font-bold leading-none tabular-nums ${value === 0 ? 'text-red-600' : 'text-slate-900'}`}>{value}</span>
       <StockLevelBadge status={level} />

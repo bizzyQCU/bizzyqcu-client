@@ -107,7 +107,11 @@ export default function MB_MessagesPage() {
                   type="button"
                   aria-pressed={filter === f}
                   onClick={() => setFilter(f)}
-                  className={`rounded-full px-3.5 py-1.5 text-[11px] font-semibold transition ${filter === f ? "bg-slate-900 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"}`}
+                  className={`rounded-full px-3.5 py-1.5 text-[11px] font-semibold transition ${
+                    filter === f
+                      ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                  }`}
                 >
                   {f}
                 </button>
@@ -125,9 +129,15 @@ export default function MB_MessagesPage() {
                   <button
                     type="button"
                     onClick={() => setActiveId(c.id)}
-                    className="flex w-full items-center gap-3 border-b border-slate-100 dark:border-slate-800 px-4 py-3.5 text-left active:bg-slate-50"
+                    className="flex w-full items-center gap-3 border-b border-slate-100 dark:border-slate-800 px-4 py-3.5 text-left active:bg-slate-50 dark:active:bg-slate-800"
                   >
-                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xs font-bold ${c.id === SUPPORT ? "bg-[#0284C7] text-white" : "bg-sky-100 text-sky-700"}`}>
+                    <span
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                        c.id === SUPPORT
+                          ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950"
+                          : "bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"
+                      }`}
+                    >
                       {c.initials}
                     </span>
                     <span className="min-w-0 flex-1">

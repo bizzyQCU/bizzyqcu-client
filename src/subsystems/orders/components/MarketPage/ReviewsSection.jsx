@@ -5,7 +5,7 @@ function Stars({ value }) {
   return (
     <span className="inline-flex text-[#FFD444]" aria-label={`${value} out of 5 stars`}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <Icon key={n} name="star" fill className={`h-3.5 w-3.5 ${value >= n ? "" : "text-slate-200"}`} />
+        <Icon key={n} name="star" fill className={`h-3.5 w-3.5 ${value >= n ? "" : "text-slate-200 dark:text-slate-700"}`} />
       ))}
     </span>
   );
@@ -37,11 +37,11 @@ export default function ReviewsSection({ storeName }) {
           No reviews yet. Reviews appear here after a customer rates a completed order.
         </p>
       ) : (
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {reviews.map((r, idx) => (
             <li key={r.id} className="cascade py-4 first:pt-0 last:pb-0" style={{ "--d": `${Math.min(idx, 6) * 60}ms` }}>
               <div className="flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-100 text-xs font-bold text-sky-700">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-100 dark:bg-sky-950/60 text-xs font-bold text-sky-700 dark:text-sky-300">
                   {r.author.split(" ").map((w) => w[0]).join("")}
                 </span>
                 <div className="min-w-0 flex-1">

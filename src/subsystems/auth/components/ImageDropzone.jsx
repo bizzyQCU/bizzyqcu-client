@@ -57,6 +57,8 @@ export default function ImageDropzone({
         ref={inputRef}
         id={id}
         type="file"
+        tabIndex={-1}
+        aria-hidden="true"
         accept={allowPdf ? 'image/jpeg,image/png,application/pdf' : 'image/jpeg,image/png'}
         disabled={disabled}
         onChange={(e) => {
@@ -68,6 +70,7 @@ export default function ImageDropzone({
       <div
         role="button"
         tabIndex={disabled ? -1 : 0}
+        aria-label={`${label}. ${file ? `Selected ${file.name}` : 'Upload file'}`}
         aria-disabled={disabled}
         onClick={open}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}

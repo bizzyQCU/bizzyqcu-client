@@ -54,7 +54,7 @@ export default function WeeklySalesChart({ weeks, projected }) {
             const revenue = w?.revenue || 0;
             const height = hasSales ? Math.max(4, Math.round((revenue / peakRevenue) * MAX_BAR_HEIGHT)) : 4;
             const barStyle = isPeak 
-              ? "bg-[#0091FF] hover:bg-[#0284C7] shadow-md ring-2 ring-sky-100" 
+              ? "bg-[#0284C7] hover:bg-[#0369A1] shadow-md ring-2 ring-sky-100" 
               : hasSales
               ? BAR_STYLES[i % BAR_STYLES.length]
               : "bg-slate-200";
@@ -62,7 +62,7 @@ export default function WeeklySalesChart({ weeks, projected }) {
             return (
               <div key={w.id} className="flex flex-col items-center gap-2 group">
                 <div className={`text-[10px] font-semibold transition-opacity ${
-                  isPeak ? "text-[#0091FF] font-bold" : "text-slate-500 opacity-0 group-hover:opacity-100"
+                  isPeak ? "text-[#0284C7] font-bold" : "text-slate-500 opacity-0 group-hover:opacity-100"
                 }`}>
                   {isPeak && "★ "}{peso(revenue, 0)}
                 </div>
@@ -76,7 +76,7 @@ export default function WeeklySalesChart({ weeks, projected }) {
                   <span className={`text-[11px] block ${isPeak ? "font-bold text-slate-900" : "font-semibold text-slate-700"}`}>
                     {w.label}
                   </span>
-                  <span className={`text-[10px] ${isPeak ? "font-semibold text-[#0091FF]" : "text-slate-400"}`}>
+                  <span className={`text-[10px] ${isPeak ? "font-semibold text-[#0284C7]" : "text-slate-400"}`}>
                     {w.tag}
                   </span>
                 </div>

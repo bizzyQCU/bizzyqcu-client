@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 // One modal behaviour for the whole app:
-// springs in over a dimmed, blurred page, Escape closes it, and clicking outside shakes the card.
+// springs in over a dimmed, blurred page, Escape closes it, clicking outside shakes the card, and restores focus on close.
 export default function ModalShell({
   open,
   onClose,
@@ -13,19 +13,29 @@ export default function ModalShell({
 }) {
   const overlayRef = useRef(null);
   const panelRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e) => e.key === "Escape" && onClose();
+    previousFocusRef.current = document.activeElement;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e) => e.key === "Escape" && onClose?.();
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
+        previousFocusRef.current.focus();
+      }
+    };
   }, [open, onClose]);
 
   function shake() {
     const el = panelRef.current;
     if (!el) return;
     el.classList.remove("modal-shake");
-    void el.offsetWidth; // restart the animation on repeated clicks
+    void el.offsetWidth;
     el.classList.add("modal-shake");
   }
 

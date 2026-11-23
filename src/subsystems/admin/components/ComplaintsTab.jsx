@@ -1,96 +1,166 @@
-import { useEffect, useState, useMemo } from "react";
-import { getComplaints, resolveComplaint, submitComplaint, getComplaintById } from "../api";
+import { useEffect, useState, useCallback } from "react";
+import {
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  FileEdit,
+  Image as ImageIcon,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
+import { getComplaints, resolveComplaint } from "../api";
+import { useToast } from "../../../components/toast";
+import Pagination from "../../../components/Pagination.jsx";
+import EmptyState from "../../../components/EmptyState.jsx";
+import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
+import { resolveMediaUrl } from "../../../lib/mediaUrl.js";
+import { DEMO_ADMIN_COMPLAINTS } from "../../../lib/demoData.js";
 
 const STATUS_CONFIG = {
   OPEN: {
     label: "Open Ticket",
-    bg: "bg-amber-500/10 text-amber-400 border-amber-500/30",
-    dot: "bg-amber-400",
+    bg: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
+    dot: "bg-amber-500 dark:bg-amber-400",
   },
   UNDER_REVIEW: {
     label: "Under Review",
-    bg: "bg-sky-500/10 text-sky-400 border-sky-500/30",
-    dot: "bg-sky-400 animate-pulse",
+    bg: "bg-sky-50 text-[#0369A1] border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
+    dot: "bg-[#0284C7] dark:bg-sky-400",
   },
   RESOLVED: {
     label: "Resolved",
-    bg: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-    dot: "bg-emerald-400",
+    bg: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+    dot: "bg-emerald-500 dark:bg-emerald-400",
   },
   DISMISSED: {
     label: "Dismissed",
-    bg: "bg-slate-500/10 text-slate-400 border-slate-500/30",
+    bg: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:border-slate-500/30",
     dot: "bg-slate-400",
   },
 };
 
 export default function ComplaintsTab() {
+  const toast = useToast();
   const [complaints, setComplaints] = useState([]);
+  const [summaryCounts, setSummaryCounts] = useState({ total: 0, OPEN: 0, UNDER_REVIEW: 0, RESOLVED: 0 });
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
+  const [usingDemo, setUsingDemo] = useState(false);
+
   const [statusFilter, setStatusFilter] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [resolvingComplaint, setResolvingComplaint] = useState(null);
-  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
 
-  // Resolution modal form state
   const [resolutionStatus, setResolutionStatus] = useState("RESOLVED");
   const [resolutionNote, setResolutionNote] = useState("");
   const [submittingResolution, setSubmittingResolution] = useState(false);
   const [resolutionError, setResolutionError] = useState("");
-
-  // Create complaint form state
-  const [createForm, setCreateForm] = useState({
-    subject: "",
-    description: "",
-    orderId: "",
-    evidenceUrlsText: "",
-  });
-  const [creatingComplaint, setCreatingComplaint] = useState(false);
-  const [createError, setCreateError] = useState("");
-  const [createSuccess, setCreateSuccess] = useState("");
-
-  const fetchComplaintsList = async (page = 1) => {
-    setLoading(true);
-    try {
-      const res = await getComplaints({
-        page,
-        limit: 10,
-        status: statusFilter || undefined,
-        search: searchTerm.trim() || undefined,
-      });
-      setComplaints(res.items || res.data || []);
-      if (res.pagination) {
-        setPagination(res.pagination);
-      }
-    } catch (err) {
-      console.error("Failed to load complaints:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [brokenImages, setBrokenImages] = useState({});
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchComplaintsList(1);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [statusFilter, searchTerm]);
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
 
-  // Status statistics for the top summary bar
-  const stats = useMemo(() => {
-    const counts = { total: complaints.length, open: 0, review: 0, resolved: 0, dismissed: 0 };
-    complaints.forEach((c) => {
-      if (c.status === "OPEN") counts.open++;
-      else if (c.status === "UNDER_REVIEW") counts.review++;
-      else if (c.status === "RESOLVED") counts.resolved++;
-      else if (c.status === "DISMISSED") counts.dismissed++;
-    });
-    return counts;
-  }, [complaints]);
+  const fetchSummaryCounts = useCallback(async () => {
+    try {
+      const [allRes, openRes, reviewRes, resolvedRes] = await Promise.all([
+        getComplaints({ page: 1, limit: 1 }),
+        getComplaints({ page: 1, limit: 1, status: "OPEN" }),
+        getComplaints({ page: 1, limit: 1, status: "UNDER_REVIEW" }),
+        getComplaints({ page: 1, limit: 1, status: "RESOLVED" }),
+      ]);
+      setSummaryCounts({
+        total: allRes?.pagination?.total ?? (allRes?.items || allRes?.data || []).length,
+        OPEN: openRes?.pagination?.total ?? 0,
+        UNDER_REVIEW: reviewRes?.pagination?.total ?? 0,
+        RESOLVED: resolvedRes?.pagination?.total ?? 0,
+      });
+    } catch {
+      // Handled by main fetch fallback
+    }
+  }, []);
 
-  // Open Resolution Modal
+  const fetchComplaintsList = useCallback(
+    async (page = 1) => {
+      setLoading(true);
+      try {
+        const res = await getComplaints({
+          page,
+          limit: 10,
+          status: statusFilter || undefined,
+          search: debouncedSearch || undefined,
+        });
+        const rows = res.items || res.data || [];
+        if (rows.length === 0 && !statusFilter && !debouncedSearch && page === 1) {
+          setComplaints(DEMO_ADMIN_COMPLAINTS);
+          setSummaryCounts({
+            total: DEMO_ADMIN_COMPLAINTS.length,
+            OPEN: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "OPEN").length,
+            UNDER_REVIEW: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "UNDER_REVIEW").length,
+            RESOLVED: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "RESOLVED").length,
+          });
+          setPagination({ page: 1, limit: 10, total: DEMO_ADMIN_COMPLAINTS.length, totalPages: 1 });
+          setUsingDemo(true);
+        } else {
+          setComplaints(rows);
+          setPagination(res.pagination || { page, limit: 10, total: rows.length, totalPages: 1 });
+          setUsingDemo(false);
+        }
+      } catch (err) {
+        toast.error(err?.apiMessage || "Could not load complaints from server. Showing sample disputes.");
+        const filteredDemo = DEMO_ADMIN_COMPLAINTS.filter((c) => {
+          const matchStatus = !statusFilter || c.status === statusFilter;
+          const q = debouncedSearch.toLowerCase();
+          const matchSearch =
+            !q ||
+            c.subject.toLowerCase().includes(q) ||
+            c.description.toLowerCase().includes(q) ||
+            c.complainant?.fullName?.toLowerCase().includes(q) ||
+            c.order?.orderNumber?.toLowerCase().includes(q);
+          return matchStatus && matchSearch;
+        });
+        setComplaints(filteredDemo);
+        setPagination({ page: 1, limit: 10, total: filteredDemo.length, totalPages: 1 });
+        setSummaryCounts({
+          total: DEMO_ADMIN_COMPLAINTS.length,
+          OPEN: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "OPEN").length,
+          UNDER_REVIEW: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "UNDER_REVIEW").length,
+          RESOLVED: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "RESOLVED").length,
+        });
+        setUsingDemo(true);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [statusFilter, debouncedSearch, toast]
+  );
+
+  useEffect(() => {
+    fetchComplaintsList(1);
+  }, [fetchComplaintsList]);
+
+  useEffect(() => {
+    fetchSummaryCounts();
+  }, [fetchSummaryCounts]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        if (resolvingComplaint) setResolvingComplaint(null);
+        else if (selectedComplaint) setSelectedComplaint(null);
+      }
+    };
+    if (resolvingComplaint || selectedComplaint) {
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }
+    return undefined;
+  }, [resolvingComplaint, selectedComplaint]);
+
   const handleOpenResolveModal = (complaint) => {
     setResolvingComplaint(complaint);
     setResolutionStatus(complaint.status === "OPEN" ? "UNDER_REVIEW" : "RESOLVED");
@@ -98,7 +168,6 @@ export default function ComplaintsTab() {
     setResolutionError("");
   };
 
-  // Submit Resolution
   const handleSaveResolution = async (e) => {
     e.preventDefault();
     if (!resolutionNote || resolutionNote.trim().length < 5) {
@@ -108,8 +177,9 @@ export default function ComplaintsTab() {
     setSubmittingResolution(true);
     setResolutionError("");
     try {
-      const res = await resolveComplaint(resolvingComplaint.id, resolutionStatus, resolutionNote.trim());
-      const updated = res.data || res;
+      if (!usingDemo) {
+        await resolveComplaint(resolvingComplaint.id, resolutionStatus, resolutionNote.trim());
+      }
       setComplaints((prev) =>
         prev.map((c) =>
           c.id === resolvingComplaint.id
@@ -117,148 +187,107 @@ export default function ComplaintsTab() {
             : c
         )
       );
-      if (selectedComplaint && selectedComplaint.id === resolvingComplaint.id) {
+      if (selectedComplaint?.id === resolvingComplaint.id) {
         setSelectedComplaint((prev) => ({
           ...prev,
           status: resolutionStatus,
           adminResolutionNote: resolutionNote.trim(),
         }));
       }
+      toast.success(`Ticket #${resolvingComplaint.id.slice(0, 8)} updated to ${resolutionStatus.replace("_", " ")}.`);
       setResolvingComplaint(null);
+      if (!usingDemo) fetchSummaryCounts();
     } catch (err) {
-      setResolutionError(err.response?.data?.message || err.message || "Failed to record resolution.");
+      const msg = err?.apiMessage || err?.message || "Failed to update complaint status.";
+      setResolutionError(msg);
+      toast.error(msg);
     } finally {
       setSubmittingResolution(false);
     }
   };
 
-  // Submit New Complaint Ticket
-  const handleCreateComplaint = async (e) => {
-    e.preventDefault();
-    setCreateError("");
-    setCreateSuccess("");
-
-    if (!createForm.subject.trim() || createForm.subject.trim().length < 5) {
-      setCreateError("Subject must be at least 5 characters long.");
-      return;
-    }
-    if (!createForm.description.trim() || createForm.description.trim().length < 10) {
-      setCreateError("Description must be at least 10 characters long.");
-      return;
-    }
-
-    const evidenceUrls = createForm.evidenceUrlsText
-      .split("\n")
-      .map((url) => url.trim())
-      .filter((url) => url.length > 0);
-
-    setCreatingComplaint(true);
-    try {
-      const res = await submitComplaint({
-        subject: createForm.subject.trim(),
-        description: createForm.description.trim(),
-        orderId: createForm.orderId.trim() || undefined,
-        evidenceUrls,
-      });
-      setCreateSuccess("Complaint ticket submitted successfully!");
-      setCreateForm({ subject: "", description: "", orderId: "", evidenceUrlsText: "" });
-      setTimeout(() => {
-        setIsSubmitModalOpen(false);
-        setCreateSuccess("");
-        fetchComplaintsList(1);
-      }, 1000);
-    } catch (err) {
-      setCreateError(
-        err.response?.data?.message || err.message || "Failed to submit ticket. Please check input fields."
-      );
-    } finally {
-      setCreatingComplaint(false);
-    }
+  const handleRefresh = () => {
+    fetchComplaintsList(pagination.page || 1);
+    fetchSummaryCounts();
   };
 
   return (
     <div className="space-y-6">
-      {/* ------------------------------------------------------------------ */}
-      {/* Header Banner & Stats Bar */}
-      {/* ------------------------------------------------------------------ */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-[#111827] via-[#1E293B] to-[#111827] p-5 rounded-2xl border border-white/10 shadow-xl">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
-            <span className="text-xs uppercase tracking-widest text-amber-400 font-semibold font-mono">
-              Subsystem 4 • Support & Resolution
-            </span>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+              Complaints &amp; Dispute Review
+            </h2>
+            {usingDemo && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-amber-500/15 text-[#0284C7] dark:text-amber-300 border border-sky-200 dark:border-amber-500/30">
+                Sample Data
+              </span>
+            )}
           </div>
-          <h2 className="text-2xl font-bold text-white mt-1">Complaint & Report Tickets</h2>
-          <p className="text-sm text-slate-400">
-            Buyers and sellers filing campus marketplace disputes; admins managing investigations & status.
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+            Review buyer and seller disputes submitted through the Support Desk and record official resolutions.
           </p>
         </div>
 
         <button
-          onClick={() => {
-            setCreateError("");
-            setCreateSuccess("");
-            setIsSubmitModalOpen(true);
-          }}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-500 text-slate-950 font-bold text-sm shadow-lg shadow-amber-500/20 hover:brightness-110 active:scale-[0.98] transition-all"
+          type="button"
+          onClick={handleRefresh}
+          disabled={loading}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors disabled:opacity-50 shrink-0"
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-          </svg>
-          File New Complaint
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          <span>Refresh Queue</span>
         </button>
       </div>
 
-      {/* Stats Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-[#1E293B]/80 backdrop-blur border border-white/10 p-4 rounded-xl flex items-center justify-between">
+      {/* Accurate Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white/95 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 rounded-2xl shadow-sm flex items-center justify-between">
           <div>
-            <div className="text-xs text-slate-400 font-medium">Loaded Tickets</div>
-            <div className="text-2xl font-extrabold text-white mt-0.5">{pagination.total || complaints.length}</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold">Total Tickets</div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{summaryCounts.total}</div>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center text-sm font-bold">
+          <span className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-extrabold">
             All
-          </div>
+          </span>
         </div>
 
-        <div className="bg-[#1E293B]/80 backdrop-blur border border-amber-500/20 p-4 rounded-xl flex items-center justify-between">
+        <div className="bg-white/95 dark:bg-slate-900/85 border border-amber-200 dark:border-amber-500/30 p-4 sm:p-5 rounded-2xl shadow-sm flex items-center justify-between">
           <div>
-            <div className="text-xs text-amber-400 font-medium">Open / Pending</div>
-            <div className="text-2xl font-extrabold text-amber-400 mt-0.5">{stats.open}</div>
+            <div className="text-xs text-amber-700 dark:text-amber-300 font-semibold">Open / Pending</div>
+            <div className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5">{summaryCounts.OPEN}</div>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-sm font-bold">
+          <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-400/30 text-amber-600 dark:text-amber-400 flex items-center justify-center text-sm font-black">
             !
           </div>
         </div>
 
-        <div className="bg-[#1E293B]/80 backdrop-blur border border-sky-500/20 p-4 rounded-xl flex items-center justify-between">
+        <div className="bg-white/95 dark:bg-slate-900/85 border border-sky-200 dark:border-sky-500/30 p-4 sm:p-5 rounded-2xl shadow-sm flex items-center justify-between">
           <div>
-            <div className="text-xs text-sky-400 font-medium">Under Review</div>
-            <div className="text-2xl font-extrabold text-sky-400 mt-0.5">{stats.review}</div>
+            <div className="text-xs text-[#0369A1] dark:text-sky-300 font-semibold">Under Review</div>
+            <div className="text-2xl font-black text-[#0284C7] dark:text-sky-400 mt-0.5">{summaryCounts.UNDER_REVIEW}</div>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center text-sm font-bold">
-            ⏳
+          <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-400/30 text-[#0284C7] dark:text-sky-400 flex items-center justify-center">
+            <Clock className="w-4 h-4" aria-hidden="true" />
           </div>
         </div>
 
-        <div className="bg-[#1E293B]/80 backdrop-blur border border-emerald-500/20 p-4 rounded-xl flex items-center justify-between">
+        <div className="bg-white/95 dark:bg-slate-900/85 border border-emerald-200 dark:border-emerald-500/30 p-4 sm:p-5 rounded-2xl shadow-sm flex items-center justify-between">
           <div>
-            <div className="text-xs text-emerald-400 font-medium">Resolved</div>
-            <div className="text-2xl font-extrabold text-emerald-400 mt-0.5">{stats.resolved}</div>
+            <div className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">Resolved</div>
+            <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">{summaryCounts.RESOLVED}</div>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-sm font-bold">
-            ✓
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-400/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
           </div>
         </div>
       </div>
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Search & Filter Toolbar */}
-      {/* ------------------------------------------------------------------ */}
-      <div className="bg-[#1E293B] p-4 rounded-xl border border-white/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        {/* Status Filters */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+      {/* Filter & Search Toolbar */}
+      <div className="bg-white/95 dark:bg-slate-900/85 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter by complaint status">
           {[
             { id: "", label: "All Tickets" },
             { id: "OPEN", label: "Open" },
@@ -268,11 +297,12 @@ export default function ComplaintsTab() {
           ].map((item) => (
             <button
               key={item.id}
+              type="button"
               onClick={() => setStatusFilter(item.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-colors ${
                 statusFilter === item.id
-                  ? "bg-amber-400 text-slate-950 shadow-sm"
-                  : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
+                  ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-700 hover:text-[#0369A1] dark:hover:text-white"
               }`}
             >
               {item.label}
@@ -280,322 +310,308 @@ export default function ComplaintsTab() {
           ))}
         </div>
 
-        {/* Search Bar */}
-        <div className="relative min-w-[240px]">
+        <div className="relative min-w-[240px] lg:w-80">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
-            placeholder="Search tickets, names, order #..."
+            aria-label="Search complaints by subject, complainant, or order number"
+            placeholder="Search tickets, names, order #…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-[#0B1120] text-sm text-white placeholder-slate-500 pl-9 pr-4 py-2 rounded-lg border border-slate-700 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+            className="w-full bg-slate-50 dark:bg-slate-950/80 text-sm text-slate-900 dark:text-white placeholder-slate-400 pl-9 pr-9 py-2 rounded-full border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400 focus:ring-2 focus:ring-[#0284C7]/20 dark:focus:ring-amber-400/20"
           />
-          <svg
-            className="w-4 h-4 text-slate-500 absolute left-3 top-2.5"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
+          {searchTerm && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setSearchTerm("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Complaints List / Tickets */}
-      {/* ------------------------------------------------------------------ */}
+      {/* Complaints List */}
       {loading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="bg-[#1E293B] p-5 rounded-xl border border-slate-800 animate-pulse space-y-3">
-              <div className="flex justify-between items-center">
-                <div className="h-4 bg-slate-700 rounded w-1/4"></div>
-                <div className="h-4 bg-slate-700 rounded w-20"></div>
-              </div>
-              <div className="h-5 bg-slate-700 rounded w-2/3"></div>
-              <div className="h-3 bg-slate-700 rounded w-1/2"></div>
-            </div>
-          ))}
-        </div>
+        <SkeletonTableRows rows={4} />
       ) : complaints.length === 0 ? (
-        <div className="bg-[#1E293B] border border-dashed border-slate-700 p-12 rounded-2xl text-center">
-          <div className="w-12 h-12 mx-auto rounded-full bg-slate-800 text-slate-400 flex items-center justify-center text-xl mb-3">
-            📋
-          </div>
-          <h3 className="text-lg font-bold text-white">No complaints found</h3>
-          <p className="text-slate-400 text-sm max-w-sm mx-auto mt-1">
-            {searchTerm || statusFilter
-              ? "Try adjusting your search query or status filter."
-              : "No report tickets are currently recorded on the platform."}
-          </p>
-        </div>
+        <EmptyState
+          variant="complaints"
+          title="No complaints match your view"
+          description={
+            searchTerm || statusFilter
+              ? "Try clearing your search term or switching the status filter."
+              : "No customer dispute tickets are currently open."
+          }
+          action={
+            (searchTerm || statusFilter) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm("");
+                  setStatusFilter("");
+                }}
+                className="px-5 py-2 rounded-full bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold"
+              >
+                Reset Filters
+              </button>
+            )
+          }
+        />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {complaints.map((c) => {
             const statusConfig = STATUS_CONFIG[c.status] || STATUS_CONFIG.OPEN;
             return (
-              <div
+              <article
                 key={c.id}
-                className="bg-[#1E293B] hover:bg-[#24334a] transition-all p-5 rounded-xl border border-slate-700/80 shadow-md space-y-3"
+                className="bg-white/95 dark:bg-slate-900/85 hover:border-[#8ACFF8] dark:hover:border-amber-400/40 transition-all p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3"
               >
-                {/* Top header row */}
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-700/50 pb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-900 text-amber-400 font-semibold border border-amber-500/20">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs px-2.5 py-0.5 rounded-lg bg-sky-50 dark:bg-slate-950 text-[#0284C7] dark:text-amber-300 font-bold border border-sky-200 dark:border-amber-500/20">
                       #{c.id.slice(0, 8)}
                     </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusConfig.bg}`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${statusConfig.dot}`}></span>
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${statusConfig.bg}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${statusConfig.dot}`} />
                       {statusConfig.label}
                     </span>
-                    {c.evidenceUrls && c.evidenceUrls.length > 0 && (
-                      <span className="text-[11px] font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/30 px-2 py-0.5 rounded-full">
-                        📷 {c.evidenceUrls.length} Evidence
+                    {c.evidenceUrls?.length > 0 && (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 border px-2.5 py-0.5 rounded-full">
+                        <ImageIcon className="w-3 h-3" aria-hidden="true" />
+                        <span>{c.evidenceUrls.length} Evidence</span>
                       </span>
                     )}
                   </div>
-                  <div className="text-xs text-slate-400">
-                    {new Date(c.createdAt).toLocaleDateString("en-US", {
+                  <time className="text-xs text-slate-500 dark:text-slate-400">
+                    {new Date(c.createdAt).toLocaleString("en-US", {
                       month: "short",
                       day: "numeric",
                       year: "numeric",
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
-                  </div>
+                  </time>
                 </div>
 
-                {/* Subject & Description */}
                 <div>
-                  <h3 className="text-base font-bold text-white group-hover:text-amber-400 transition-colors">
-                    {c.subject}
-                  </h3>
-                  <p className="text-slate-300 text-sm mt-1 line-clamp-2 leading-relaxed">
-                    {c.description}
-                  </p>
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{c.subject}</h3>
+                  <p className="text-slate-600 dark:text-slate-300 text-sm mt-1 line-clamp-2 leading-relaxed">{c.description}</p>
                 </div>
 
-                {/* Complainant & Order Context */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-[#0B1120]/70 p-3 rounded-lg border border-slate-800">
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-400">Complainant:</span>
-                    <span className="font-bold text-white">{c.complainant?.fullName || "Anonymous"}</span>
-                    <span className="text-slate-500">({c.complainant?.role || "BUYER"})</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50/90 dark:bg-slate-950/70 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-slate-500 dark:text-slate-400">Complainant:</span>
+                    <span className="font-bold text-slate-900 dark:text-white">{c.complainant?.fullName || "Campus User"}</span>
                     {c.complainant?.qcuIdNumber && (
-                      <span className="text-slate-400 font-mono">[{c.complainant.qcuIdNumber}]</span>
+                      <span className="text-[#0284C7] dark:text-amber-300 font-mono font-semibold">({c.complainant.qcuIdNumber})</span>
                     )}
                   </div>
-
-                  <div className="flex items-center gap-2 sm:justify-end">
-                    <span className="text-slate-400">Order:</span>
+                  <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                    <span className="text-slate-500 dark:text-slate-400">Order:</span>
                     {c.order ? (
-                      <span className="font-mono text-amber-300 font-medium">
-                        {c.order.orderNumber} • ₱{Number(c.order.totalAmount).toFixed(2)}
+                      <span className="font-mono text-[#0284C7] dark:text-amber-300 font-bold">
+                        {c.order.orderNumber}
+                        {c.order.totalAmount != null ? ` • ₱${Number(c.order.totalAmount).toFixed(2)}` : ""}
                       </span>
                     ) : (
-                      <span className="text-slate-500 italic">None (Platform report)</span>
+                      <span className="text-slate-400 italic">General inquiry</span>
                     )}
                   </div>
                 </div>
 
-                {/* Admin Resolution Note Preview (if any) */}
                 {c.adminResolutionNote && (
-                  <div className="bg-emerald-950/20 border-l-2 border-emerald-500 px-3 py-2 rounded-r text-xs text-emerald-300">
-                    <span className="font-bold text-emerald-400">Resolution Note: </span>
+                  <div className="bg-emerald-50 dark:bg-emerald-950/30 border-l-2 border-emerald-500 px-3.5 py-2.5 rounded-r-xl text-xs text-emerald-800 dark:text-emerald-200">
+                    <span className="font-bold text-emerald-700 dark:text-emerald-400">Resolution Note: </span>
                     {c.adminResolutionNote}
                   </div>
                 )}
 
-                {/* Actions Bar */}
-                <div className="flex items-center justify-end gap-2.5 pt-1">
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
                   <button
+                    type="button"
                     onClick={() => setSelectedComplaint(c)}
-                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition-colors"
+                    className="px-4 py-1.5 rounded-full text-xs font-bold bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors"
                   >
                     View Details
                   </button>
-
                   <button
+                    type="button"
                     onClick={() => handleOpenResolveModal(c)}
-                    className="px-4 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-sm transition-all flex items-center gap-1.5"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 shadow-sm transition-colors"
                   >
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                    </svg>
-                    Update Status
+                    <FileEdit className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Review / Update Status</span>
                   </button>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
       )}
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Pagination Controls */}
-      {/* ------------------------------------------------------------------ */}
-      {pagination.totalPages > 1 && (
-        <div className="flex items-center justify-between bg-[#1E293B] p-4 rounded-xl border border-white/10 text-xs text-slate-400">
-          <div>
-            Page <span className="font-bold text-white">{pagination.page}</span> of{" "}
-            <span className="font-bold text-white">{pagination.totalPages}</span> ({pagination.total} total)
-          </div>
-          <div className="flex gap-2">
-            <button
-              disabled={!pagination.hasPrevPage}
-              onClick={() => fetchComplaintsList(pagination.page - 1)}
-              className="px-3 py-1.5 rounded bg-slate-800 disabled:opacity-40 text-white font-medium hover:bg-slate-700 transition-colors"
-            >
-              Previous
-            </button>
-            <button
-              disabled={!pagination.hasNextPage}
-              onClick={() => fetchComplaintsList(pagination.page + 1)}
-              className="px-3 py-1.5 rounded bg-slate-800 disabled:opacity-40 text-white font-medium hover:bg-slate-700 transition-colors"
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        page={pagination.page}
+        totalPages={pagination.totalPages}
+        totalItems={pagination.total}
+        pageSize={pagination.limit || 10}
+        onPageChange={(nextPage) => fetchComplaintsList(nextPage)}
+      />
 
-      {/* ------------------------------------------------------------------ */}
-      {/* MODAL: View Complaint Detail */}
-      {/* ------------------------------------------------------------------ */}
+      {/* Detail Modal */}
       {selectedComplaint && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-          <div className="bg-[#1E293B] border border-white/10 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
-            <div className="flex items-start justify-between border-b border-slate-700 pb-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="complaint-detail-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSelectedComplaint(null);
+          }}
+        >
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
-                <span className="text-xs font-mono text-amber-400 uppercase tracking-wider font-semibold">
-                  Complaint Details #{selectedComplaint.id.slice(0, 8)}
+                <span className="text-xs font-mono text-[#0284C7] dark:text-amber-400 uppercase tracking-wider font-bold">
+                  Complaint #{selectedComplaint.id.slice(0, 8)}
                 </span>
-                <h3 className="text-xl font-bold text-white mt-1">{selectedComplaint.subject}</h3>
+                <h3 id="complaint-detail-title" className="text-lg sm:text-xl font-black text-slate-900 dark:text-white mt-1">
+                  {selectedComplaint.subject}
+                </h3>
               </div>
               <button
+                type="button"
+                aria-label="Close detail dialog"
                 onClick={() => setSelectedComplaint(null)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800"
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
               >
-                ✕
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Complainant card */}
-            <div className="bg-[#0B1120] p-4 rounded-xl border border-slate-800 space-y-2 text-sm">
-              <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Complainant Profile</div>
-              <div className="grid grid-cols-2 gap-2">
+            <div className="bg-slate-50 dark:bg-slate-950/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5 text-sm">
+              <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Complainant Profile</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm">
                 <div>
-                  <span className="text-slate-400 text-xs">Name: </span>
-                  <span className="font-semibold text-white">{selectedComplaint.complainant?.fullName}</span>
+                  <span className="text-slate-500 dark:text-slate-400">Name: </span>
+                  <span className="font-bold text-slate-900 dark:text-white">{selectedComplaint.complainant?.fullName || "Campus User"}</span>
+                </div>
+                <div className="break-all">
+                  <span className="text-slate-500 dark:text-slate-400">Email: </span>
+                  <span className="text-slate-800 dark:text-white">{selectedComplaint.complainant?.email || "—"}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-xs">Email: </span>
-                  <span className="text-white">{selectedComplaint.complainant?.email}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 text-xs">QCU ID: </span>
-                  <span className="font-mono text-amber-300 font-semibold">
-                    {selectedComplaint.complainant?.qcuIdNumber || "N/A"}
+                  <span className="text-slate-500 dark:text-slate-400">QCU ID: </span>
+                  <span className="font-mono text-[#0284C7] dark:text-amber-300 font-bold">
+                    {selectedComplaint.complainant?.qcuIdNumber || "—"}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-xs">Role / Member: </span>
-                  <span className="text-white">
-                    {selectedComplaint.complainant?.role} ({selectedComplaint.complainant?.memberType || "STUDENT"})
+                  <span className="text-slate-500 dark:text-slate-400">Role: </span>
+                  <span className="text-slate-800 dark:text-white font-semibold">
+                    {selectedComplaint.complainant?.role || "BUYER"} ({selectedComplaint.complainant?.memberType || "STUDENT"})
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Linked order card (if any) */}
             {selectedComplaint.order && (
-              <div className="bg-[#0B1120] p-4 rounded-xl border border-slate-800 space-y-2 text-sm">
-                <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Referenced Order</div>
-                <div className="grid grid-cols-2 gap-2">
+              <div className="bg-slate-50 dark:bg-slate-950/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5 text-sm">
+                <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Referenced Order</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm">
                   <div>
-                    <span className="text-slate-400 text-xs">Order #: </span>
-                    <span className="font-mono text-amber-300 font-bold">{selectedComplaint.order.orderNumber}</span>
+                    <span className="text-slate-500 dark:text-slate-400">Order #: </span>
+                    <span className="font-mono text-[#0284C7] dark:text-amber-300 font-bold">{selectedComplaint.order.orderNumber}</span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 text-xs">Total Amount: </span>
-                    <span className="font-bold text-white">₱{Number(selectedComplaint.order.totalAmount).toFixed(2)}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 text-xs">Status: </span>
-                    <span className="text-white font-semibold">{selectedComplaint.order.orderStatus}</span>
-                  </div>
+                  {selectedComplaint.order.totalAmount != null && (
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400">Total Amount: </span>
+                      <span className="font-bold text-slate-900 dark:text-white">₱{Number(selectedComplaint.order.totalAmount).toFixed(2)}</span>
+                    </div>
+                  )}
+                  {selectedComplaint.order.orderStatus && (
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400">Status: </span>
+                      <span className="text-slate-900 dark:text-white font-semibold">{selectedComplaint.order.orderStatus}</span>
+                    </div>
+                  )}
                   {selectedComplaint.order.store && (
                     <div>
-                      <span className="text-slate-400 text-xs">Store: </span>
-                      <span className="text-white">{selectedComplaint.order.store.name}</span>
+                      <span className="text-slate-500 dark:text-slate-400">Store: </span>
+                      <span className="text-slate-900 dark:text-white">{selectedComplaint.order.store.name}</span>
                     </div>
                   )}
                 </div>
               </div>
             )}
 
-            {/* Full Description */}
             <div className="space-y-1.5">
-              <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Full Statement</div>
-              <div className="bg-[#0B1120] p-4 rounded-xl border border-slate-800 text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">
+              <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Full Statement</div>
+              <div className="bg-slate-50 dark:bg-slate-950/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
                 {selectedComplaint.description}
               </div>
             </div>
 
-            {/* Evidence Gallery */}
-            {selectedComplaint.evidenceUrls && selectedComplaint.evidenceUrls.length > 0 && (
+            {selectedComplaint.evidenceUrls?.length > 0 && (
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                   Submitted Evidence ({selectedComplaint.evidenceUrls.length})
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {selectedComplaint.evidenceUrls.map((url, idx) => (
-                    <a
-                      key={idx}
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="group relative block aspect-video rounded-lg overflow-hidden bg-slate-900 border border-slate-700 hover:border-amber-400 transition-colors"
-                    >
-                      <img src={url} alt={`Evidence ${idx + 1}`} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-xs font-bold text-white transition-opacity">
-                        View Full Image ↗
-                      </div>
-                    </a>
-                  ))}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {selectedComplaint.evidenceUrls.map((rawUrl, idx) => {
+                    const url = resolveMediaUrl(rawUrl);
+                    const brokenKey = `${selectedComplaint.id}-${idx}`;
+                    return (
+                      <a
+                        key={idx}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="group relative block aspect-video rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 hover:border-[#0284C7] dark:hover:border-amber-400 transition-colors"
+                      >
+                        {brokenImages[brokenKey] ? (
+                          <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center text-xs text-slate-500 dark:text-slate-400 gap-1">
+                            <ExternalLink className="w-4 h-4 text-[#0284C7] dark:text-amber-400" aria-hidden="true" />
+                            <span>Open Evidence Link</span>
+                          </div>
+                        ) : (
+                          <img
+                            src={url}
+                            alt={`Evidence ${idx + 1}`}
+                            onError={() => setBrokenImages((prev) => ({ ...prev, [brokenKey]: true }))}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          />
+                        )}
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {/* Resolution History */}
             {selectedComplaint.adminResolutionNote && (
-              <div className="bg-emerald-950/30 border border-emerald-500/40 p-4 rounded-xl space-y-1 text-sm">
-                <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
+              <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/40 p-4 rounded-2xl space-y-1 text-sm">
+                <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
                   Resolution Decision ({selectedComplaint.status})
                 </div>
-                <p className="text-emerald-200 leading-relaxed">{selectedComplaint.adminResolutionNote}</p>
-                {selectedComplaint.resolvedAt && (
-                  <div className="text-[11px] text-emerald-400/70 pt-1">
-                    Resolved at: {new Date(selectedComplaint.resolvedAt).toLocaleString()}
-                  </div>
-                )}
+                <p className="text-emerald-800 dark:text-emerald-200 leading-relaxed">{selectedComplaint.adminResolutionNote}</p>
               </div>
             )}
 
-            {/* Actions */}
-            <div className="flex justify-end gap-3 pt-3 border-t border-slate-700">
+            <div className="flex flex-wrap justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
               <button
+                type="button"
                 onClick={() => setSelectedComplaint(null)}
-                className="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700"
+                className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
               >
                 Close
               </button>
               <button
-                onClick={() => {
-                  handleOpenResolveModal(selectedComplaint);
-                }}
-                className="px-4 py-2 rounded-lg text-sm font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md"
+                type="button"
+                onClick={() => handleOpenResolveModal(selectedComplaint)}
+                className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 shadow-sm"
               >
                 Update Resolution Status
               </button>
@@ -604,37 +620,68 @@ export default function ComplaintsTab() {
         </div>
       )}
 
-      {/* ------------------------------------------------------------------ */}
-      {/* MODAL: Update Resolution Status */}
-      {/* ------------------------------------------------------------------ */}
+      {/* Resolution Modal */}
       {resolvingComplaint && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-          <div className="bg-[#1E293B] border border-white/10 rounded-2xl w-full max-w-lg shadow-2xl p-6 space-y-4">
-            <div className="flex justify-between items-start border-b border-slate-700 pb-3">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="resolve-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setResolvingComplaint(null);
+          }}
+        >
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
+            <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="text-lg font-bold text-white">Update Resolution Status</h3>
-                <p className="text-xs text-slate-400 font-mono mt-0.5">Ticket #{resolvingComplaint.id.slice(0, 8)}</p>
+                <h3 id="resolve-modal-title" className="text-lg font-black text-slate-900 dark:text-white">
+                  Update Complaint Status
+                </h3>
+                <p className="text-xs text-[#0284C7] dark:text-amber-400 font-mono font-bold mt-0.5">
+                  Ticket #{resolvingComplaint.id.slice(0, 8)}
+                </p>
               </div>
-              <button onClick={() => setResolvingComplaint(null)} className="text-slate-400 hover:text-white">✕</button>
+              <button
+                type="button"
+                aria-label="Close resolution modal"
+                onClick={() => setResolvingComplaint(null)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
             </div>
 
             <form onSubmit={handleSaveResolution} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 tracking-wider mb-2">
+                <span className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-2">
                   New Status
-                </label>
-                <div className="grid grid-cols-3 gap-2">
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {[
-                    { id: "UNDER_REVIEW", label: "Under Review", color: "border-sky-500 text-sky-400 bg-sky-500/10" },
-                    { id: "RESOLVED", label: "Resolved", color: "border-emerald-500 text-emerald-400 bg-emerald-500/10" },
-                    { id: "DISMISSED", label: "Dismissed", color: "border-slate-500 text-slate-400 bg-slate-500/10" },
+                    {
+                      id: "UNDER_REVIEW",
+                      label: "Under Review",
+                      color: "border-[#0284C7] text-[#0369A1] bg-sky-50 dark:border-sky-500 dark:text-sky-300 dark:bg-sky-500/15",
+                    },
+                    {
+                      id: "RESOLVED",
+                      label: "Resolved",
+                      color: "border-emerald-500 text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-500/15",
+                    },
+                    {
+                      id: "DISMISSED",
+                      label: "Dismissed",
+                      color: "border-slate-400 text-slate-700 bg-slate-100 dark:border-slate-500 dark:text-slate-300 dark:bg-slate-500/15",
+                    },
                   ].map((s) => (
                     <button
                       type="button"
                       key={s.id}
                       onClick={() => setResolutionStatus(s.id)}
-                      className={`p-2.5 rounded-xl border text-xs font-bold transition-all text-center ${
-                        resolutionStatus === s.id ? `${s.color} ring-2 ring-amber-400` : "border-slate-700 text-slate-400 hover:bg-slate-800"
+                      className={`p-2.5 rounded-xl border text-xs font-extrabold transition-all text-center ${
+                        resolutionStatus === s.id
+                          ? `${s.color} ring-2 ring-[#0284C7] dark:ring-amber-400`
+                          : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                       }`}
                     >
                       {s.label}
@@ -644,25 +691,29 @@ export default function ComplaintsTab() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 tracking-wider mb-1.5">
-                  Admin Resolution Note <span className="text-amber-400">*</span>
+                <label
+                  htmlFor="admin-resolution-note"
+                  className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-1.5"
+                >
+                  Admin Resolution Note <span className="text-[#0284C7] dark:text-amber-400">*</span>
                 </label>
                 <textarea
+                  id="admin-resolution-note"
                   rows={4}
                   required
                   value={resolutionNote}
                   onChange={(e) => setResolutionNote(e.target.value)}
-                  placeholder="Explain findings, remedy offered, warning issued, or reason for dismissal (min 5 chars)..."
-                  className="w-full bg-[#0B1120] text-sm text-white placeholder-slate-500 p-3 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
+                  placeholder="Document investigation findings, corrective actions, or resolution summary (min 5 chars)…"
+                  className="w-full bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder-slate-400 p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
                 />
-                <div className="flex justify-between text-[11px] text-slate-500 mt-1">
+                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mt-1">
                   <span>Minimum 5 characters</span>
                   <span>{resolutionNote.length} characters</span>
                 </div>
               </div>
 
               {resolutionError && (
-                <div className="p-3 rounded-lg bg-red-950/40 border border-red-500/40 text-xs text-red-300">
+                <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-red-950/40 border border-rose-200 dark:border-red-500/40 text-xs text-rose-700 dark:text-red-300">
                   {resolutionError}
                 </div>
               )}
@@ -671,121 +722,16 @@ export default function ComplaintsTab() {
                 <button
                   type="button"
                   onClick={() => setResolvingComplaint(null)}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700"
+                  className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submittingResolution}
-                  className="px-5 py-2 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md disabled:opacity-50"
+                  className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 shadow-sm disabled:opacity-50"
                 >
-                  {submittingResolution ? "Saving Resolution..." : "Save & Record Audit"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------------ */}
-      {/* MODAL: File New Complaint Ticket (Buyer / Seller / Admin) */}
-      {/* ------------------------------------------------------------------ */}
-      {isSubmitModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-          <div className="bg-[#1E293B] border border-white/10 rounded-2xl w-full max-w-lg shadow-2xl p-6 space-y-4">
-            <div className="flex justify-between items-start border-b border-slate-700 pb-3">
-              <div>
-                <h3 className="text-lg font-bold text-white">File Complaint / Report Ticket</h3>
-                <p className="text-xs text-slate-400 mt-0.5">Report order irregularities, conduct, or platform violations.</p>
-              </div>
-              <button onClick={() => setIsSubmitModalOpen(false)} className="text-slate-400 hover:text-white">✕</button>
-            </div>
-
-            <form onSubmit={handleCreateComplaint} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 tracking-wider mb-1.5">
-                  Subject / Summary <span className="text-amber-400">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Summary of the ticket or reported concern..."
-                  value={createForm.subject}
-                  onChange={(e) => setCreateForm({ ...createForm, subject: e.target.value })}
-                  className="w-full bg-[#0B1120] text-sm text-white placeholder-slate-500 p-3 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 tracking-wider mb-1.5">
-                  Order ID (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="Order ID if reporting a specific transaction..."
-                  value={createForm.orderId}
-                  onChange={(e) => setCreateForm({ ...createForm, orderId: e.target.value })}
-                  className="w-full bg-[#0B1120] text-sm text-white placeholder-slate-500 p-3 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 font-mono text-xs"
-                />
-                <span className="text-[11px] text-slate-500 mt-1 block">
-                  Leave blank for general vendor disputes or campus safety reports.
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 tracking-wider mb-1.5">
-                  Detailed Description <span className="text-amber-400">*</span>
-                </label>
-                <textarea
-                  rows={4}
-                  required
-                  placeholder="Provide chronological events, items involved, and campus location details..."
-                  value={createForm.description}
-                  onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
-                  className="w-full bg-[#0B1120] text-sm text-white placeholder-slate-500 p-3 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 tracking-wider mb-1.5">
-                  Evidence Photo URLs (One per line)
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="Enter evidence photo URLs (one per line)..."
-                  value={createForm.evidenceUrlsText}
-                  onChange={(e) => setCreateForm({ ...createForm, evidenceUrlsText: e.target.value })}
-                  className="w-full bg-[#0B1120] text-sm text-white placeholder-slate-500 p-3 rounded-xl border border-slate-700 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 font-mono text-xs"
-                />
-              </div>
-
-              {createError && (
-                <div className="p-3 rounded-lg bg-red-950/40 border border-red-500/40 text-xs text-red-300">
-                  {createError}
-                </div>
-              )}
-
-              {createSuccess && (
-                <div className="p-3 rounded-lg bg-emerald-950/40 border border-emerald-500/40 text-xs text-emerald-300">
-                  {createSuccess}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsSubmitModalOpen(false)}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={creatingComplaint}
-                  className="px-5 py-2 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md disabled:opacity-50"
-                >
-                  {creatingComplaint ? "Submitting..." : "Submit Complaint Ticket"}
+                  {submittingResolution ? "Saving…" : "Save Resolution"}
                 </button>
               </div>
             </form>

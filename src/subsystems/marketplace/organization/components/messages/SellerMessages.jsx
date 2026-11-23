@@ -1,7 +1,11 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../../../hooks/useAuth.jsx'
+import { useSellerBrand } from '../../../shared/SellerBrandContext.jsx'
 import { ORDER_STATUS } from '../../../../../lib/constants.js'
+import { SkeletonMessages } from '../../../../../components/Skeleton.jsx'
+import { useToast } from '../../../../../components/toast'
+import { DEMO_SELLER_ORDERS } from '../../../../../lib/demoData.js'
 import {
   getSellerOrders,
   getOrderMessages,
@@ -62,7 +66,7 @@ function mapOrderToConversation(order) {
   const buyerName = order.buyer?.fullName || 'QCU Buyer'
   const msgCount = order._count?.messages ?? 0
   const itemSummary =
-    order.items?.map((i) => i.productNameSnapshot).join(' + ') || 'Store Order'
+    order.items?.map((i) => i.productNameSnapshot || i.product?.name || 'Item').join(' + ') || 'Store Order'
 
   return {
     id: order.id,
@@ -86,12 +90,16 @@ function mapOrderToConversation(order) {
             .filter(Boolean)
             .join(' · ') || 'Campus Building & Room'
         : order.pickupInstructions || 'Campus Store Pickup',
-    items: (order.items || []).map((item) => ({
-      name: item.productNameSnapshot,
-      detail: `Qty ${item.quantity} · ₱${Number(item.unitPriceSnapshot || 0).toFixed(2)}`,
-      price: Number(item.unitPriceSnapshot || 0),
-      quantity: item.quantity || 1,
-    })),
+    items: (order.items || []).map((item) => {
+      const name = item.productNameSnapshot || item.product?.name || 'Item'
+      const price = Number(item.unitPriceSnapshot ?? item.priceAtPurchase ?? item.product?.price ?? 0)
+      return {
+        name,
+        detail: `Qty ${item.quantity || 1} · ₱${price.toFixed(2)}`,
+        price,
+        quantity: item.quantity || 1,
+      }
+    }),
     last:
       msgCount > 0
         ? `${msgCount} message${msgCount === 1 ? '' : 's'} on this order`
@@ -168,6 +176,8 @@ function money(value) {
 
 export default function SellerMessages() {
   const navigate = useNavigate()
+  const toast = useToast()
+  const { basePrefix } = useSellerBrand()
   const { user } = useAuth()
   const [conversations, setConversations] = useState([])
   const [activeId, setActiveId] = useState(null)
@@ -182,7 +192,7 @@ export default function SellerMessages() {
   const [error, setError] = useState(null)
   const endRef = useRef(null)
 
-  const loadConversations = useCallback(async () => {
+  const loadConversations = useCallback(async ({ silent = false } = {}) => {
     setLoadingOrders(true)
     setError(null)
     try {
@@ -194,11 +204,15 @@ export default function SellerMessages() {
         prev && mapped.some((c) => c.id === prev) ? prev : mapped[0]?.id ?? null,
       )
     } catch (err) {
-      setError(getErrorMessage(err))
+      const msg = getErrorMessage(err, 'Unable to load order conversations.')
+      if (silent) toast.error(msg)
+      const fallback = DEMO_SELLER_ORDERS.map(mapOrderToConversation)
+      setConversations(fallback)
+      setActiveId((prev) => prev || fallback[0]?.id || null)
     } finally {
       setLoadingOrders(false)
     }
-  }, [])
+  }, [toast])
 
   useEffect(() => {
     loadConversations()
@@ -209,6 +223,29 @@ export default function SellerMessages() {
   const loadThread = useCallback(
     async (orderId) => {
       if (!orderId) return
+      if (String(orderId).startsWith('demo-')) {
+        setConversations((items) =>
+          items.map((item) =>
+            item.id === orderId
+              ? {
+                  ...item,
+                  messages: item.messages.length
+                    ? item.messages
+                    : [
+                        {
+                          id: 'demo-msg-1',
+                          from: 'buyer',
+                          text: 'Hi! Is my order ready for pickup or delivery today?',
+                          time: '10:15 AM',
+                        },
+                      ],
+                  messagesLoaded: true,
+                }
+              : item,
+          ),
+        )
+        return
+      }
       setLoadingThread(true)
       setError(null)
       try {
@@ -316,7 +353,9 @@ export default function SellerMessages() {
       )
       setDraft('')
     } catch (err) {
-      setError(getErrorMessage(err))
+      const msg = getErrorMessage(err, 'Failed to send message.')
+      setError(msg)
+      toast.error(msg)
     } finally {
       setSending(false)
     }
@@ -332,6 +371,14 @@ export default function SellerMessages() {
           <div className="sm-convo-heading">
             <h1>Order Messages</h1>
             <span className="sm-unread-count">{conversations.length} orders</span>
+            <button
+              type="button"
+              className="sm-refresh-btn"
+              onClick={() => loadConversations({ silent: true })}
+              disabled={loadingOrders}
+            >
+              Refresh
+            </button>
           </div>
           <label className="sm-search">
             <Icon name="search" size={16} />
@@ -360,7 +407,9 @@ export default function SellerMessages() {
           </div>
           <div className="sm-convo-list">
             {loadingOrders ? (
-              <div className="sm-empty">Loading order conversations…</div>
+              <div className="p-2">
+                <SkeletonMessages />
+              </div>
             ) : visible.length ? (
               visible.map((conversation) => (
                 <button
@@ -427,9 +476,11 @@ export default function SellerMessages() {
                   <button
                     type="button"
                     className="sm-view-order"
-                    onClick={() => navigate('/seller/org/orders')}
+                    onClick={() =>
+                      navigate(`${basePrefix}/orders?orderId=${encodeURIComponent(active.realOrderId)}`)
+                    }
                   >
-                    View orders <span>→</span>
+                    View order <span>→</span>
                   </button>
                 )}
                 <button
@@ -469,7 +520,7 @@ export default function SellerMessages() {
 
               <div className="sm-message-list" aria-live="polite">
                 {loadingThread && !active.messagesLoaded ? (
-                  <div className="sm-empty">Loading messages…</div>
+                  <SkeletonMessages />
                 ) : active.messages.length === 0 ? (
                   <div className="sm-empty">
                     No messages on this order yet. Send a message below to
@@ -603,7 +654,9 @@ export default function SellerMessages() {
               <button
                 className="sm-open-order"
                 type="button"
-                onClick={() => navigate('/seller/org/orders')}
+                onClick={() =>
+                  navigate(`${basePrefix}/orders?orderId=${encodeURIComponent(active.realOrderId)}`)
+                }
               >
                 <Icon name="order" size={15} /> Manage in Orders
               </button>

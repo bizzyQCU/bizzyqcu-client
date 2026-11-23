@@ -120,13 +120,14 @@ export default function CameraCapture({ id, label = 'Live Selfie', capture, erro
         <span className="text-[#0284C7] dark:text-amber-400 shrink-0" aria-hidden="true">*</span>
       </p>
       <div
+        role="group"
         aria-labelledby={`${id}-label`}
         className={`mt-1 flex-1 min-h-[48px] flex items-center rounded-xl border px-3 py-1.5 ${showError ? 'border-rose-400 bg-rose-50 dark:border-red-400/70 dark:bg-red-500/5' : 'border-slate-200 bg-[#F8FAFC] dark:border-white/10 dark:bg-white/[0.03]'}`}
       >
         {state === 'live' || state === 'starting' ? (
           <div className="w-full space-y-2 py-1">
             <div className="relative mx-auto w-full max-w-[180px] aspect-square rounded-xl overflow-hidden bg-slate-900 dark:bg-black border border-[#8ACFF8] dark:border-amber-400/30">
-              <video ref={videoRef} playsInline muted className="w-full h-full object-cover -scale-x-100" />
+              <video ref={videoRef} aria-label="Live camera preview" playsInline muted className="w-full h-full object-cover -scale-x-100" />
               <div aria-hidden="true" className="pointer-events-none absolute inset-5 rounded-full border-2 border-dashed border-[#8ACFF8]/80 dark:border-amber-300/60" />
               {state === 'starting' && (
                 <div className="absolute inset-0 flex items-center justify-center text-slate-200 dark:text-slate-300 text-xs">Starting camera…</div>

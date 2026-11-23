@@ -1,8 +1,11 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMemo, useState } from "react";
 import { useAnalytics } from "../../shared/hooks/useAnalytics";
 import { useDateRange } from "../../shared/hooks/useDateRange";
-import { fmtRange, toISODate } from "../../shared/utils/dates";
+import { useSellerBrand } from "../../shared/SellerBrandContext.jsx";
+import { addDays, fmtRange, startOfDay, toISODate } from "../../shared/utils/dates";
+import { downloadText } from "../../shared/utils/csv";
+import { SkeletonCard, SkeletonKpiRow } from "../../../../components/Skeleton.jsx";
+import { useToast } from "../../../../components/toast";
 import Sidebar from "../components/Sidebar";
 import SellerTopBar from "../components/SellerTopBar";
 import PageHeader from "../components/analytics/PageHeader";
@@ -14,89 +17,110 @@ import PriorityActions from "../components/analytics/PriorityActions";
 import DateRangeModal from "../components/date-range/DateRangeModal";
 import ExportCsvModal from "../components/export/ExportCsvModal";
 
-export default function Analytics() {
-  const navigate = useNavigate();
-  const { applied, apply } = useDateRange({
-    start: new Date(2026, 10, 1), // Nov 1, 2026
-    end: new Date(2026, 10, 7), // Nov 7, 2026
-    compare: true,
-    presetId: "this-week",
-  });
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
+export default function Analytics() {
+  const toast = useToast();
+  const brand = useSellerBrand();
+  const initialRange = useMemo(() => {
+    const end = startOfDay(new Date());
+    const start = addDays(end, -29);
+    return {
+      start,
+      end,
+      compare: true,
+      presetId: "last-30",
+    };
+  }, []);
+
+  const { applied, apply } = useDateRange(initialRange);
   const [dateModalOpen, setDateModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
-  // Convert dates for useAnalytics hook using local date string (avoid UTC timezone backward shift)
   const dateRange = {
     start: toISODate(applied.start),
     end: toISODate(applied.end),
   };
 
-  const { data, loading, error, refresh } = useAnalytics(dateRange);
-
-  // Remove old handleExport since we now open modal instead
-
-  const handleMessagesClick = () => {
-    navigate("/seller/org/messages");
-  };
-
+  const { data, loading, error, usingDemo, refresh } = useAnalytics(dateRange, brand);
   const modalOpen = dateModalOpen || exportModalOpen;
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen bg-[#F8FAFC] dark:bg-[#0b1120] text-slate-900 dark:text-slate-100 transition-colors">
-        <Sidebar />
-        <div className="flex-1 flex flex-col min-w-0">
-          <SellerTopBar
-            storeName={data?.org?.name}
-            storeLocation={data?.org?.location}
-            onMessagesClick={handleMessagesClick}
-          />
-          <main className="p-8 max-w-7xl mx-auto w-full">
-            <div className="flex items-center justify-center h-96">
-              <div className="flex flex-col items-center gap-3">
-                <div className="w-8 h-8 border-4 border-slate-200 dark:border-slate-800 border-t-[#0091FF] rounded-full animate-spin" />
-                <span className="text-sm text-slate-500 dark:text-slate-400">
-                  Loading analytics...
-                </span>
-              </div>
-            </div>
-          </main>
-        </div>
-      </div>
-    );
-  }
+  const generateFullOrgReport = () => {
+    if (!data) {
+      toast.warning("Wait for analytics data to finish loading before generating the report.");
+      return;
+    }
 
-  if (error) {
-    return (
-      <div className="flex min-h-screen bg-[#F8FAFC] dark:bg-[#0b1120] text-slate-900 dark:text-slate-100 transition-colors">
-        <Sidebar />
-        <div className="flex-1 flex flex-col min-w-0">
-          <SellerTopBar
-            storeName={data?.org?.name}
-            storeLocation={data?.org?.location}
-            onMessagesClick={handleMessagesClick}
-          />
-          <main className="p-8 max-w-7xl mx-auto w-full">
-            <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl p-6 text-center">
-              <h3 className="text-lg font-bold text-rose-900 dark:text-rose-200 mb-2">
-                Failed to load analytics
-              </h3>
-              <p className="text-sm text-rose-700 dark:text-rose-300 mb-4">{error.message}</p>
-              <button
-                onClick={refresh}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-lg transition-colors"
-              >
-                Try Again
-              </button>
-            </div>
-          </main>
-        </div>
-      </div>
-    );
-  }
+    const periodText = fmtRange(applied.start, applied.end);
+    const orgName = escapeHtml(data.org?.name || brand.defaultStoreName);
+    const orgLocation = escapeHtml(data.org?.location || "QCU Campus");
+    const weeklyRows = (data.weeklySales || [])
+      .map(
+        (w) =>
+          `<tr><td>${escapeHtml(w.label)}</td><td>${escapeHtml(w.tag)}</td><td style="text-align:right">PHP ${Number(w.revenue || 0).toFixed(2)}</td></tr>`
+      )
+      .join("");
+    const productRows = (data.topProducts || [])
+      .map(
+        (p) =>
+          `<tr><td>${escapeHtml(p.name)}</td><td style="text-align:right">${Number(p.sold || 0)}</td><td style="text-align:right">PHP ${Number(p.revenue || 0).toFixed(2)}</td><td>${escapeHtml(p.stockLabel || "")}</td></tr>`
+      )
+      .join("");
 
-  if (!data) return null;
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(brand.reportTitle)} - ${orgName}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; max-width: 900px; margin: 40px auto; padding: 0 24px; line-height: 1.5; }
+    h1 { margin: 0 0 4px; color: ${brand.theme.reportAccentHex}; }
+    .meta { color: #475569; font-size: 13px; margin-bottom: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+    .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; background: #f8fafc; }
+    .card small { display: block; color: #64748b; text-transform: uppercase; font-size: 11px; font-weight: 700; }
+    .card strong { font-size: 20px; }
+    h2 { margin: 24px 0 8px; font-size: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 18px; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 6px; text-align: left; }
+    th { color: #475569; font-size: 11px; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <h1>${escapeHtml(brand.reportHeading)}</h1>
+  <div class="meta">
+    <strong>${orgName}</strong> · ${orgLocation}<br/>
+    Reporting Period: ${escapeHtml(periodText)} · Generated ${escapeHtml(new Date().toLocaleString())}
+  </div>
+  <div class="grid">
+    <div class="card"><small>Gross Revenue</small><strong>PHP ${Number(data.kpis?.grossRevenue || 0).toFixed(2)}</strong></div>
+    <div class="card"><small>Net Earnings</small><strong>PHP ${Number(data.kpis?.netRevenue ?? data.kpis?.grossRevenue ?? 0).toFixed(2)}</strong></div>
+    <div class="card"><small>Completed Orders</small><strong>${Number(data.kpis?.completedOrders || 0)}</strong></div>
+    <div class="card"><small>Avg Order Value</small><strong>PHP ${Number(data.kpis?.avgOrderValue || 0).toFixed(2)}</strong></div>
+  </div>
+  <h2>Period Sales Breakdown</h2>
+  <table>
+    <thead><tr><th>Period</th><th>Summary</th><th style="text-align:right">Revenue</th></tr></thead>
+    <tbody>${weeklyRows || '<tr><td colspan="3">No sales buckets recorded for this period.</td></tr>'}</tbody>
+  </table>
+  <h2>Top Performing Products</h2>
+  <table>
+    <thead><tr><th>Product</th><th style="text-align:right">Units Sold</th><th style="text-align:right">Revenue</th><th>Stock</th></tr></thead>
+    <tbody>${productRows || '<tr><td colspan="4">No product performance data recorded.</td></tr>'}</tbody>
+  </table>
+</body>
+</html>`;
+
+    const filename = `${brand.reportFilePrefix}-${toISODate(applied.end)}.html`;
+    downloadText(html, filename, "text/html");
+    toast.success(`${brand.reportToastLabel} downloaded (${filename}).`);
+  };
 
   return (
     <div className="flex min-h-screen bg-[#F8FAFC] dark:bg-[#0b1120] text-slate-900 dark:text-slate-100 transition-colors">
@@ -105,64 +129,100 @@ export default function Analytics() {
         <SellerTopBar
           storeName={data?.org?.name}
           storeLocation={data?.org?.location}
-          onMessagesClick={handleMessagesClick}
         />
+
         <main
           inert={modalOpen ? "" : undefined}
           aria-hidden={modalOpen}
-          className="p-8 max-w-7xl mx-auto w-full flex flex-col gap-8"
+          className="p-6 sm:p-8 max-w-7xl mx-auto w-full flex flex-col gap-6"
         >
           <PageHeader
             period={fmtRange(applied.start, applied.end)}
+            loading={loading}
             onRefresh={refresh}
             onExport={() => setExportModalOpen(true)}
             onOpenDatePicker={() => setDateModalOpen(true)}
+            onGenerateReport={generateFullOrgReport}
           />
 
-          <KpiRow kpis={data.kpis} critical={data.criticalStock} />
+          {usingDemo && !loading && (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+              {brand.demoAnalyticsNotice}
+            </div>
+          )}
 
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {data.weeklySales && data.weeklySales.length > 0 ? (
-              <WeeklySalesChart
-                weeks={data.weeklySales}
-                projected={data.projectedNovember}
-              />
-            ) : (
-              <div className="lg:col-span-8 bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">Weekly Sales</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400">No sales recorded for this period yet.</p>
+          {loading ? (
+            <div className="space-y-6">
+              <SkeletonKpiRow count={4} />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <SkeletonCard />
+                <SkeletonCard />
               </div>
-            )}
-            <TopRevenueDrivers
-              products={data.topProducts}
-              totalRevenue={data.kpis.grossRevenue}
-            />
-          </section>
+            </div>
+          ) : error ? (
+            <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl p-6 text-center">
+              <h3 className="text-lg font-bold text-rose-900 dark:text-rose-200 mb-2">
+                Failed to load analytics
+              </h3>
+              <p className="text-sm text-rose-700 dark:text-rose-300 mb-4">{error.message}</p>
+              <button
+                type="button"
+                onClick={refresh}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-lg transition-colors"
+              >
+                Try Again
+              </button>
+            </div>
+          ) : data ? (
+            <>
+              <KpiRow kpis={data.kpis} critical={data.criticalStock} />
 
-          <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 pb-8">
-            {data.traffic && data.traffic.channels && data.traffic.channels.length > 0 ? (
-              <TrafficChannels traffic={data.traffic} />
-            ) : (
-              <div className="bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">Traffic Channels</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400">No traffic channel visits recorded for this period yet.</p>
-              </div>
-            )}
-            {data.actions && data.actions.length > 0 ? (
-              <PriorityActions
-                actions={data.actions}
-                nextReview={data.nextReview}
-              />
-            ) : (
-              <div className="bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6">
-                <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">Priority Actions</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400">No priority actions at this time. Check back later for recommendations.</p>
-              </div>
-            )}
-          </section>
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {data.weeklySales && data.weeklySales.length > 0 ? (
+                  <WeeklySalesChart
+                    weeks={data.weeklySales}
+                    projected={data.projectedNovember}
+                  />
+                ) : (
+                  <div className="lg:col-span-8 bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
+                      Sales Breakdown
+                    </h3>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                      No sales recorded for this period yet.
+                    </p>
+                  </div>
+                )}
+                <TopRevenueDrivers
+                  products={data.topProducts}
+                  totalRevenue={data.kpis.grossRevenue}
+                />
+              </section>
+
+              <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 pb-8">
+                {data.traffic && data.traffic.channels && data.traffic.channels.length > 0 ? (
+                  <TrafficChannels traffic={data.traffic} />
+                ) : (
+                  <div className="bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
+                      Traffic Channels
+                    </h3>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                      No traffic channel visits recorded for this period yet.
+                    </p>
+                  </div>
+                )}
+
+                <PriorityActions
+                  actions={data.actions || []}
+                  nextReview={data.nextReview}
+                  onGenerateReport={generateFullOrgReport}
+                />
+              </section>
+            </>
+          ) : null}
         </main>
 
-        {/* Date Range Modal */}
         {dateModalOpen && (
           <DateRangeModal
             open
@@ -172,8 +232,7 @@ export default function Analytics() {
           />
         )}
 
-        {/* Export CSV Modal */}
-        {exportModalOpen && (
+        {exportModalOpen && data && (
           <ExportCsvModal
             data={data}
             appliedRange={applied}

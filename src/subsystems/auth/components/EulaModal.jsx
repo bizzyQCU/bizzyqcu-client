@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
-import { Icon } from './AuthUI.jsx'
+import { useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { Icon } from './AuthUI.jsx';
 
 const EULA_SECTIONS = [
   {
@@ -76,59 +77,106 @@ const EULA_SECTIONS = [
       'You agree to use BizzyQCU responsibly and lawfully.',
     ],
   },
-]
+];
 
 function renderFormattedText(text) {
   if (text.includes('PayMongo')) {
-    const parts = text.split('PayMongo')
+    const parts = text.split('PayMongo');
     return (
       <>
         {parts[0]}
         <strong className="font-semibold text-slate-900 dark:text-white">PayMongo</strong>
         {parts[1]}
       </>
-    )
+    );
   }
   if (text.includes('BizzyQCU Privacy Policy')) {
-    const [beforePolicy, rest] = text.split('BizzyQCU Privacy Policy')
-    const [middle, afterRa] = rest.split('Data Privacy Act of 2012 (Republic Act No. 10173)')
+    const [beforePolicy, rest] = text.split('BizzyQCU Privacy Policy');
+    const [middle, afterRa] = rest.split('Data Privacy Act of 2012 (Republic Act No. 10173)');
     return (
       <>
         {beforePolicy}
-        <strong className="font-semibold text-slate-900 dark:text-white">BizzyQCU Privacy Policy</strong>
+        <Link
+          to="/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold underline text-[#0284C7] hover:text-[#0369A1] dark:text-amber-300 dark:hover:text-amber-200"
+        >
+          BizzyQCU Privacy Policy
+        </Link>
         {middle}
-        <strong className="font-semibold text-slate-900 dark:text-white">Data Privacy Act of 2012 (Republic Act No. 10173)</strong>
+        <strong className="font-semibold text-slate-900 dark:text-white">
+          Data Privacy Act of 2012 (Republic Act No. 10173)
+        </strong>
         {afterRa}
       </>
-    )
+    );
   }
   if (text.includes('“I Agree”')) {
-    const parts = text.split('“I Agree”')
+    const parts = text.split('“I Agree”');
     return (
       <>
         {parts[0]}
         <strong className="font-semibold text-slate-900 dark:text-white">“I Agree”</strong>
         {parts[1]}
       </>
-    )
+    );
   }
-  return text
+  return text;
 }
 
 /**
- * End-User License Agreement (EULA) modal displayed before account creation.
+ * End-User License Agreement (EULA) confirmation modal displayed before final account creation.
  */
-export function EulaModal({ open, accepted, onToggle, onClose }) {
-  useEffect(() => {
-    if (!open) return undefined
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, onClose])
+export function EulaModal({ open, accepted, onToggle, onClose, onConfirm }) {
+  const modalRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
-  if (!open) return null
+  useEffect(() => {
+    if (!open) return undefined;
+    previousFocusRef.current = document.activeElement;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && modalRef.current) {
+        const focusable = modalRef.current.querySelectorAll(
+          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    requestAnimationFrame(() => modalRef.current?.focus());
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
+      previousFocusRef.current?.focus?.();
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const handleConfirmClick = () => {
+    if (!accepted) return;
+    if (onConfirm) onConfirm();
+    else onClose();
+  };
 
   return (
     <div
@@ -137,10 +185,14 @@ export function EulaModal({ open, accepted, onToggle, onClose }) {
       aria-labelledby="eula-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm modal-overlay"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-2xl max-h-[min(680px,calc(100vh-48px))] flex flex-col overflow-hidden rounded-3xl bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-white/15 shadow-[0_20px_50px_-12px_rgba(2,132,199,0.22)] dark:shadow-modal ring-1 ring-inset ring-white dark:ring-white/10 modal-spring">
+      <div
+        ref={modalRef}
+        tabIndex={-1}
+        className="relative w-full max-w-2xl max-h-[min(680px,calc(100vh-48px))] flex flex-col overflow-hidden rounded-3xl bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-white/15 shadow-[0_20px_50px_-12px_rgba(2,132,199,0.22)] dark:shadow-modal ring-1 ring-inset ring-white dark:ring-white/10 modal-spring focus:outline-none"
+      >
         <div
           aria-hidden="true"
           className="h-[3px] dark:h-px shrink-0 bg-gradient-to-r from-[#8ACFF8] via-[#0284C7] to-[#FFD444] dark:from-transparent dark:via-amber-400/70 dark:to-transparent"
@@ -149,11 +201,8 @@ export function EulaModal({ open, accepted, onToggle, onClose }) {
         {/* Modal Header */}
         <div className="shrink-0 flex items-start justify-between gap-4 border-b border-slate-200 dark:border-white/10 px-6 py-4 sm:px-7">
           <div>
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F4EB6C]/45 border border-[#FFD444] text-slate-900 dark:bg-amber-400/15 dark:border-amber-400/35 dark:text-amber-300 text-[10px] font-extrabold tracking-wider uppercase">
-              BIZZYQCU
-            </span>
-            <h2 id="eula-modal-title" className="mt-1.5 text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              END-USER LICENSE AGREEMENT (EULA)
+            <h2 id="eula-modal-title" className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              End-User License Agreement (EULA) &amp; Privacy Notice
             </h2>
           </div>
 
@@ -161,7 +210,7 @@ export function EulaModal({ open, accepted, onToggle, onClose }) {
             type="button"
             onClick={onClose}
             aria-label="Close EULA"
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-sky-50 border border-slate-200 hover:border-[#8ACFF8] text-slate-500 hover:text-[#0369A1] dark:bg-white/[0.06] dark:hover:bg-white/[0.12] dark:border-white/10 dark:hover:border-white/20 dark:text-slate-400 dark:hover:text-white flex items-center justify-center transition-colors shrink-0"
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-sky-50 border border-slate-200 hover:border-[#8ACFF8] text-slate-500 hover:text-[#0369A1] dark:bg-white/[0.06] dark:hover:bg-white/[0.12] dark:border-white/10 dark:hover:border-white/20 dark:text-slate-400 dark:hover:text-white flex items-center justify-center transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
           >
             <Icon name="close" className="text-[18px]" />
           </button>
@@ -170,10 +219,7 @@ export function EulaModal({ open, accepted, onToggle, onClose }) {
         {/* Scrollable Body */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 py-5 sm:px-7 auth-card-scroll space-y-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
           <p>
-            Welcome to <strong className="font-semibold text-slate-900 dark:text-white">BizzyQCU</strong>, an online marketplace designed for the Quezon City University (QCU) community. This End-User License Agreement (“EULA”) explains the rules and responsibilities for using BizzyQCU.
-          </p>
-          <p>
-            By creating an account or using BizzyQCU, you confirm that you have read, understood, and agreed to this EULA. If you do not agree, please do not use the platform.
+            Welcome to <strong className="font-semibold text-slate-900 dark:text-white">BizzyQCU</strong>, an online marketplace designed for the Quezon City University (QCU) community. Review and confirm this agreement before submitting your registration.
           </p>
 
           {EULA_SECTIONS.map((section) => (
@@ -210,7 +256,7 @@ export function EulaModal({ open, accepted, onToggle, onClose }) {
               className="mt-0.5 w-4 h-4 rounded bg-white dark:bg-white/5 border-slate-300 dark:border-white/25 text-[#0284C7] dark:text-amber-500 focus:ring-[#8ACFF8] dark:focus:ring-amber-400 focus:ring-offset-white dark:focus:ring-offset-slate-900"
             />
             <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-              I have read and agree to the BizzyQCU End-User License Agreement.
+              I have read and agree to the BizzyQCU End-User License Agreement &amp; Privacy Policy.
             </span>
           </label>
 
@@ -225,7 +271,7 @@ export function EulaModal({ open, accepted, onToggle, onClose }) {
             <button
               type="button"
               disabled={!accepted}
-              onClick={onClose}
+              onClick={handleConfirmClick}
               className="px-5 py-2.5 rounded-xl font-extrabold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:hover:from-amber-300 dark:hover:via-amber-400 dark:hover:to-amber-500 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-lg dark:shadow-amber-500/25 transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
             >
               I Agree &amp; Continue
@@ -234,17 +280,17 @@ export function EulaModal({ open, accepted, onToggle, onClose }) {
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 /**
- * Inline signup form EULA consent row linking to the EULA modal.
+ * Inline signup form EULA consent row linking to the EULA modal & Privacy Policy.
  */
 export function EulaConsentField({ id = 'eula-consent', accepted, error, disabled = false, onToggle, onOpenModal }) {
   return (
     <div>
       <div
-        className={`rounded-xl border px-3 py-1.5 transition-colors ${
+        className={`rounded-xl border px-3 py-1.5 transition-colors flex items-center gap-2 ${
           error
             ? 'border-rose-400 bg-rose-50 dark:border-red-400/70 dark:bg-red-500/5'
             : accepted
@@ -252,36 +298,49 @@ export function EulaConsentField({ id = 'eula-consent', accepted, error, disable
               : 'border-slate-200 bg-[#F8FAFC] dark:border-white/10 dark:bg-white/[0.02]'
         }`}
       >
-        <label htmlFor={id} className="flex items-center gap-2 cursor-pointer select-none">
-          <input
-            id={id}
-            type="checkbox"
-            checked={accepted}
+        <input
+          id={id}
+          type="checkbox"
+          checked={accepted}
+          disabled={disabled}
+          onChange={(e) => {
+            if (!accepted && e.target.checked) {
+              onOpenModal();
+            } else {
+              onToggle(e.target.checked);
+            }
+          }}
+          className="w-4 h-4 rounded bg-white dark:bg-white/5 border-slate-300 dark:border-white/20 text-[#0284C7] dark:text-amber-500 focus:ring-[#8ACFF8] dark:focus:ring-amber-400 focus:ring-offset-white dark:focus:ring-offset-slate-900 shrink-0 cursor-pointer"
+        />
+        <span className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-snug">
+          <label htmlFor={id} className="cursor-pointer select-none">
+            I agree to the{' '}
+          </label>
+          <button
+            type="button"
             disabled={disabled}
-            onChange={(e) => {
-              if (!accepted && e.target.checked) {
-                onOpenModal()
-              } else {
-                onToggle(e.target.checked)
-              }
-            }}
-            className="w-4 h-4 rounded bg-white dark:bg-white/5 border-slate-300 dark:border-white/20 text-[#0284C7] dark:text-amber-500 focus:ring-[#8ACFF8] dark:focus:ring-amber-400 focus:ring-offset-white dark:focus:ring-offset-slate-900 shrink-0"
-          />
-          <span className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-snug">
-            I have read and agree to the{' '}
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={onOpenModal}
-              className="text-[#0369A1] hover:text-[#0284C7] dark:text-amber-300 dark:hover:text-amber-200 font-bold underline disabled:opacity-60"
-            >
-              BizzyQCU End-User License Agreement (EULA)
-            </button>
-            <span className="text-[#0284C7] dark:text-amber-400 font-bold ml-0.5" aria-hidden="true">*</span>
-          </span>
-        </label>
+            onClick={onOpenModal}
+            className="text-[#0369A1] hover:text-[#0284C7] dark:text-amber-300 dark:hover:text-amber-200 font-bold underline disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] rounded"
+          >
+            End-User License Agreement (EULA)
+          </button>
+          {' & '}
+          <Link
+            to="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[#0369A1] hover:text-[#0284C7] dark:text-amber-300 dark:hover:text-amber-200 font-bold underline"
+          >
+            Privacy Policy
+          </Link>
+          <span className="text-[#0284C7] dark:text-amber-400 font-bold ml-0.5" aria-hidden="true">*</span>
+        </span>
       </div>
-      {error && <p className="mt-1 text-[11px] text-rose-600 dark:text-red-400">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-1 text-[11px] text-rose-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
     </div>
-  )
+  );
 }

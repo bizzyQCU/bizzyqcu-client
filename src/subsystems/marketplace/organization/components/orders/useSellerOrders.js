@@ -5,13 +5,12 @@ import {
   getMyStore,
   getErrorMessage,
 } from "../../../api";
+import { toast } from "../../../../../components/toast";
+import { DEMO_SELLER_ORDERS } from "../../../../../lib/demoData.js";
+import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 
 const PAGE_SIZE = 6;
 
-/**
- * Maps the server's OrderStatus enum values to the display labels used in the UI.
- * The filter modal and table still use the human-readable labels.
- */
 const STATUS_DISPLAY = {
   PENDING_PAYMENT: "Processing",
   PENDING_CONFIRMATION: "Processing",
@@ -29,15 +28,13 @@ const PAYMENT_STATUS_DISPLAY = {
   CANCELLED: "Refunded",
 };
 
-/**
- * Normalises a raw server order into the shape Orders.jsx expects.
- */
 function normaliseOrder(raw) {
+  const rawItems = Array.isArray(raw.items) ? raw.items : [];
   return {
-    // keep the real UUID for API calls
     _id: raw.id,
-    id: raw.orderNumber,
-    orderNumber: raw.orderNumber,
+    id: raw.orderNumber || raw.id,
+    orderNumber: raw.orderNumber || raw.id,
+    createdAtIso: raw.createdAt,
     date: new Date(raw.createdAt).toLocaleString("en-US", {
       month: "short",
       day: "numeric",
@@ -46,81 +43,123 @@ function normaliseOrder(raw) {
       minute: "2-digit",
       hour12: true,
     }),
-    buyer: raw.buyer?.fullName ?? "—",
+    buyer: raw.buyer?.fullName ?? "Campus Buyer",
     studentId: raw.buyer?.qcuIdNumber ?? null,
-    items: raw.items?.map((i) => i.productNameSnapshot).join(", ") ?? "—",
-    itemsList:
-      raw.items?.map((i) => ({
-        name: i.productNameSnapshot,
-        qty: i.quantity,
-        unit: `₱${Number(i.unitPriceSnapshot).toFixed(2)}`,
-        price: `₱${Number(i.subtotal).toFixed(2)}`,
-      })) ?? [],
-    category: raw.items?.[0]?.category ?? "—",
-    total: `₱${Number(raw.totalAmount).toFixed(2)}`,
+    items:
+      rawItems
+        .map((i) => i.productNameSnapshot || i.product?.name || "Item")
+        .join(", ") || "—",
+    itemsList: rawItems.map((i) => {
+      const name = i.productNameSnapshot || i.product?.name || "Item";
+      const unitVal = Number(i.unitPriceSnapshot ?? i.priceAtPurchase ?? i.product?.price ?? 0);
+      const qty = Number(i.quantity || 1);
+      const sub = Number(i.subtotal ?? unitVal * qty);
+      return {
+        name,
+        qty,
+        unit: `₱${unitVal.toFixed(2)}`,
+        price: `₱${sub.toFixed(2)}`,
+      };
+    }),
+    category: rawItems[0]?.category || rawItems[0]?.product?.category || "—",
+    total: `₱${Number(raw.totalAmount || 0).toFixed(2)}`,
     paymentStatus:
-      PAYMENT_STATUS_DISPLAY[raw.payment?.status] ?? raw.payment?.status ?? "—",
+      PAYMENT_STATUS_DISPLAY[raw.payment?.status] ?? raw.payment?.status ?? "Pending",
     orderStatus: STATUS_DISPLAY[raw.orderStatus] ?? raw.orderStatus,
-    // preserve the raw enum so we can send it back for status updates
     _rawStatus: raw.orderStatus,
     deliveryMethod: raw.deliveryMethod,
     campusBuilding: raw.campusBuilding,
     campusRoomNumber: raw.campusRoomNumber,
     pickupInstructions: raw.pickupInstructions,
     deliveryNotes: raw.deliveryNotes,
-    paymentMethod: raw.paymentMethod === "GCASH_PAYMONGO" ? "GCash" : "Cash",
+    paymentMethod: raw.paymentMethod === "GCASH_PAYMONGO" ? "GCash (PayMongo)" : "Cash",
     pickupBooth: raw.store?.pickupLocation ?? null,
     messageCount: raw._count?.messages ?? 0,
   };
 }
 
+function isThisWeek(dateInput) {
+  if (!dateInput) return false;
+  const date = new Date(dateInput);
+  if (Number.isNaN(date.getTime())) return false;
+  const now = new Date();
+  const startOfWeek = new Date(now);
+  // Start rolling 7-day / Monday-anchored window accurately in local time
+  startOfWeek.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  startOfWeek.setHours(0, 0, 0, 0);
+  const endOfWeek = new Date(startOfWeek);
+  endOfWeek.setDate(startOfWeek.getDate() + 7);
+  return date >= startOfWeek && date < endOfWeek;
+}
+
 export function useSellerOrders() {
-  const [searchTerm, setSearchTerm] = useState("");
+  const brand = useSellerBrand();
+  const [searchTerm, setSearchTermState] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [thisWeekOnly, setThisWeekOnly] = useState(false);
+  const [thisWeekOnly, setThisWeekOnlyState] = useState(false);
 
-  // Remote data state
   const [rawOrders, setRawOrders] = useState([]);
   const [storeInfo, setStoreInfo] = useState({
-    name: "Organization Store",
-    pickupLocation: "Campus Store / Booth",
+    name: brand.defaultStoreName,
+    pickupLocation: brand.defaultPickupLocation,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [usingDemo, setUsingDemo] = useState(false);
   const [updating, setUpdating] = useState(false);
 
-  const [appliedFilters, setAppliedFilters] = useState({
+  const [appliedFilters, setAppliedFiltersState] = useState({
     selectedCategories: [],
     selectedStatuses: [],
     selectedPaymentStatuses: [],
   });
 
-  // ── Fetch store & orders from the server ──────────────────────────────────
+  const setSearchTerm = useCallback((val) => {
+    setSearchTermState(val);
+    setCurrentPage(1);
+  }, []);
+
+  const setAppliedFilters = useCallback((filters) => {
+    setAppliedFiltersState(filters);
+    setCurrentPage(1);
+  }, []);
+
+  const setThisWeekOnly = useCallback((updater) => {
+    setThisWeekOnlyState(updater);
+    setCurrentPage(1);
+  }, []);
+
   const fetchStore = useCallback(async () => {
     try {
       const res = await getMyStore();
       const store = res?.data || res;
       if (store) {
         setStoreInfo({
-          name: store.name || "Organization Store",
-          pickupLocation: store.pickupLocation || "Campus Store / Booth",
+          name: store.name || brand.defaultStoreName,
+          pickupLocation: store.pickupLocation || brand.defaultPickupLocation,
         });
       }
     } catch {
-      // Keep fallback labels if store profile has not been created yet
+      // Fallback labels apply cleanly
     }
-  }, []);
+  }, [brand.defaultStoreName, brand.defaultPickupLocation]);
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async ({ silent = false } = {}) => {
     setLoading(true);
     setError(null);
     try {
       const res = await getSellerOrders();
-      setRawOrders(res.data ?? []);
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+      setRawOrders(list);
+      setUsingDemo(false);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err, "Unable to fetch live seller orders.");
+      if (silent) toast.error(msg);
+      setRawOrders(DEMO_SELLER_ORDERS);
+      setUsingDemo(true);
+      setError(null);
     } finally {
       setLoading(false);
     }
@@ -131,17 +170,20 @@ export function useSellerOrders() {
     fetchOrders();
   }, [fetchStore, fetchOrders]);
 
-  // Normalise once, memoised
   const allOrders = useMemo(() => rawOrders.map(normaliseOrder), [rawOrders]);
 
-  // Live summary metrics from fetched orders
+  // Recalculate metrics respecting the "This Week" toggle
   const metrics = useMemo(() => {
     let newOrders = 0;
     let toProcess = 0;
     let inTransit = 0;
     let completed = 0;
 
-    for (const o of rawOrders) {
+    const source = thisWeekOnly
+      ? rawOrders.filter((o) => isThisWeek(o.createdAt))
+      : rawOrders;
+
+    for (const o of source) {
       if (
         o.orderStatus === "PENDING_PAYMENT" ||
         o.orderStatus === "PENDING_CONFIRMATION"
@@ -160,16 +202,21 @@ export function useSellerOrders() {
     }
 
     return { newOrders, toProcess, inTransit, completed };
-  }, [rawOrders]);
+  }, [rawOrders, thisWeekOnly]);
 
-  // ── State Machine Transitions via PATCH /orders/:id/status ───────────────
   const updateStatus = useCallback(
     async (order, newStatus) => {
       if (!order?._id) return;
       setUpdating(true);
       try {
-        await updateOrderStatus(order._id, newStatus);
-        await fetchOrders();
+        if (String(order._id).startsWith("demo-")) {
+          setRawOrders((prev) =>
+            prev.map((o) => (o.id === order._id ? { ...o, orderStatus: newStatus } : o))
+          );
+        } else {
+          await updateOrderStatus(order._id, newStatus);
+          await fetchOrders();
+        }
         setSelectedOrder((prev) =>
           prev && prev._id === order._id
             ? {
@@ -177,10 +224,11 @@ export function useSellerOrders() {
                 _rawStatus: newStatus,
                 orderStatus: STATUS_DISPLAY[newStatus] ?? newStatus,
               }
-            : null
+            : prev
         );
+        toast.success(`Order #${order.orderNumber} updated to ${newStatus.replace(/_/g, " ")}.`);
       } catch (err) {
-        alert(getErrorMessage(err));
+        toast.error(getErrorMessage(err, "Could not update order status."));
       } finally {
         setUpdating(false);
       }
@@ -188,41 +236,22 @@ export function useSellerOrders() {
     [fetchOrders]
   );
 
-  const confirmOrder = useCallback(
-    (order) => updateStatus(order, "PREPARING"),
-    [updateStatus]
-  );
+  const confirmOrder = useCallback((order) => updateStatus(order, "PREPARING"), [updateStatus]);
+  const readyForPickup = useCallback((order) => updateStatus(order, "READY_FOR_PICKUP"), [updateStatus]);
+  const outForDelivery = useCallback((order) => updateStatus(order, "OUT_FOR_DELIVERY"), [updateStatus]);
+  const completeOrder = useCallback((order) => updateStatus(order, "COMPLETED"), [updateStatus]);
+  const cancelOrder = useCallback((order) => updateStatus(order, "CANCELLED"), [updateStatus]);
 
-  const readyForPickup = useCallback(
-    (order) => updateStatus(order, "READY_FOR_PICKUP"),
-    [updateStatus]
-  );
-
-  const outForDelivery = useCallback(
-    (order) => updateStatus(order, "OUT_FOR_DELIVERY"),
-    [updateStatus]
-  );
-
-  const completeOrder = useCallback(
-    (order) => updateStatus(order, "COMPLETED"),
-    [updateStatus]
-  );
-
-  const cancelOrder = useCallback(
-    (order) => updateStatus(order, "CANCELLED"),
-    [updateStatus]
-  );
-
-  // ── Filtering ─────────────────────────────────────────────────────────────
   const filteredOrders = useMemo(() => {
-    const { selectedCategories, selectedStatuses, selectedPaymentStatuses } =
-      appliedFilters;
+    const { selectedCategories, selectedStatuses, selectedPaymentStatuses } = appliedFilters;
 
     return allOrders.filter((order) => {
+      const q = searchTerm.toLowerCase();
       const matchesSearch =
-        !searchTerm ||
-        order.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.buyer.toLowerCase().includes(searchTerm.toLowerCase());
+        !q ||
+        String(order.id).toLowerCase().includes(q) ||
+        order.buyer.toLowerCase().includes(q) ||
+        order.items.toLowerCase().includes(q);
 
       const matchesCategory =
         selectedCategories.length === 0 ||
@@ -236,7 +265,7 @@ export function useSellerOrders() {
         selectedPaymentStatuses.length === 0 ||
         selectedPaymentStatuses.includes(order.paymentStatus);
 
-      const matchesWeek = !thisWeekOnly || isThisWeek(order.date);
+      const matchesWeek = !thisWeekOnly || isThisWeek(order.createdAtIso || order.date);
 
       return (
         matchesSearch &&
@@ -248,7 +277,6 @@ export function useSellerOrders() {
     });
   }, [allOrders, searchTerm, appliedFilters, thisWeekOnly]);
 
-  // ── Pagination ────────────────────────────────────────────────────────────
   const totalFiltered = filteredOrders.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -262,6 +290,7 @@ export function useSellerOrders() {
   }, [totalPages]);
 
   return {
+    allOrders,
     searchTerm,
     setSearchTerm,
     currentPage,
@@ -280,14 +309,13 @@ export function useSellerOrders() {
     setAppliedFilters,
     thisWeekOnly,
     setThisWeekOnly,
-    // loading / error states for the UI
     loading,
     error,
+    usingDemo,
     updating,
     storeInfo,
     metrics,
-    // actions
-    refresh: fetchOrders,
+    refresh: () => fetchOrders({ silent: true }),
     updateStatus,
     confirmOrder,
     readyForPickup,
@@ -296,16 +324,4 @@ export function useSellerOrders() {
     markCompleted: completeOrder,
     cancelOrder,
   };
-}
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-function isThisWeek(dateStr) {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const startOfWeek = new Date(now);
-  startOfWeek.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  startOfWeek.setHours(0, 0, 0, 0);
-  const endOfWeek = new Date(startOfWeek);
-  endOfWeek.setDate(startOfWeek.getDate() + 7);
-  return date >= startOfWeek && date < endOfWeek;
 }

@@ -7,6 +7,7 @@ import {
   Lock,
   ShieldAlert,
 } from "lucide-react";
+import { useSellerBrand } from "../../shared/SellerBrandContext.jsx";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Student Enterprise (BSE / OJT)",
@@ -16,8 +17,10 @@ const SELLER_TYPE_LABELS = {
 
 export default function PendingApprovalNotice({
   user,
-  settingsPath = "/seller/org/settings",
+  settingsPath,
 }) {
+  const brand = useSellerBrand();
+  const resolvedSettingsPath = settingsPath || `${brand.basePrefix}/settings`;
   const accountStatus = user?.verificationStatus || "PENDING";
   const sellerStatus = user?.sellerProfile?.verificationStatus || accountStatus;
   const isRejected =
@@ -28,7 +31,7 @@ export default function PendingApprovalNotice({
   const sellerTypeLabel =
     SELLER_TYPE_LABELS[user?.sellerProfile?.sellerType] ||
     SELLER_TYPE_LABELS[user?.sellerType] ||
-    "Campus Seller";
+    brand.portalLabel;
 
   return (
     <div className="space-y-5 max-w-4xl">
@@ -232,9 +235,9 @@ export default function PendingApprovalNotice({
             <span>Review Submitted Documents</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
-          {settingsPath && (
+          {resolvedSettingsPath && (
             <Link
-              to={settingsPath}
+              to={resolvedSettingsPath}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white hover:bg-slate-50 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 text-sm font-medium transition-colors"
             >
               <span>Account Settings</span>

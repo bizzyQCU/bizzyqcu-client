@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../../hooks/useAuth";
+import { useToast } from "../../../../components/toast";
+import { useGlobalTheme } from "../../../../lib/theme.js";
+import { useSellerBrand } from "../../shared/SellerBrandContext.jsx";
+import { SELLER_ROOT_CLASSES } from "../../shared/sellerBrand.js";
 import darkLogoImage from "../../../auth/assets/bizzyqcu-logo.png";
 import "../../../auth/components/DotGridBackground.css";
 import "./SellerTheme.css";
+import "./SellerSidebar.css";
 
 import {
   LayoutDashboard,
@@ -12,37 +16,35 @@ import {
   Boxes,
   ClipboardList,
   BarChart3,
+  MessageSquare,
   Settings,
   LogOut,
   Lock,
+  X,
+  Building2,
+  UserCheck,
+  Users,
 } from "lucide-react";
 
-const AUTH_THEME_KEY = "bizzyqcu-auth-theme";
+let lastSellerNavIndex = null;
+let lastSellerBrandKey = null;
 
-const NAV_ITEMS = [
-  { to: "/seller/org/dashboard", icon: LayoutDashboard, label: "Dashboard" },
-  { to: "/seller/org/products", icon: Package, label: "Products" },
-  { to: "/seller/org/inventory", icon: Boxes, label: "Inventory Management" },
-  { to: "/seller/org/orders", icon: ClipboardList, label: "Orders" },
-  {
-    to: "/seller/org/analytics",
-    icon: BarChart3,
-    label: "Reports & Analytics",
-  },
-];
-
-const linkClass = ({ isActive }) =>
-  [
-    "flex items-center space-x-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-400/70",
-    isActive
-      ? "bg-[#0284C7] text-white font-bold shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:text-slate-950 dark:ring-1 dark:ring-inset dark:ring-amber-200/50 dark:shadow-md dark:shadow-amber-500/20"
-      : "text-slate-600 hover:text-[#0369A1] hover:bg-sky-50 font-semibold dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.06]",
-  ].join(" ");
+function BrandIcon({ iconKey, className }) {
+  if (iconKey === "building") return <Building2 className={className} aria-hidden="true" />;
+  if (iconKey === "user-check") return <UserCheck className={className} aria-hidden="true" />;
+  return <Users className={className} aria-hidden="true" />;
+}
 
 export default function Sidebar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const toggleRef = useRef(null);
+  const { pathname } = useLocation();
+  const toast = useToast();
+  const { theme, isDark } = useGlobalTheme();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const brand = useSellerBrand();
+  const { basePrefix, portalLabel, rootClass, iconKey, theme: brandTheme } = brand;
 
   const isUnapprovedSeller =
     user?.role === "SELLER" &&
@@ -50,247 +52,217 @@ export default function Sidebar() {
       (user?.sellerProfile?.verificationStatus &&
         user.sellerProfile.verificationStatus !== "VERIFIED"));
 
-  const [theme, setTheme] = useState(() =>
-    localStorage.getItem(AUTH_THEME_KEY) === "dark" ? "dark" : "light"
+  const navItems = [
+    { to: `${basePrefix}/dashboard`, icon: LayoutDashboard, label: "Dashboard" },
+    { to: `${basePrefix}/products`, icon: Package, label: "Products" },
+    { to: `${basePrefix}/inventory`, icon: Boxes, label: "Inventory Management" },
+    { to: `${basePrefix}/orders`, icon: ClipboardList, label: "Orders" },
+    { to: `${basePrefix}/analytics`, icon: BarChart3, label: "Reports & Analytics" },
+    { to: `${basePrefix}/messages`, icon: MessageSquare, label: "Messages" },
+    { to: `${basePrefix}/settings`, icon: Settings, label: "Account Settings" },
+  ];
+
+  const matchedIndex = navItems.findIndex(
+    (item) => pathname === item.to || pathname.startsWith(`${item.to}/`)
+  );
+  const activeIndex = matchedIndex >= 0 ? matchedIndex : 0;
+
+  const [displayIndex, setDisplayIndex] = useState(() =>
+    lastSellerBrandKey === brand.key && lastSellerNavIndex !== null
+      ? lastSellerNavIndex
+      : activeIndex
   );
 
   useEffect(() => {
-    localStorage.setItem(AUTH_THEME_KEY, theme);
-    const root = document.documentElement;
-    root.classList.add("seller-portal");
-    root.classList.toggle("dark", theme === "dark");
-    root.setAttribute("data-theme", theme);
-  }, [theme]);
+    lastSellerBrandKey = brand.key;
+    lastSellerNavIndex = activeIndex;
+    if (displayIndex === activeIndex) return undefined;
+    const rafId = window.requestAnimationFrame(() => setDisplayIndex(activeIndex));
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeIndex, brand.key, displayIndex]);
 
+  // Scope seller-portal and tier-specific CSS classes to the active Seller view without stripping global .dark theme on unmount
   useEffect(() => {
     const root = document.documentElement;
+    root.classList.remove(...SELLER_ROOT_CLASSES);
+    root.classList.add("seller-portal", rootClass);
     return () => {
-      root.classList.remove("seller-portal", "dark");
-      root.removeAttribute("data-theme");
+      root.classList.remove("seller-portal", rootClass);
     };
-  }, []);
+  }, [rootClass]);
 
   useEffect(() => {
-    const syncTheme = (e) => {
-      if (e.type === "storage" && e.key && e.key !== AUTH_THEME_KEY) return;
-      const stored =
-        e.detail ??
-        (localStorage.getItem(AUTH_THEME_KEY) === "dark" ? "dark" : "light");
-      setTheme((prev) => (prev === stored ? prev : stored));
-    };
+    setMobileOpen(false);
+  }, [pathname]);
 
-    window.addEventListener("storage", syncTheme);
-    window.addEventListener("bizzyqcu-auth-theme", syncTheme);
+  useEffect(() => {
+    const handleToggle = () => setMobileOpen((prev) => !prev);
+    const handleKey = (e) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("seller-sidebar-toggle", handleToggle);
+    window.addEventListener("keydown", handleKey);
     return () => {
-      window.removeEventListener("storage", syncTheme);
-      window.removeEventListener("bizzyqcu-auth-theme", syncTheme);
+      window.removeEventListener("seller-sidebar-toggle", handleToggle);
+      window.removeEventListener("keydown", handleKey);
     };
   }, []);
-
-  const handleToggleTheme = async () => {
-    const next = theme === "dark" ? "light" : "dark";
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-
-    const applyNext = () => {
-      flushSync(() => setTheme(next));
-      const root = document.documentElement;
-      root.classList.add("seller-portal");
-      root.classList.toggle("dark", next === "dark");
-      root.setAttribute("data-theme", next);
-      localStorage.setItem(AUTH_THEME_KEY, next);
-      window.dispatchEvent(
-        new CustomEvent("bizzyqcu-auth-theme", { detail: next })
-      );
-    };
-
-    if (!document.startViewTransition || reduceMotion || !toggleRef.current) {
-      applyNext();
-      return;
-    }
-
-    const rect = toggleRef.current.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
-    const endRadius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y)
-    );
-
-    document.documentElement.classList.add("theme-transitioning");
-
-    try {
-      const transition = document.startViewTransition(() => {
-        applyNext();
-      });
-
-      await transition.ready;
-
-      const anim = document.documentElement.animate(
-        {
-          clipPath: [
-            `circle(0px at ${x}px ${y}px)`,
-            `circle(${endRadius}px at ${x}px ${y}px)`,
-          ],
-        },
-        {
-          duration: 600,
-          easing: "ease-in-out",
-          pseudoElement: "::view-transition-new(root)",
-        }
-      );
-
-      await Promise.allSettled([transition.finished, anim.finished]);
-    } finally {
-      document.documentElement.classList.remove("theme-transitioning");
-    }
-  };
 
   const handleLogout = async () => {
     await logout();
+    toast.info("Signed out of Seller Portal.");
     navigate("/seller-login-form");
   };
 
-  const isDark = theme === "dark";
+  const userInitial = user?.fullName
+    ? user.fullName[0].toUpperCase()
+    : (brand.defaultStoreName?.[0] || "S").toUpperCase();
 
-  return (
-    <div
-      data-theme={theme}
-      className={`${isDark ? "dark " : ""}seller-sidebar flex shrink-0 self-stretch`}
+  const renderSidebarNav = (label, isDrawer) => (
+    <div className="seller-nav-wrap">
+      <nav className="seller-nav" aria-label={label} style={{ "--i": displayIndex }}>
+        <span className="tab" aria-hidden="true" />
+        {navItems.map(({ to, icon: IconComp, label: itemLabel }) => {
+          const locked =
+            isUnapprovedSeller && !to.endsWith("/dashboard") && !to.endsWith("/settings");
+          if (locked) {
+            return (
+              <div
+                key={to}
+                aria-disabled="true"
+                title="Available after admin approval"
+                className="seller-nav-item"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <IconComp className="w-4 h-4 shrink-0 opacity-75" aria-hidden="true" />
+                  <span className="text-sm truncate">{itemLabel}</span>
+                </span>
+                <Lock className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
+              </div>
+            );
+          }
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={() => isDrawer && setMobileOpen(false)}
+              className="seller-nav-item"
+            >
+              <IconComp className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="text-sm truncate">{itemLabel}</span>
+            </NavLink>
+          );
+        })}
+      </nav>
+    </div>
+  );
+
+  const sidebarBody = (isDrawer = false) => (
+    <aside
+      className={`seller-sidebar-aside ${
+        isDrawer ? "seller-sidebar-drawer max-w-[85vw] shadow-2xl " : ""
+      }w-72 h-full flex flex-col justify-between overflow-y-auto overflow-x-hidden`}
     >
-      <aside className="relative overflow-hidden w-64 bg-white/95 dark:bg-[#0b1120] text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-white/10 shadow-[4px_0_24px_-6px_rgba(2,132,199,0.12)] dark:shadow-[4px_0_30px_-6px_rgba(0,0,0,0.55)] flex flex-col justify-between min-h-full">
-        {/* Decorative top accent hairline & subtle glow matching Auth pages */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[2px] dark:h-px bg-gradient-to-r from-[#8ACFF8]/50 via-[#0284C7]/70 to-[#FFD444]/70 dark:from-transparent dark:via-amber-400/60 dark:to-transparent"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-20 -right-20 w-56 h-56 rounded-full bg-[#8ACFF8]/20 dark:bg-amber-500/10 blur-3xl"
-        />
+      <div>
+        {/* Top bar aligned at exact h-16 to match SellerTopBar border seamlessly */}
+        <div className="h-16 px-6 border-b border-white/15 flex items-center justify-between gap-2 shrink-0">
+          <Link
+            to={`${basePrefix}/dashboard`}
+            onClick={() => isDrawer && setMobileOpen(false)}
+            aria-label={`BizzyQCU ${portalLabel}`}
+            className="flex items-center gap-2.5 group focus:outline-none min-w-0"
+          >
+            <img
+              src={darkLogoImage}
+              alt="BizzyQCU"
+              className="h-8 w-auto object-contain select-none drop-shadow-[0_1px_4px_rgba(0,0,0,0.22)] transition-transform duration-200 group-hover:scale-[1.03]"
+            />
+          </Link>
 
-        <div className="relative z-10">
-          {/* Logo & Light/Dark Toggle */}
-          <div className="px-4 pt-5 pb-3 flex items-center justify-between gap-2">
-            <Link
-              to="/seller/org/dashboard"
-              aria-label="BizzyQCU Seller Portal"
-              className="inline-flex items-center px-2.5 py-1 rounded-full dark:rounded-2xl bg-[#F8FAFC] hover:bg-white dark:bg-slate-900/60 dark:hover:bg-slate-900/90 border border-slate-200 hover:border-[#8ACFF8] dark:border-white/10 dark:hover:border-amber-400/40 shadow-sm transition-all duration-200 group min-w-0"
-            >
-              <img
-                src="/logo-clear.png"
-                alt="BizzyQCU"
-                className="h-7 w-auto object-contain select-none transition-transform duration-200 group-hover:scale-[1.03] dark:hidden"
-              />
-              <img
-                src={darkLogoImage}
-                alt="BizzyQCU"
-                className="hidden dark:block h-7 w-auto object-contain select-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)] transition-transform duration-200 group-hover:scale-[1.03]"
-              />
-            </Link>
-
+          {isDrawer && (
             <button
-              ref={toggleRef}
               type="button"
-              onClick={handleToggleTheme}
-              className="theme-button !w-10 !h-10 !rounded-xl shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-400/70"
-              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-              title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close navigation drawer"
+              className="lg:hidden p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/15 transition-colors"
             >
-              <svg
-                className="icon icon-sun"
-                viewBox="0 0 24 24"
-                width="18"
-                height="18"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-              </svg>
-
-              <svg
-                className="icon icon-moon"
-                viewBox="0 0 24 24"
-                width="18"
-                height="18"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
-          </div>
+          )}
+        </div>
 
-          {/* Portal Badge */}
-          <div className="px-4 pb-3 border-b border-slate-200 dark:border-white/10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F4EB6C]/45 border border-[#FFD444] dark:bg-amber-500/10 dark:border-amber-400/25 shadow-sm max-w-full">
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#0284C7] dark:bg-amber-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0284C7] dark:bg-amber-400" />
-              </span>
-              <span className="text-[10px] tracking-wider font-extrabold uppercase text-slate-900 dark:text-amber-300 truncate">
-                Student Org Seller Portal
-              </span>
+        <div className="px-6 pt-5 pb-0">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-sky-100/85 dark:text-sky-200/75">
+            <BrandIcon iconKey={iconKey} className="w-3.5 h-3.5 shrink-0" />
+            <span>{portalLabel}</span>
+          </p>
+        </div>
+
+        {renderSidebarNav(isDrawer ? "Mobile seller navigation" : "Seller navigation", isDrawer)}
+      </div>
+
+      {/* Footer */}
+      <div className="p-4 border-t border-white/15 space-y-2.5 shrink-0">
+        <div className="px-3.5 py-3 rounded-2xl bg-white/15 dark:bg-white/10 border border-white/20 flex items-center gap-3">
+          <div
+            className={`w-9 h-9 rounded-full font-black flex items-center justify-center text-xs shrink-0 ${brandTheme.sidebarAvatar}`}
+          >
+            {userInitial}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-extrabold text-white truncate">
+              {user?.fullName || brand.defaultStoreName}
+            </div>
+            <div className={`text-[11px] font-mono font-semibold truncate ${brandTheme.sidebarUserMeta}`}>
+              {user?.qcuIdNumber || user?.email || brand.portalLabel}
             </div>
           </div>
-
-          {/* Navigation */}
-          <nav className="px-3 mt-4 space-y-1.5" aria-label="Main navigation">
-            {NAV_ITEMS.map(({ to, icon: Icon, label }) => {
-              const locked =
-                isUnapprovedSeller && to !== "/seller/org/dashboard";
-              if (locked) {
-                return (
-                  <div
-                    key={to}
-                    aria-disabled="true"
-                    title="Available after admin approval"
-                    className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-400 dark:text-slate-500 cursor-not-allowed select-none"
-                  >
-                    <span className="flex items-center space-x-3 min-w-0">
-                      <Icon className="w-5 h-5 shrink-0 opacity-70" />
-                      <span className="truncate">{label}</span>
-                    </span>
-                    <Lock className="w-3.5 h-3.5 shrink-0 opacity-60" />
-                  </div>
-                );
-              }
-              return (
-                <NavLink key={to} to={to} className={linkClass}>
-                  <Icon className="w-5 h-5 shrink-0" />
-                  <span>{label}</span>
-                </NavLink>
-              );
-            })}
-          </nav>
         </div>
 
-        {/* Footer */}
-        <div className="relative z-10 p-3 border-t border-slate-200 dark:border-white/10 space-y-1.5">
-          <NavLink to="/seller/org/settings" className={linkClass}>
-            <Settings className="w-5 h-5 shrink-0" />
-            <span>Account Settings</span>
-          </NavLink>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-slate-600 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-400 dark:hover:text-rose-300 dark:hover:bg-rose-500/10 text-sm font-semibold transition-all duration-200 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 dark:focus-visible:ring-rose-400/50"
+        <button
+          type="button"
+          onClick={handleLogout}
+          aria-label="Sign out of Seller Portal"
+          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-extrabold text-white bg-white/15 hover:bg-rose-500 border border-white/25 hover:border-rose-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </aside>
+  );
+
+  return (
+    <>
+      {/* Desktop Sticky Sidebar (first flex sibling so .seller-sidebar ~ * CSS rules apply) */}
+      <div
+        data-theme={theme}
+        data-brand={brand.key}
+        className={`${isDark ? "dark " : ""}seller-sidebar seller-sidebar-shell hidden lg:flex shrink-0 sticky top-0 h-screen z-30`}
+      >
+        {sidebarBody(false)}
+      </div>
+
+      {/* Mobile Slide-Over Drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex bg-slate-900/60 dark:bg-black/70 backdrop-blur-sm animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Seller menu"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setMobileOpen(false);
+          }}
+        >
+          <div
+            data-theme={theme}
+            data-brand={brand.key}
+            className={`seller-sidebar-shell relative z-10 h-full ${isDark ? "dark" : ""}`}
           >
-            <LogOut className="w-5 h-5 shrink-0" />
-            <span>Log Out</span>
-          </button>
+            {sidebarBody(true)}
+          </div>
         </div>
-      </aside>
-    </div>
+      )}
+    </>
   );
 }

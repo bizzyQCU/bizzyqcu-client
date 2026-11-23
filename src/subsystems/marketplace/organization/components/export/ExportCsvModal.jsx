@@ -4,6 +4,8 @@ import { buildExport, downloadText, formatBytes } from "../../../shared/utils/cs
 import { fmtRange, toISODate } from "../../../shared/utils/dates";
 import { events } from "../../../shared/data/academicCalendar";
 import { useScrollLock } from "../../../shared/hooks/useScrollLock";
+import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
+import { useToast } from "../../../../../components/toast";
 import DatasetOption from "./DatasetOption";
 import DateRangeModal from "../date-range/DateRangeModal";
 
@@ -30,6 +32,8 @@ export default function ExportCsvModal({
   onClose,
 }) {
   useScrollLock(true);
+  const toast = useToast();
+  const brand = useSellerBrand();
 
   const [selected, setSelected] = useState(
     () =>
@@ -80,8 +84,10 @@ export default function ExportCsvModal({
         range,
         org,
         user,
+        entityLabel: brand.csvEntityLabel,
+        signatureLabel: brand.csvSignatureLabel,
       }),
-    [chosen, data, fmtCfg, includeHeader, includeTotals, range, org, user],
+    [chosen, data, fmtCfg, includeHeader, includeTotals, range, org, user, brand.csvEntityLabel, brand.csvSignatureLabel],
   );
   const rowCount = chosen.reduce((n, d) => n + d.toRows(data).length, 0);
   const size = useMemo(() => new Blob([text]).size, [text]);
@@ -91,8 +97,13 @@ export default function ExportCsvModal({
   );
 
   const download = () => {
-    const name = `bizzyqcu_${toISODate(range.start)}_to_${toISODate(range.end)}.${fmtCfg.ext}`;
+    if (chosen.length === 0) {
+      toast.warning("Select at least one dataset to export.");
+      return;
+    }
+    const name = `${brand.reportFilePrefix}_${toISODate(range.start)}_to_${toISODate(range.end)}.${fmtCfg.ext}`;
     downloadText(text, name, fmtCfg.mime);
+    toast.success(`Exported ${name}`);
     onClose();
   };
 
@@ -106,11 +117,11 @@ export default function ExportCsvModal({
         onMouseDown={(e) => e.target === e.currentTarget && onClose()}
         className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/65 backdrop-blur-[6px]"
       >
-        <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-[620px] overflow-hidden flex flex-col">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-[620px] overflow-hidden flex flex-col">
           {/* Header */}
-          <div className="px-6 py-5 border-b border-slate-100 flex items-start justify-between">
+          <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between">
             <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0091FF] border border-sky-100 flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+              <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-amber-500/15 text-[#0284C7] dark:text-amber-400 border border-sky-100 dark:border-amber-400/30 flex items-center justify-center shrink-0 shadow-sm mt-0.5">
                 <svg
                   className="w-5 h-5"
                   fill="none"
@@ -128,13 +139,12 @@ export default function ExportCsvModal({
               <div>
                 <h3
                   id="modal-headline"
-                  className="text-lg font-bold text-slate-900 tracking-tight"
+                  className="text-lg font-bold text-slate-900 dark:text-white tracking-tight"
                 >
                   Export CSV Report
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                  Customize and export verified sales, transaction records, and
-                  inventory logs for student org auditing &amp; accounting.
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                  {brand.exportSubtitle}
                 </p>
               </div>
             </div>
@@ -142,7 +152,7 @@ export default function ExportCsvModal({
               type="button"
               aria-label="Close modal"
               onClick={onClose}
-              className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition-colors ml-2"
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ml-2"
             >
               <svg
                 className="w-5 h-5"
@@ -177,7 +187,7 @@ export default function ExportCsvModal({
                         : new Set(exportDatasets.map((d) => d.id)),
                     )
                   }
-                  className="text-xs text-[#0091FF] font-semibold hover:text-[#0284C7] hover:underline"
+                  className="text-xs text-[#0284C7] font-semibold hover:text-[#0369A1] hover:underline"
                 >
                   {allSelected ? "Clear All" : "Select All"}
                 </button>
@@ -197,14 +207,14 @@ export default function ExportCsvModal({
 
             {/* 2. Date range */}
             <section>
-              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5">
                 2. Date Range Scope
               </h4>
-              <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition-colors">
+              <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center shadow-sm shrink-0">
+                  <div className="w-9 h-9 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-sm shrink-0">
                     <svg
-                      className="w-4 h-4 text-slate-600"
+                      className="w-4 h-4 text-slate-600 dark:text-slate-300"
                       fill="none"
                       viewBox="0 0 24 24"
                       stroke="currentColor"
@@ -219,14 +229,14 @@ export default function ExportCsvModal({
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-900 tracking-tight">
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100 tracking-tight">
                         {fmtRange(range.start, range.end)}
                       </span>
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-50 dark:bg-amber-500/15 text-[#0369A1] dark:text-amber-300 border border-sky-200 dark:border-amber-400/30">
                         Active
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                       {rangeLabel(range)}
                       {touchedEvents.length > 0 &&
                         ` • ${touchedEvents.map((e) => e.label).join(", ")} included`}
@@ -236,7 +246,7 @@ export default function ExportCsvModal({
                 <button
                   type="button"
                   onClick={() => setPickingRange(true)}
-                  className="shrink-0 text-xs font-semibold text-[#0091FF] hover:text-[#0284C7] px-3 py-1.5 rounded-lg border border-[#0091FF]/30 hover:border-[#0091FF] bg-white transition-all shadow-sm"
+                  className="shrink-0 text-xs font-semibold text-[#0284C7] dark:text-amber-300 hover:text-[#0369A1] px-3 py-1.5 rounded-lg border border-[#0284C7]/30 dark:border-amber-400/40 bg-white dark:bg-slate-900 transition-all shadow-sm"
                 >
                   Change
                 </button>
@@ -245,14 +255,14 @@ export default function ExportCsvModal({
 
             {/* 3. Format */}
             <section>
-              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5">
                 3. Export Configuration &amp; Formatting
               </h4>
-              <div className="p-4 rounded-xl border border-slate-200 bg-white space-y-3.5">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 space-y-3.5">
                 <fieldset className="flex items-center justify-between">
                   <legend className="sr-only">File delimiter</legend>
                   <span
-                    className="text-xs font-semibold text-slate-700"
+                    className="text-xs font-semibold text-slate-700 dark:text-slate-200"
                     aria-hidden="true"
                   >
                     File Delimiter
@@ -263,8 +273,8 @@ export default function ExportCsvModal({
                         key={key}
                         className={`inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
                           format === key
-                            ? "text-slate-800"
-                            : "text-slate-600 hover:text-slate-800"
+                            ? "text-slate-800 dark:text-white"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                         }`}
                       >
                         <input
@@ -273,7 +283,7 @@ export default function ExportCsvModal({
                           value={key}
                           checked={format === key}
                           onChange={() => setFormat(key)}
-                          className="w-3.5 h-3.5 text-[#0091FF] focus:ring-[#0091FF] focus:ring-offset-0"
+                          className="w-3.5 h-3.5 accent-[#0284C7] dark:accent-amber-400"
                         />
                         <span>{f.label}</span>
                       </label>
@@ -284,8 +294,8 @@ export default function ExportCsvModal({
                 <ToggleRow
                   checked={includeHeader}
                   onChange={setIncludeHeader}
-                  title="Include QCU Student Org officer signature & audit header"
-                  hint="Adds student org name, timestamp, and verification block at top"
+                  title={brand.exportHeaderTitle}
+                  hint={brand.exportHeaderHint}
                 />
                 <ToggleRow
                   checked={includeTotals}
@@ -298,16 +308,16 @@ export default function ExportCsvModal({
           </div>
 
           {/* Footer */}
-          <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
             <div className="flex items-center gap-2">
               <span
-                className={`w-2 h-2 rounded-full ${chosen.length ? "bg-emerald-500 animate-pulse" : "bg-slate-300"}`}
+                className={`w-2 h-2 rounded-full ${chosen.length ? "bg-emerald-500 animate-pulse" : "bg-slate-300 dark:bg-slate-600"}`}
               />
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 {chosen.length ? (
                   <>
                     Estimated file size:{" "}
-                    <strong className="text-slate-800 font-semibold">
+                    <strong className="text-slate-800 dark:text-slate-100 font-semibold">
                       {formatBytes(size)}
                     </strong>{" "}
                     · approx. {rowCount} rows ready
@@ -321,7 +331,7 @@ export default function ExportCsvModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:border-slate-300 shadow-sm transition-colors"
+                className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 shadow-sm transition-colors"
               >
                 Cancel
               </button>
@@ -329,7 +339,7 @@ export default function ExportCsvModal({
                 type="button"
                 onClick={download}
                 disabled={!chosen.length}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#0091FF] hover:bg-[#0284C7] active:bg-[#0369A1] rounded-lg shadow-sm transition-colors ring-2 ring-[#0091FF]/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <svg
                   className="w-4 h-4"
@@ -371,18 +381,18 @@ export default function ExportCsvModal({
 
 function ToggleRow({ checked, onChange, title, hint }) {
   return (
-    <label className="pt-3 border-t border-slate-100 flex items-start justify-between gap-3 cursor-pointer">
+    <label className="pt-3 border-t border-slate-100 dark:border-slate-700 flex items-start justify-between gap-3 cursor-pointer">
       <span className="min-w-0">
-        <span className="text-xs font-semibold text-slate-800 block">
+        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 block">
           {title}
         </span>
-        <span className="text-[11px] text-slate-500 leading-snug">{hint}</span>
+        <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">{hint}</span>
       </span>
       <input
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="w-4 h-4 text-[#0091FF] rounded border-slate-300 focus:ring-[#0091FF] focus:ring-offset-0 mt-0.5"
+        className="w-4 h-4 accent-[#0284C7] dark:accent-amber-400 rounded border-slate-300 dark:border-slate-600 mt-0.5"
       />
     </label>
   );

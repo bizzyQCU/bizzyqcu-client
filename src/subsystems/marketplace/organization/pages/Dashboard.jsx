@@ -3,13 +3,10 @@ import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowRight,
-  BarChart3,
-  Boxes,
   CheckCircle2,
   ClipboardList,
   DollarSign,
   Package,
-  PackagePlus,
   RotateCw,
   ShoppingBag,
   Store,
@@ -18,7 +15,11 @@ import {
 import Sidebar from "../components/Sidebar";
 import SellerTopBar from "../components/SellerTopBar";
 import PendingApprovalNotice from "../components/PendingApprovalNotice";
+import { SkeletonKpiRow, SkeletonCard } from "../../../../components/Skeleton.jsx";
+import { useToast } from "../../../../components/toast";
+import { DEMO_SELLER_DASHBOARD } from "../../../../lib/demoData.js";
 import { useAuth } from "../../../../hooks/useAuth";
+import { useSellerBrand } from "../../shared/SellerBrandContext.jsx";
 import {
   getErrorMessage,
   getMyStore,
@@ -56,10 +57,16 @@ function formatStatus(status) {
 
 export default function Dashboard() {
   const { user, refreshUser } = useAuth();
+  const brand = useSellerBrand();
+  const toast = useToast();
+  const basePrefix = brand.basePrefix;
+  const dashboardTitle = brand.dashboardTitle;
+
   const [dashboard, setDashboard] = useState(null);
   const [storeInfo, setStoreInfo] = useState(null);
   const [recentOrders, setRecentOrders] = useState([]);
   const [missingStore, setMissingStore] = useState(false);
+  const [usingDemo, setUsingDemo] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -69,56 +76,71 @@ export default function Dashboard() {
       (user?.sellerProfile?.verificationStatus &&
         user.sellerProfile.verificationStatus !== "VERIFIED"));
 
-  const loadDashboard = useCallback(async () => {
-    if (isPendingApproval) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    setMissingStore(false);
-
-    try {
-      const [dashRes, storeRes, ordersRes] = await Promise.allSettled([
-        getSellerDashboard(),
-        getMyStore(),
-        getSellerOrders(),
-      ]);
-
-      const dashErr = dashRes.status === "rejected" ? dashRes.reason : null;
-      const storeErr = storeRes.status === "rejected" ? storeRes.reason : null;
-
-      if (dashErr?.response?.status === 404 || storeErr?.response?.status === 404) {
-        setMissingStore(true);
-        setDashboard(null);
-        setStoreInfo(null);
-        setRecentOrders([]);
+  const loadDashboard = useCallback(
+    async ({ silent = false } = {}) => {
+      if (isPendingApproval) {
+        setLoading(false);
         return;
       }
+      setLoading(true);
+      setError(null);
+      setMissingStore(false);
+      setUsingDemo(false);
 
-      if (dashRes.status === "rejected") {
-        throw dashRes.reason;
+      try {
+        const [dashRes, storeRes, ordersRes] = await Promise.allSettled([
+          getSellerDashboard(),
+          getMyStore(),
+          getSellerOrders(),
+        ]);
+
+        const dashErr = dashRes.status === "rejected" ? dashRes.reason : null;
+        const storeErr = storeRes.status === "rejected" ? storeRes.reason : null;
+
+        if (dashErr?.response?.status === 404 || storeErr?.response?.status === 404) {
+          setMissingStore(true);
+          setDashboard(null);
+          setStoreInfo(null);
+          setRecentOrders([]);
+          return;
+        }
+
+        if (dashRes.status === "rejected") {
+          throw dashRes.reason;
+        }
+
+        const dashData = dashRes.value?.data || dashRes.value || null;
+        const storeData =
+          storeRes.status === "fulfilled"
+            ? storeRes.value?.data || storeRes.value
+            : dashData?.store || null;
+        const ordersList =
+          ordersRes.status === "fulfilled"
+            ? ordersRes.value?.data || ordersRes.value || []
+            : [];
+
+        setDashboard(dashData);
+        setStoreInfo(storeData);
+        setRecentOrders(Array.isArray(ordersList) ? ordersList.slice(0, 6) : []);
+      } catch (err) {
+        if (silent) {
+          toast.error(getErrorMessage(err, "Unable to refresh dashboard."));
+        }
+        setDashboard(DEMO_SELLER_DASHBOARD);
+        setStoreInfo({
+          name: user?.sellerProfile?.storeName || brand.defaultStoreName,
+          pickupLocation: "Academic Building 1 Lobby",
+          approvalStatus: "APPROVED",
+          isOpen: true,
+        });
+        setRecentOrders(DEMO_SELLER_DASHBOARD.recentOrders || []);
+        setUsingDemo(true);
+      } finally {
+        setLoading(false);
       }
-
-      const dashData = dashRes.value?.data || dashRes.value || null;
-      const storeData =
-        storeRes.status === "fulfilled"
-          ? storeRes.value?.data || storeRes.value
-          : dashData?.store || null;
-      const ordersList =
-        ordersRes.status === "fulfilled"
-          ? ordersRes.value?.data || ordersRes.value || []
-          : [];
-
-      setDashboard(dashData);
-      setStoreInfo(storeData);
-      setRecentOrders(Array.isArray(ordersList) ? ordersList.slice(0, 6) : []);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [isPendingApproval]);
+    },
+    [isPendingApproval, toast, user?.sellerProfile?.storeName, brand.defaultStoreName]
+  );
 
   useEffect(() => {
     loadDashboard();
@@ -134,7 +156,7 @@ export default function Dashboard() {
       }
       return;
     }
-    loadDashboard();
+    loadDashboard({ silent: true });
   };
 
   const ordersByStatus = dashboard?.ordersByStatus || {};
@@ -150,10 +172,6 @@ export default function Dashboard() {
   const lowStockThreshold = dashboard?.lowStock?.threshold ?? 5;
   const topSelling = dashboard?.topSelling || [];
 
-  const approvalStatus =
-    storeInfo?.approvalStatus || dashboard?.store?.approvalStatus || "PENDING";
-  const isOpen = storeInfo?.isOpen ?? dashboard?.store?.isOpen ?? false;
-
   return (
     <div className="flex min-h-screen bg-[#F8FAFC] dark:bg-[#0b1120] text-slate-900 dark:text-slate-100 transition-colors">
       <Sidebar />
@@ -168,7 +186,7 @@ export default function Dashboard() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-                Organization Dashboard
+                {dashboardTitle}
               </h1>
               <p className="text-sm text-slate-500 dark:text-slate-400">
                 Overview of your store sales, product approvals, stock alerts,
@@ -186,13 +204,22 @@ export default function Dashboard() {
             </button>
           </div>
 
+          {usingDemo && !loading && (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+              Showing sample store analytics because live seller dashboard data could not be loaded.
+            </div>
+          )}
+
           {loading ? (
-            <div className="bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-16 flex flex-col items-center justify-center gap-3">
-              <div className="w-8 h-8 border-4 border-slate-200 dark:border-slate-800 border-t-[#0284C7] rounded-full animate-spin" />
-              <p className="text-sm text-slate-500 dark:text-slate-400">Loading store dashboard…</p>
+            <div className="space-y-6">
+              <SkeletonKpiRow count={4} />
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <SkeletonCard />
+                <SkeletonCard />
+              </div>
             </div>
           ) : isPendingApproval ? (
-            <PendingApprovalNotice user={user} />
+            <PendingApprovalNotice user={user} settingsPath={`${basePrefix}/settings`} />
           ) : missingStore ? (
             <div className="bg-white dark:bg-slate-900/80 rounded-2xl border border-slate-200 dark:border-white/10 p-8 shadow-sm max-w-2xl">
               <div className="flex items-start gap-4">
@@ -201,16 +228,16 @@ export default function Dashboard() {
                 </div>
                 <div className="space-y-3">
                   <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                    Complete Your Organization Store Setup
+                    {brand.setupTitle}
                   </h2>
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     Your seller account is active, but you haven&apos;t registered a
-                    campus store profile yet. Set up your organization name,
+                    campus store profile yet. Set up your {brand.setupEntityNoun} name,
                     pickup location, and store bio in Account Settings to unlock
                     live dashboard metrics and product listings.
                   </p>
                   <Link
-                    to="/seller/org/settings"
+                    to={`${basePrefix}/settings`}
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold transition-colors shadow-sm"
                   >
                     <span>Set Up Store in Account Settings</span>
@@ -235,122 +262,6 @@ export default function Dashboard() {
             </div>
           ) : (
             <>
-              {/* Store Status Banner */}
-              <div className="bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 px-5 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-sky-50 dark:bg-sky-950/50 text-[#0284C7] dark:text-sky-400 flex items-center justify-center shrink-0">
-                    <Store className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                      {storeInfo?.name || dashboard?.store?.name || "Organization Store"}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      {storeInfo?.pickupLocation || "Campus Pickup Booth"}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                      approvalStatus === "VERIFIED"
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
-                        : approvalStatus === "REJECTED"
-                          ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800"
-                          : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
-                    }`}
-                  >
-                    Approval: {formatStatus(approvalStatus)}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                      isOpen
-                        ? "bg-sky-50 text-[#0284C7] border-sky-200 dark:bg-sky-950/40 dark:text-sky-400 dark:border-sky-800"
-                        : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
-                    }`}
-                  >
-                    {isOpen ? "Store Open" : "Store Closed"}
-                  </span>
-                  <Link
-                    to="/seller/org/settings"
-                    className="text-xs font-semibold text-[#0284C7] dark:text-amber-400 hover:underline ml-1"
-                  >
-                    Manage →
-                  </Link>
-                </div>
-              </div>
-
-              {/* Quick Action Shortcuts */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-                <Link
-                  to="/seller/org/products"
-                  className="flex items-center gap-3 p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/80 shadow-sm hover:border-[#0284C7] dark:hover:border-amber-400/60 hover:shadow-md transition-all group"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-sky-50 dark:bg-sky-950/50 text-[#0284C7] dark:text-sky-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <PackagePlus className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate group-hover:text-[#0284C7] dark:group-hover:text-amber-400 transition-colors">
-                      Add New Product
-                    </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      Create new listing
-                    </div>
-                  </div>
-                </Link>
-
-                <Link
-                  to="/seller/org/inventory"
-                  className="flex items-center gap-3 p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/80 shadow-sm hover:border-[#0284C7] dark:hover:border-amber-400/60 hover:shadow-md transition-all group"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <Boxes className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate group-hover:text-[#0284C7] dark:group-hover:text-amber-400 transition-colors">
-                      Manage Inventory
-                    </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      Adjust stock levels
-                    </div>
-                  </div>
-                </Link>
-
-                <Link
-                  to="/seller/org/orders"
-                  className="flex items-center gap-3 p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/80 shadow-sm hover:border-[#0284C7] dark:hover:border-amber-400/60 hover:shadow-md transition-all group"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <ClipboardList className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate group-hover:text-[#0284C7] dark:group-hover:text-amber-400 transition-colors">
-                      View Order Queue
-                    </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      {activeOrdersCount > 0 ? `${activeOrdersCount} pending orders` : "Review orders"}
-                    </div>
-                  </div>
-                </Link>
-
-                <Link
-                  to="/seller/org/analytics"
-                  className="flex items-center gap-3 p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/80 shadow-sm hover:border-[#0284C7] dark:hover:border-amber-400/60 hover:shadow-md transition-all group"
-                >
-                  <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <BarChart3 className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate group-hover:text-[#0284C7] dark:group-hover:text-amber-400 transition-colors">
-                      Sales &amp; Analytics
-                    </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      Performance reports
-                    </div>
-                  </div>
-                </Link>
-              </div>
-
               {/* 4 KPI Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white dark:bg-slate-900/80 p-5 rounded-xl border border-slate-200 dark:border-white/10 shadow-sm">
@@ -435,7 +346,7 @@ export default function Dashboard() {
                       </h2>
                     </div>
                     <Link
-                      to="/seller/org/inventory"
+                      to={`${basePrefix}/inventory`}
                       className="text-xs font-semibold text-[#0284C7] dark:text-amber-400 hover:underline"
                     >
                       Manage Inventory →
@@ -482,7 +393,7 @@ export default function Dashboard() {
                       </h2>
                     </div>
                     <Link
-                      to="/seller/org/products"
+                      to={`${basePrefix}/products`}
                       className="text-xs font-semibold text-[#0284C7] dark:text-amber-400 hover:underline"
                     >
                       View Products →
@@ -528,7 +439,7 @@ export default function Dashboard() {
                     </h2>
                   </div>
                   <Link
-                    to="/seller/org/orders"
+                    to={`${basePrefix}/orders`}
                     className="text-xs font-semibold text-[#0284C7] dark:text-amber-400 hover:underline"
                   >
                     Open Orders Portal →

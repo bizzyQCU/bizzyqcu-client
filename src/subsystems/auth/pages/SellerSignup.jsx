@@ -70,7 +70,7 @@ export default function SellerSignup() {
   }
 
   return (
-    <main className="flex-1 min-h-0 flex flex-col items-center justify-center px-4 sm:px-6 pt-16 pb-1 lg:py-2">
+    <main className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 pt-16 pb-6 lg:py-4">
       <section className="w-full max-w-[840px] mx-auto" aria-labelledby="seller-signup-title">
         <AuthCard className="!p-4 sm:!px-6 sm:!py-5" onClose={closeModal} closeLabel="Close">
           {/* Header */}
@@ -89,13 +89,6 @@ export default function SellerSignup() {
                 </Link>
               </span>
 
-            </div>
-
-            <div className="inline-flex items-center gap-2 mt-3 px-3.5 py-1 rounded-full bg-[#F4EB6C]/45 border border-[#FFD444] dark:bg-amber-500/10 dark:border-amber-400/25">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0284C7] dark:bg-amber-400" />
-              <span className="text-[10px] font-extrabold tracking-wider uppercase text-slate-900 dark:text-amber-300">
-                Select your seller type
-              </span>
             </div>
           </div>
 

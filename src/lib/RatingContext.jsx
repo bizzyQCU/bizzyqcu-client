@@ -1,14 +1,37 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import { formatAuthorShort } from "./userDisplay.js";
 
 const RatingContext = createContext(null);
+const RATINGS_STORAGE_KEY = "bizzyqcu_store_ratings_v1";
+
+function readStoredRatings() {
+  try {
+    const raw = localStorage.getItem(RATINGS_STORAGE_KEY);
+    if (!raw) return { totals: {}, reviews: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      totals: parsed?.totals && typeof parsed.totals === "object" ? parsed.totals : {},
+      reviews: parsed?.reviews && typeof parsed.reviews === "object" ? parsed.reviews : {},
+    };
+  } catch {
+    return { totals: {}, reviews: {} };
+  }
+}
 
 // Ratings and reviews come only from customers who completed an order and rated it.
 export function RatingProvider({ children }) {
   const { user } = useAuth();
-  const [data, setData] = useState({ totals: {}, reviews: {} });
+  const [data, setData] = useState(readStoredRatings);
   const authorName = formatAuthorShort(user?.fullName);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RATINGS_STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [data]);
 
   const value = useMemo(() => {
     const getRating = (name) => {

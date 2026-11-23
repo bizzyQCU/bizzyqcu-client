@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
+import { toast } from "../components/toast";
 
 const CartContext = createContext(null);
 
@@ -16,21 +17,44 @@ function readStoredCart(key) {
 }
 
 export function CartProvider({ children }) {
-  const { user } = useAuth();
-  const storageKey = user?.id ? `bizzyqcu_cart_${user.id}` : "bizzyqcu_cart_guest";
-  const [items, setItems] = useState(() => readStoredCart(storageKey));
+  const { user, isAuthenticated } = useAuth();
+  const storageKey = isAuthenticated && user?.id ? `bizzyqcu_cart_${user.id}` : null;
+  const [cartState, setCartState] = useState(() => ({
+    key: storageKey,
+    items: storageKey ? readStoredCart(storageKey) : [],
+  }));
+  const items = !storageKey
+    ? []
+    : cartState.key === storageKey
+      ? cartState.items
+      : readStoredCart(storageKey);
 
   useEffect(() => {
-    setItems(readStoredCart(storageKey));
-  }, [storageKey]);
+    if (cartState.key !== storageKey) {
+      setCartState({
+        key: storageKey,
+        items: storageKey ? readStoredCart(storageKey) : [],
+      });
+    }
+  }, [storageKey, cartState.key]);
 
   useEffect(() => {
+    if (!storageKey || cartState.key !== storageKey) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify(items));
+      localStorage.setItem(storageKey, JSON.stringify(cartState.items));
     } catch {
       // ignore storage quota errors
     }
-  }, [storageKey, items]);
+  }, [storageKey, cartState]);
+
+  const setItems = (updater) => {
+    if (!storageKey) return;
+    setCartState((prev) => {
+      const baseItems = prev.key === storageKey ? prev.items : readStoredCart(storageKey);
+      const nextItems = typeof updater === "function" ? updater(baseItems) : updater;
+      return { key: storageKey, items: nextItems };
+    });
+  };
 
   const value = useMemo(() => {
     const selected = items.filter(isChecked);
@@ -41,13 +65,26 @@ export function CartProvider({ children }) {
     const allSelected = items.length > 0 && items.every(isChecked);
 
     // Adding the same product again raises its quantity instead of adding a new line.
-    const add = (item) =>
+    const add = (item) => {
+      if (!isAuthenticated || !storageKey) return false;
       setItems((prev) => {
         const itemId = item.id || item.productId;
         const addQty = item.qty ?? item.quantity ?? 1;
+        const maxStock =
+          typeof item.stockQuantity === "number" && item.stockQuantity > 0
+            ? Math.min(99, item.stockQuantity)
+            : 99;
         const found = prev.find((i) => (i.id || i.productId) === itemId);
         if (found) {
-          const newQty = getItemQty(found) + addQty;
+          const prevStock =
+            typeof found.stockQuantity === "number" && found.stockQuantity > 0
+              ? Math.min(99, found.stockQuantity)
+              : maxStock;
+          const rawQty = getItemQty(found) + addQty;
+          const newQty = Math.min(prevStock, rawQty);
+          if (rawQty > prevStock) {
+            toast.warning(`Only ${prevStock} available in stock.`);
+          }
           return prev.map((i) =>
             (i.id || i.productId) === itemId
               ? {
@@ -62,29 +99,42 @@ export function CartProvider({ children }) {
               : i
           );
         }
+        const initialQty = Math.max(1, Math.min(maxStock, addQty));
         return [
           ...prev,
           {
             ...item,
             id: itemId,
             productId: item.productId || itemId,
-            qty: addQty,
-            quantity: addQty,
+            qty: initialQty,
+            quantity: initialQty,
             checked: true,
           },
         ];
       });
+      return true;
+    };
 
-    const setQty = (id, qty) =>
+    const setQty = (id, qty) => {
+      let cappedTo = null;
       setItems((prev) =>
         prev.map((i) => {
           if ((i.id || i.productId) === id) {
-            const clamped = Math.max(1, Math.min(99, qty));
+            const maxStock =
+              typeof i.stockQuantity === "number" && i.stockQuantity > 0
+                ? Math.min(99, i.stockQuantity)
+                : 99;
+            const clamped = Math.max(1, Math.min(maxStock, qty));
+            if (qty > maxStock) cappedTo = maxStock;
             return { ...i, qty: clamped, quantity: clamped };
           }
           return i;
         })
       );
+      if (cappedTo !== null) {
+        toast.warning(`Maximum available quantity is ${cappedTo}.`);
+      }
+    };
 
     const toggleSelected = (id) =>
       setItems((prev) =>
@@ -117,6 +167,7 @@ export function CartProvider({ children }) {
     const clear = () => setItems([]);
 
     const buyNow = (item) => {
+      if (!isAuthenticated || !storageKey) return false;
       const itemId = item.id || item.productId;
       const qty = item.qty ?? item.quantity ?? 1;
       setItems([
@@ -129,6 +180,7 @@ export function CartProvider({ children }) {
           checked: true,
         },
       ]);
+      return true;
     };
 
     return {
@@ -149,7 +201,7 @@ export function CartProvider({ children }) {
       setAllSelected,
       isChecked,
     };
-  }, [items]);
+  }, [items, isAuthenticated, storageKey]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

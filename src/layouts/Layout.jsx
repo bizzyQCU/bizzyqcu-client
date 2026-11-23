@@ -1,7 +1,8 @@
-import { useEffect } from "react";
-import { Outlet, useLocation } from "react-router-dom";
-import Navbar from "../components/Navbar.jsx";
-import Footer from "../components/Footer.jsx";
+import { useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
+import Navbar from '../components/Navbar.jsx';
+import Footer from '../components/Footer.jsx';
+import { useGlobalTheme } from '../lib/theme.js';
 
 // Scrolls to #hash targets on route change, or to top when there's no hash.
 function ScrollManager() {
@@ -11,7 +12,7 @@ function ScrollManager() {
     if (hash) {
       const el = document.querySelector(hash);
       if (el) {
-        el.scrollIntoView({ behavior: "smooth" });
+        el.scrollIntoView({ behavior: 'smooth' });
         return;
       }
     }
@@ -22,48 +23,16 @@ function ScrollManager() {
 }
 
 export default function Layout() {
-  const { pathname } = useLocation();
-
-  const isSellerMessages = pathname === "/seller/messages";
-  const isSellerOrders = pathname === "/seller/orders";
-  const isSellerAnalytics = pathname === "/seller/analytics";
-  const isSellerDashboard = pathname === "/seller/dashboard";
-  const isSellerProducts = pathname === "/seller/products";
-  const isSellerInventory = pathname === "/seller/inventory";
-  const isSellerSettings = pathname === "/seller/settings";
-
-  // Pages with their own full-page layout should not render the global Navbar or Footer.
-  const hideShell =
-    isSellerMessages ||
-    isSellerOrders ||
-    isSellerAnalytics ||
-    isSellerDashboard ||
-    isSellerProducts ||
-    isSellerInventory ||
-    isSellerSettings;
-
-  const isSellerPage =
-    isSellerOrders ||
-    isSellerAnalytics ||
-    isSellerDashboard ||
-    isSellerProducts ||
-    isSellerInventory ||
-    isSellerSettings;
+  useGlobalTheme();
 
   return (
-    <div
-      className={`min-h-screen flex flex-col ${
-        isSellerMessages
-          ? "bg-[#f1f3f6] text-slate-900"
-          : isSellerPage
-            ? "bg-[#F8FAFC]"
-            : "text-white"
-      } overflow-x-hidden`}
-    >
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0b1120] text-slate-900 dark:text-slate-100 overflow-x-clip transition-colors">
       <ScrollManager />
-      {!hideShell && <Navbar />}
-      <Outlet />
-      {!hideShell && <Footer />}
+      <Navbar sticky />
+      <div className="flex-1 flex flex-col">
+        <Outlet />
+      </div>
+      <Footer variant="compact" />
     </div>
   );
 }

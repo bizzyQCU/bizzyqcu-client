@@ -22,14 +22,14 @@ export default function StockStepper({ value, onChange, productName, changed = f
   return (
     <div
       className={`inline-flex h-[30px] items-center rounded-lg border transition
-        ${changed ? 'border-[#1a6fb5] bg-blue-50 ring-2 ring-[#1a6fb5]/15' : 'border-transparent bg-slate-100'}`}
+        ${changed ? 'border-[#0284C7] bg-sky-50 dark:bg-amber-500/15 ring-2 ring-[#0284C7]/15 dark:ring-amber-400/20' : 'border-transparent bg-slate-100 dark:bg-slate-800'}`}
     >
       <button
         type="button"
         onClick={() => onChange(value - 1)}
         disabled={disabled || isZero}
         aria-label={`Decrease stock for ${productName}`}
-        className="flex h-full w-7 items-center justify-center rounded-l-lg text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+        className="flex h-full w-7 items-center justify-center rounded-l-lg text-slate-700 dark:text-slate-200 transition hover:bg-slate-200 dark:hover:bg-slate-700 disabled:cursor-not-allowed disabled:text-slate-300 dark:disabled:text-slate-600 disabled:hover:bg-transparent"
       >
         <MinusIcon className="h-3 w-3" />
       </button>
@@ -52,8 +52,8 @@ export default function StockStepper({ value, onChange, productName, changed = f
             onChange(next);
           }
         }}
-        className={`h-full w-14 px-0 bg-transparent text-center text-[13px] font-semibold tabular-nums focus:outline-none
-          ${isZero ? 'text-red-600' : 'text-slate-900'}`}
+        className={`input-unstyled h-full w-14 px-0 bg-transparent text-center text-[13px] font-semibold tabular-nums focus:outline-none
+          ${isZero ? 'text-red-600 dark:text-rose-400' : 'text-slate-900 dark:text-slate-100'}`}
       />
 
       <button
@@ -61,7 +61,7 @@ export default function StockStepper({ value, onChange, productName, changed = f
         onClick={() => onChange(value + 1)}
         disabled={disabled || value >= MAX_STOCK}
         aria-label={`Increase stock for ${productName}`}
-        className="flex h-full w-7 items-center justify-center rounded-r-lg text-slate-700 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-300"
+        className="flex h-full w-7 items-center justify-center rounded-r-lg text-slate-700 dark:text-slate-200 transition hover:bg-slate-200 dark:hover:bg-slate-700 disabled:cursor-not-allowed disabled:text-slate-300 dark:disabled:text-slate-600"
       >
         <PlusIcon className="h-3 w-3" />
       </button>

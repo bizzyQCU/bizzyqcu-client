@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "../hooks/useAuth";
 
 export const SUPPORT = "support";
 const agentReplies = [
@@ -11,6 +12,7 @@ const timeNow = () => new Date().toLocaleTimeString([], { hour: "numeric", minut
 const MessageContext = createContext(null);
 
 export function MessageProvider({ children }) {
+  const { isAuthenticated } = useAuth();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState("list");
   const [activeId, setActiveId] = useState(SUPPORT);
@@ -31,6 +33,23 @@ export function MessageProvider({ children }) {
   const replyIndex = useRef(0);
   const [lastActive, setLastActive] = useState(() => ({ [SUPPORT]: Date.now() }));
 
+  useEffect(() => {
+    if (!isAuthenticated && open) {
+      setOpen(false);
+    }
+  }, [isAuthenticated, open]);
+
+  const setOpenGuarded = useCallback(
+    (next) => {
+      if (!isAuthenticated) {
+        setOpen(false);
+        return;
+      }
+      setOpen(next);
+    },
+    [isAuthenticated]
+  );
+
   const appendTo = useCallback((id, msg) => {
     setThreads((t) => ({ ...t, [id]: [...(t[id] ?? []), msg] }));
     setLastActive((a) => ({ ...a, [id]: Date.now() }));
@@ -42,15 +61,21 @@ export function MessageProvider({ children }) {
     [contacts, lastActive]
   );
 
-  const openChat = useCallback((id) => {
-    setActiveId(id);
-    setView("chat");
-    setOpen(true);
-  }, []);
+  const openChat = useCallback(
+    (id) => {
+      if (!isAuthenticated) return false;
+      setActiveId(id);
+      setView("chat");
+      setOpen(true);
+      return true;
+    },
+    [isAuthenticated]
+  );
 
   // Opens the chat on a seller's thread. Reuses an existing contact when the key or name matches.
   const openSeller = useCallback(
     (seller) => {
+      if (!isAuthenticated) return false;
       const existing = contacts.find((c) => c.id === seller.key || c.name === seller.name);
       const key = existing ? existing.id : seller.key;
       setContacts((list) =>
@@ -73,14 +98,16 @@ export function MessageProvider({ children }) {
             }
       );
       openChat(key);
+      return true;
     },
-    [contacts, openChat]
+    [isAuthenticated, contacts, openChat]
   );
 
   const sendText = useCallback(
     (id, text) => {
+      if (!isAuthenticated) return false;
       const clean = text.trim();
-      if (!clean) return;
+      if (!clean) return false;
       appendTo(id, { id: Date.now(), from: "me", text: clean, time: timeNow() });
       if (id === SUPPORT) {
         setTyping(true);
@@ -91,14 +118,15 @@ export function MessageProvider({ children }) {
           appendTo(SUPPORT, { id: Date.now() + 1, from: "agent", text: reply, time: timeNow() });
         }, 1200);
       }
+      return true;
     },
-    [appendTo]
+    [isAuthenticated, appendTo]
   );
 
   const value = useMemo(
     () => ({
-      open,
-      setOpen,
+      open: isAuthenticated ? open : false,
+      setOpen: setOpenGuarded,
       view,
       setView,
       activeId,
@@ -110,7 +138,7 @@ export function MessageProvider({ children }) {
       openSeller,
       sendText,
     }),
-    [open, view, activeId, sortedContacts, threads, typing, openChat, openSeller, sendText]
+    [isAuthenticated, open, setOpenGuarded, view, activeId, sortedContacts, threads, typing, openChat, openSeller, sendText]
   );
 
   return <MessageContext.Provider value={value}>{children}</MessageContext.Provider>;

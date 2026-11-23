@@ -1,42 +1,166 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Building2, RefreshCw, TrendingUp } from "lucide-react";
 import { getDemandAnalytics } from "../api";
+import { useToast } from "../../../components/toast";
+import EmptyState from "../../../components/EmptyState.jsx";
+import { SkeletonCard } from "../../../components/Skeleton.jsx";
+import { DEMO_ADMIN_DEMAND } from "../../../lib/demoData.js";
 
 export default function DemandTab() {
+  const toast = useToast();
   const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [usingDemo, setUsingDemo] = useState(false);
+
+  const loadDemand = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await getDemandAnalytics();
+      const payload = res?.data || res;
+      const topCategories = payload?.topCategories || [];
+      const ordersByCampusBuilding = payload?.ordersByCampusBuilding || [];
+      if (topCategories.length === 0 && ordersByCampusBuilding.length === 0) {
+        setData(DEMO_ADMIN_DEMAND);
+        setUsingDemo(true);
+      } else {
+        setData({ topCategories, ordersByCampusBuilding });
+        setUsingDemo(false);
+      }
+    } catch (err) {
+      setData(DEMO_ADMIN_DEMAND);
+      setUsingDemo(true);
+      toast.error(err?.apiMessage || "Could not load demand analytics. Showing sample campus trends.");
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
 
   useEffect(() => {
-    getDemandAnalytics().then((res) => {
-      if (res.success) setData(res.data);
-    });
-  }, []);
+    loadDemand();
+  }, [loadDemand]);
 
-  if (!data) return <p className="text-gray-400 animate-pulse">Loading demand trends...</p>;
+  const categories = data?.topCategories || [];
+  const buildings = data?.ordersByCampusBuilding || [];
+  const maxUnits = Math.max(1, ...categories.map((c) => Number(c.unitsSold || 0)));
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#1E293B] p-6 rounded-xl border border-gray-700 shadow-lg">
-        <h3 className="text-xl font-bold text-yellow-500 mb-4">Top Categories on Campus</h3>
-        <div className="space-y-3">
-          {data.topCategories.map((cat, index) => (
-            <div key={index} className="flex justify-between items-center bg-[#0B1120] p-3 rounded-lg">
-              <span className="font-semibold">{cat.name}</span>
-              <span className="text-gray-400">{cat.unitsSold} sold • ₱{cat.revenue}</span>
-            </div>
-          ))}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+              Campus Demand Trends
+            </h2>
+            {usingDemo && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-amber-500/15 text-[#0284C7] dark:text-amber-300 border border-sky-200 dark:border-amber-500/30">
+                Sample Trends
+              </span>
+            )}
+          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+            Identifies which product categories and QCU campus buildings generate the most orders to guide pickup booth staffing and student entrepreneur inventory planning.
+          </p>
         </div>
+
+        <button
+          type="button"
+          onClick={loadDemand}
+          disabled={loading}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 disabled:opacity-50 shrink-0"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          <span>Refresh</span>
+        </button>
       </div>
 
-      <div className="bg-[#1E293B] p-6 rounded-xl border border-gray-700 shadow-lg">
-        <h3 className="text-xl font-bold text-yellow-500 mb-4">Orders by Campus Building</h3>
-        <div className="grid grid-cols-2 gap-4">
-          {data.ordersByCampusBuilding.slice(0, 6).map((bldg, index) => (
-            <div key={index} className="bg-[#0B1120] p-3 rounded-lg flex justify-between">
-              <span>{bldg.campusBuilding || "Unknown"}</span>
-              <span className="text-yellow-500 font-bold">{bldg.orderCount} orders</span>
-            </div>
-          ))}
+      {loading ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <SkeletonCard />
+          <SkeletonCard />
         </div>
-      </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <section className="bg-white/95 dark:bg-slate-900/85 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-amber-400/15 border border-sky-200 dark:border-amber-400/30 text-[#0284C7] dark:text-amber-400 flex items-center justify-center">
+                <TrendingUp className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Top Categories on Campus</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Units sold &amp; gross sales by product category</p>
+              </div>
+            </div>
+
+            {categories.length === 0 ? (
+              <EmptyState
+                variant="analytics"
+                compact
+                title="No category sales yet"
+                description="Category demand bars will appear once student stores complete orders."
+              />
+            ) : (
+              <div className="space-y-3">
+                {categories.map((cat, idx) => (
+                  <div
+                    key={cat.name || idx}
+                    className="bg-slate-50/90 dark:bg-slate-950/70 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2"
+                  >
+                    <div className="flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm">
+                      <span className="font-bold text-slate-900 dark:text-white">{cat.name || "Uncategorized"}</span>
+                      <span className="text-slate-600 dark:text-slate-300 font-semibold">
+                        {cat.unitsSold || 0} sold • ₱{Number(cat.revenue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#0284C7] to-[#38BDF8] dark:from-amber-500 dark:to-amber-300"
+                        style={{ width: `${Math.max(6, Math.round(((cat.unitsSold || 0) / maxUnits) * 100))}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="bg-white/95 dark:bg-slate-900/85 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-sky-400/15 border border-amber-200 dark:border-sky-400/30 text-amber-600 dark:text-sky-400 flex items-center justify-center">
+                <Building2 className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Orders by QCU Campus Building</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Helps coordinate room-to-room delivery routes and pickup booths</p>
+              </div>
+            </div>
+
+            {buildings.length === 0 ? (
+              <EmptyState
+                variant="analytics"
+                compact
+                title="No building deliveries yet"
+                description="Building order distribution populates as campus orders are placed."
+              />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {buildings.slice(0, 8).map((bldg, idx) => (
+                  <div
+                    key={bldg.campusBuilding || idx}
+                    className="bg-slate-50/90 dark:bg-slate-950/70 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
+                  >
+                    <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                      {bldg.campusBuilding || "Campus Pickup"}
+                    </span>
+                    <span className="text-xs font-extrabold text-[#0284C7] dark:text-amber-300 bg-sky-50 dark:bg-amber-400/10 px-2.5 py-1 rounded-full border border-sky-200 dark:border-amber-400/25 shrink-0">
+                      {bldg.orderCount || 0} orders
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

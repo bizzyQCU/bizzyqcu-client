@@ -18,6 +18,7 @@ import {
   getProductImages,
   saveProductImages,
 } from "./productImageStorage";
+import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 
 const MAX_IMAGES = 3;
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -29,6 +30,7 @@ export default function EditProduct({
   onUpdateProduct,
   onCancel,
 }) {
+  const brand = useSellerBrand();
   const availableCategories =
     categories && categories.length > 0 ? categories : DEFAULT_CATEGORIES;
 
@@ -329,7 +331,7 @@ export default function EditProduct({
                       setFieldErrors((prev) => ({ ...prev, name: null }));
                     }
                   }}
-                  placeholder="e.g., QCU CCS Official Org Hoodie"
+                  placeholder={brand.productPlaceholder}
                   maxLength={100}
                   className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all ${
                     fieldErrors.name
