@@ -109,6 +109,12 @@ export default function VerificationTab() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, totalPages: 1 });
+  const [queueCounts, setQueueCounts] = useState({
+    user: 0,
+    seller: 0,
+    store: 0,
+    product: 0,
+  });
 
   const [inspectModal, setInspectModal] = useState(null);
   const [rejectionModal, setRejectionModal] = useState(null);
@@ -118,14 +124,45 @@ export default function VerificationTab() {
   const [processingId, setProcessingId] = useState(null);
   const [confirmApprove, setConfirmApprove] = useState(null);
 
+  const loadQueueCounts = useCallback(async () => {
+    const results = await Promise.allSettled(
+      QUEUE_TABS.map((tab) => getPendingVerifications({ type: tab.id, page: 1, limit: 1 }))
+    );
+    setQueueCounts((prev) => {
+      const next = { ...prev };
+      QUEUE_TABS.forEach((tab, idx) => {
+        const result = results[idx];
+        if (result.status === "fulfilled") {
+          const payload = result.value || {};
+          const rows = payload.items || payload.data || [];
+          next[tab.id] = Number(
+            payload.pagination?.total ?? (Array.isArray(rows) ? rows.length : 0)
+          );
+        }
+      });
+      return next;
+    });
+  }, []);
+
   const loadQueue = useCallback(
     async (queueType = activeQueue, page = 1, { background = false } = {}) => {
       if (!background) setLoading(true);
       try {
         const res = await getPendingVerifications({ type: queueType, page, limit: 12 });
         const rows = res.items || res.data || [];
-        setItems(Array.isArray(rows) ? rows : []);
-        setPagination(res.pagination || { page, limit: 12, total: rows.length, totalPages: 1 });
+        const safeRows = Array.isArray(rows) ? rows : [];
+        const nextPagination = res.pagination || {
+          page,
+          limit: 12,
+          total: safeRows.length,
+          totalPages: 1,
+        };
+        setItems(safeRows);
+        setPagination(nextPagination);
+        setQueueCounts((prev) => ({
+          ...prev,
+          [queueType]: Number(nextPagination.total ?? safeRows.length),
+        }));
       } catch (err) {
         if (!background) {
           setItems([]);
@@ -140,12 +177,19 @@ export default function VerificationTab() {
   );
 
   useEffect(() => {
+    loadQueueCounts();
+  }, [loadQueueCounts]);
+
+  useEffect(() => {
     setSearchTerm("");
     loadQueue(activeQueue, 1);
   }, [activeQueue, loadQueue]);
 
   useLiveSync(
-    () => loadQueue(activeQueue, pagination.page || 1, { background: true }),
+    () => {
+      loadQueue(activeQueue, pagination.page || 1, { background: true });
+      loadQueueCounts();
+    },
     { topics: ["verifications", "products"], intervalMs: 8000 }
   );
 
@@ -200,6 +244,11 @@ export default function VerificationTab() {
         ...prev,
         total: Math.max(0, (prev.total || 1) - 1),
       }));
+      setQueueCounts((prev) => ({
+        ...prev,
+        [type]: Math.max(0, (prev[type] || 1) - 1),
+      }));
+      loadQueueCounts();
       if (inspectModal?.data?.id === id) setInspectModal(null);
       emitLiveSync("verifications", { type, id, status: "VERIFIED" });
       if (type === "product" || type === "store") {
@@ -240,6 +289,11 @@ export default function VerificationTab() {
         ...prev,
         total: Math.max(0, (prev.total || 1) - 1),
       }));
+      setQueueCounts((prev) => ({
+        ...prev,
+        [type]: Math.max(0, (prev[type] || 1) - 1),
+      }));
+      loadQueueCounts();
       if (inspectModal?.data?.id === id) setInspectModal(null);
       setRejectionModal(null);
       emitLiveSync("verifications", { type, id, status: "REJECTED" });
@@ -303,36 +357,18 @@ export default function VerificationTab() {
         onCancel={() => setConfirmApprove(null)}
         onConfirm={() => confirmApprove && handleApprove(confirmApprove.id, confirmApprove.type)}
       />
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Verification Queue &amp; Document Inspection
-            </h2>
-          </div>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Inspect QCU student/faculty IDs, live camera selfies, seller endorsements, store profiles, and product listings under RA 10173.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => loadQueue(activeQueue, pagination.page || 1)}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors disabled:opacity-50 shrink-0"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-          <span>Refresh Queue</span>
-        </button>
-      </div>
-
-      {/* Category Tabs + Search */}
+      {/* Filter, Search & Refresh Toolbar */}
       <div className="bg-white/95 dark:bg-slate-900/85 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap" role="tablist" aria-label="Verification queues">
+        <div
+          className="flex items-center gap-1.5 flex-wrap"
+          role="tablist"
+          aria-label="Verification queues"
+        >
           {QUEUE_TABS.map((tab) => {
-            const IconComp = tab.icon;
             const isActive = activeQueue === tab.id;
+            const count = isActive
+              ? (pagination.total ?? queueCounts[tab.id] ?? items.length)
+              : (queueCounts[tab.id] ?? 0);
             return (
               <button
                 key={tab.id}
@@ -340,44 +376,64 @@ export default function VerificationTab() {
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => setActiveQueue(tab.id)}
-                className={`px-4 py-2 rounded-full text-xs font-extrabold transition-all flex items-center gap-2 ${
+                className={`whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-extrabold transition-colors inline-flex items-center gap-1.5 ${
                   isActive
                     ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
                     : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-700 hover:text-[#0369A1] dark:hover:text-white"
                 }`}
               >
-                <IconComp className="w-4 h-4" aria-hidden="true" />
                 <span>{tab.label}</span>
-                {isActive && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-white/20 dark:bg-slate-950 text-white dark:text-amber-300 font-mono font-bold">
-                    {pagination.total || items.length}
-                  </span>
-                )}
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none font-mono font-bold transition-colors ${
+                    isActive
+                      ? "bg-white/20 dark:bg-slate-950 text-white dark:text-amber-300"
+                      : count > 0
+                        ? "bg-[#0284C7]/15 dark:bg-amber-400/20 text-[#0369A1] dark:text-amber-300"
+                        : "bg-slate-200/80 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
+                  }`}
+                >
+                  {count}
+                </span>
               </button>
             );
           })}
         </div>
 
-        <div className="relative min-w-[240px] lg:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-          <input
-            type="text"
-            aria-label="Search pending verification items"
-            placeholder="Search name, QCU ID, store…"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-slate-50 dark:bg-slate-950/80 text-sm text-slate-900 dark:text-white placeholder-slate-400 pl-9 pr-9 py-2 rounded-full border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setSearchTerm("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="relative flex-1 lg:w-56 xl:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+            <input
+              type="text"
+              aria-label="Search pending verification items"
+              placeholder="Search name, QCU ID, store…"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full bg-slate-50 dark:bg-slate-950/80 text-sm text-slate-900 dark:text-white placeholder-slate-400 pl-9 pr-9 py-2 rounded-full border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400 focus:ring-2 focus:ring-[#0284C7]/20 dark:focus:ring-amber-400/20"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchTerm("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              loadQueue(activeQueue, pagination.page || 1);
+              loadQueueCounts();
+            }}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+            <span>Refresh</span>
+          </button>
         </div>
       </div>
 

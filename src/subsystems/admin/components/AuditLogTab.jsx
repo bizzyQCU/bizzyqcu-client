@@ -166,60 +166,45 @@ export default function AuditLogTab() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              {activeView === "audit" ? "System Activity Audit Trail" : "Payment & Webhook Ledger"}
-            </h2>
-          </div>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            {activeView === "audit"
-              ? "Read-only governance log tracking identity reviews, dispute resolutions, and security actions."
-              : "Monitors PayMongo GCash checkout intents, webhook settlement confirmations, and cash orders."}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-full border border-slate-200 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => setActiveView("audit")}
-              className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-all inline-flex items-center gap-2 ${
-                activeView === "audit"
-                  ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
-                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <ScrollText className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Audit Logs</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView("transactions")}
-              className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-all inline-flex items-center gap-2 ${
-                activeView === "transactions"
-                  ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
-                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Transactions &amp; PayMongo</span>
-            </button>
-          </div>
-
+    <div className="space-y-4">
+      {/* View Switcher & Refresh */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1 bg-white dark:bg-slate-900 p-1 rounded-full border border-slate-200 dark:border-slate-800 shadow-sm">
           <button
             type="button"
-            onClick={() => (activeView === "audit" ? fetchAuditLogs(auditPagination.page) : fetchTransactions(txPagination.page))}
-            disabled={loadingLogs || loadingTx}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 disabled:opacity-50"
+            onClick={() => setActiveView("audit")}
+            className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-all inline-flex items-center gap-2 ${
+              activeView === "audit"
+                ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingLogs || loadingTx ? "animate-spin" : ""}`} aria-hidden="true" />
-            <span>Refresh</span>
+            <ScrollText className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Audit Logs</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView("transactions")}
+            className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-all inline-flex items-center gap-2 ${
+              activeView === "transactions"
+                ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Transactions &amp; PayMongo</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => (activeView === "audit" ? fetchAuditLogs(auditPagination.page) : fetchTransactions(txPagination.page))}
+          disabled={loadingLogs || loadingTx}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 shadow-sm disabled:opacity-50"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loadingLogs || loadingTx ? "animate-spin" : ""}`} aria-hidden="true" />
+          <span>Refresh</span>
+        </button>
       </div>
 
       {/* Audit Logs View */}

@@ -55,50 +55,39 @@ export default function AnalyticsTab() {
   }, [pageStats.pages]);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-            Page &amp; Platform Analytics
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Monitor storefront page traffic, visitor devices, route engagement, and campus-wide marketplace volume.
-          </p>
+    <div className="space-y-5">
+      {/* Range & Refresh Controls */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="inline-flex rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 shadow-sm">
+          {[
+            { days: 7, label: "7D" },
+            { days: 30, label: "30D" },
+            { days: 0, label: "All Time" },
+          ].map((opt) => (
+            <button
+              key={opt.days}
+              type="button"
+              onClick={() => setRangeDays(opt.days)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-colors ${
+                rangeDays === opt.days
+                  ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
+                  : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="inline-flex rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 p-1">
-            {[
-              { days: 7, label: "7D" },
-              { days: 30, label: "30D" },
-              { days: 0, label: "All Time" },
-            ].map((opt) => (
-              <button
-                key={opt.days}
-                type="button"
-                onClick={() => setRangeDays(opt.days)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-colors ${
-                  rangeDays === opt.days
-                    ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
-                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={loadAnalytics}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            <span>Refresh</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={loadAnalytics}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 shadow-sm disabled:opacity-50"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          <span>Refresh</span>
+        </button>
       </div>
 
       {/* Web Traffic KPIs */}

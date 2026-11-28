@@ -43,24 +43,13 @@ export default function DemandTab() {
   const maxUnits = Math.max(1, ...categories.map((c) => Number(c.unitsSold || 0)));
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Campus Demand Trends
-            </h2>
-          </div>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Identifies which product categories and QCU campus buildings generate the most orders to guide pickup booth staffing and student entrepreneur inventory planning.
-          </p>
-        </div>
-
+    <div className="space-y-5">
+      <div className="flex items-center justify-end">
         <button
           type="button"
           onClick={loadDemand}
           disabled={loading}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 disabled:opacity-50 shrink-0"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 shadow-sm disabled:opacity-50 shrink-0"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           <span>Refresh</span>
