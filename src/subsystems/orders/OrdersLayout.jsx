@@ -50,7 +50,7 @@ export default function OrdersLayout() {
   const mobile = useIsMobile()
   const { open: chatOpen } = useMessages()
   const covered = /^\/(cart|messages)/.test(pathname)
-  const fullScreen = /^\/(stores|cart|checkout|payment|orders\/|messages)/.test(pathname)
+  const fullScreen = /^\/(stores\/|cart|checkout|payment|orders\/|messages)/.test(pathname)
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [categoriesOpen, setCategoriesOpen] = useState(false)
@@ -102,7 +102,7 @@ export default function OrdersLayout() {
   const handleSearchSubmit = (e) => {
     e.preventDefault()
     const q = navSearch.trim()
-    if (pathname.startsWith('/marketplace')) {
+    if (pathname.startsWith('/marketplace') || pathname === '/stores') {
       const next = new URLSearchParams(searchParams)
       if (q) next.set('search', q)
       else next.delete('search')
@@ -114,7 +114,7 @@ export default function OrdersLayout() {
 
   const clearSearch = () => {
     setNavSearch('')
-    if (pathname.startsWith('/marketplace')) {
+    if (pathname.startsWith('/marketplace') || pathname === '/stores') {
       const next = new URLSearchParams(searchParams)
       next.delete('search')
       setSearchParams(next, { replace: true })
@@ -338,6 +338,7 @@ export default function OrdersLayout() {
 
             <nav aria-label="Marketplace navigation" className="flex items-center gap-5 lg:gap-6 text-xs font-bold uppercase tracking-wider">
               <NavLink to="/marketplace" end className={navClass}>Marketplace</NavLink>
+              <NavLink to="/stores" className={navClass}>Sellers</NavLink>
 
               <div className="relative">
                 <button

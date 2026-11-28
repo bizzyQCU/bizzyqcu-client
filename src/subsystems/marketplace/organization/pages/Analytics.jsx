@@ -171,20 +171,27 @@ export default function Analytics() {
             <>
               <KpiRow kpis={data.kpis} critical={data.criticalStock} />
 
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                 {data.weeklySales && data.weeklySales.length > 0 ? (
                   <WeeklySalesChart
                     weeks={data.weeklySales}
                     projected={data.projectedNovember}
                   />
                 ) : (
-                  <div className="lg:col-span-8 bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6">
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
-                      Sales Breakdown
-                    </h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                      No sales recorded for this period yet.
-                    </p>
+                  <div className="lg:col-span-7 bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6 shadow-sm flex flex-col justify-between">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
+                        Weekly Sales Trajectory
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Weekly store sales trends and momentum over time
+                      </p>
+                    </div>
+                    <div className="py-10 text-center">
+                      <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                        No sales recorded for this period yet.
+                      </p>
+                    </div>
                   </div>
                 )}
                 <TopRevenueDrivers
@@ -193,17 +200,24 @@ export default function Analytics() {
                 />
               </section>
 
-              <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 pb-8">
+              <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch pb-8">
                 {data.traffic && data.traffic.channels && data.traffic.channels.length > 0 ? (
                   <TrafficChannels traffic={data.traffic} />
                 ) : (
-                  <div className="bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6">
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white mb-2">
-                      Traffic Channels
-                    </h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                      No traffic channel visits recorded for this period yet.
-                    </p>
+                  <div className="bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6 shadow-sm flex flex-col justify-between">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
+                        Primary Traffic Channels
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Visitor attribution across campus discovery channels
+                      </p>
+                    </div>
+                    <div className="py-8 text-center">
+                      <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                        No traffic channel visits recorded for this period yet.
+                      </p>
+                    </div>
                   </div>
                 )}
 

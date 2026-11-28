@@ -1,16 +1,23 @@
 import useIsMobile from "../../../../hooks/useIsMobile.js";
 import MB_MarketPage from "../MobileUI/MB_MarketPage.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Icon from "../../../../components/Icon.jsx";
 import VerifiedSeal from "../../../../components/VerifiedSeal.jsx";
+import Lightbox from "../../components/MarketPage/Lightbox.jsx";
+import { galleryFor } from "../../components/MarketPage/ProductArt.jsx";
 import { SkeletonGrid } from "../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../components/EmptyState.jsx";
 import Pagination from "../../../../components/Pagination.jsx";
 import { useToast } from "../../../../components/toast";
-import { getProducts, getStore } from "../../../marketplace/api.js";
+import { useAuth } from "../../../../hooks/useAuth";
+import { useCart } from "../../../../lib/CartContext.jsx";
+import { flyToCart } from "../../../../lib/flyToCart.js";
+import { PRODUCT_SORT } from "../../../../lib/constants.js";
+import { getProducts } from "../../../marketplace/api.js";
 import apiClient, { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
+import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
 
 const SELLER_TYPE_LABELS = {
@@ -20,47 +27,31 @@ const SELLER_TYPE_LABELS = {
 };
 const SELLER_TYPE_ENUMS = ["STUDENT_ENTERPRISE", "RECOGNIZED_ORGANIZATION", "INDEPENDENT_SELLER"];
 const ALL_CATEGORY_OPTION = [{ id: null, name: "All Categories" }];
-const PAGE_SIZE = 8;
-const storeMetaCache = new Map();
+const PAGE_SIZE = 12;
 
-function groupByStore(items, extraStoreMap = storeMetaCache) {
-  const map = new Map();
-  for (const p of items) {
-    const store = p.store || {};
-    const storeId = p.storeId || store.id;
-    if (!storeId) continue;
-    const cachedMeta = extraStoreMap.get(storeId);
-    const storeName = cachedMeta?.name || store.name || "Campus Store";
-    const bannerRaw = store.bannerUrl || cachedMeta?.bannerUrl || null;
-    const logoRaw = store.logoUrl || cachedMeta?.logoUrl || null;
-    if (!map.has(storeId)) {
-      map.set(storeId, {
-        id: storeId,
-        name: storeName,
-        description: store.description ?? cachedMeta?.description ?? "",
-        bannerUrl: bannerRaw ? resolveMediaUrl(bannerRaw) : null,
-        logoUrl: logoRaw ? resolveMediaUrl(logoRaw) : null,
-        sellerType: store.sellerProfile?.sellerType ?? store.sellerType ?? "STUDENT_ENTERPRISE",
-        pickupLocation: store.pickupLocation ?? cachedMeta?.pickupLocation ?? "QCU Campus Pickup",
-        initials: storeName
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((w) => w[0])
-          .join("")
-          .toUpperCase(),
-        products: [],
-        category: typeof p.category === "string" ? p.category : p.category?.name ?? "",
-        minPrice: Number(p.price) || 0,
-      });
-    }
-    const entry = map.get(storeId);
-    entry.products.push(p);
-    const pPrice = Number(p.price) || 0;
-    if (pPrice > 0 && (entry.minPrice === 0 || pPrice < entry.minPrice)) {
-      entry.minPrice = pPrice;
-    }
-  }
-  return Array.from(map.values());
+function ProductImage({ product, onZoom }) {
+  const [imgErr, setImgErr] = useState(false);
+  const rawFirst = Array.isArray(product.imageUrls) ? product.imageUrls[0] : null;
+  const src =
+    !imgErr && rawFirst
+      ? resolveMediaUrl(rawFirst) || rawFirst
+      : makeProductSvg(product.name, "#0F2756", "#0284C7");
+
+  return (
+    <button
+      type="button"
+      onClick={onZoom}
+      aria-label={`Preview photos of ${product.name}`}
+      className="relative block h-44 w-full overflow-hidden bg-slate-100 dark:bg-slate-800 focus:outline-none"
+    >
+      <img
+        src={src}
+        alt={product.name}
+        onError={() => setImgErr(true)}
+        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+    </button>
+  );
 }
 
 async function fetchCategories() {
@@ -69,19 +60,26 @@ async function fetchCategories() {
 }
 
 function MarketDesktop() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
+  const { isAuthenticated } = useAuth();
+  const { add } = useCart();
+
   const urlQuery = searchParams.get("search") || "";
   const urlCategory = searchParams.get("category") || "";
 
-  const [stores, setStores] = useState([]);
+  const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(ALL_CATEGORY_OPTION);
   const [selectedCategoryName, setSelectedCategoryName] = useState(urlCategory);
   const [sellerType, setSellerType] = useState(null);
+  const [sort, setSort] = useState(PRODUCT_SORT.NEWEST);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [openBadge, setOpenBadge] = useState(null);
+  const [addingId, setAddingId] = useState(null);
+  const [zoomProduct, setZoomProduct] = useState(null);
 
   useEffect(() => {
     setSelectedCategoryName(urlCategory);
@@ -109,12 +107,12 @@ function MarketDesktop() {
     );
   }, [categories, selectedCategoryName]);
 
-  const loadStores = useCallback(
+  const loadProducts = useCallback(
     async ({ silent = false, background = false } = {}) => {
       if (silent && !background) setRefreshing(true);
       else if (!silent && !background) setLoading(true);
 
-      const filters = { limit: 50 };
+      const filters = { limit: 50, sort };
       if (urlQuery) filters.search = urlQuery;
       if (activeCategoryObj?.id) {
         filters.categoryId = activeCategoryObj.id;
@@ -123,41 +121,32 @@ function MarketDesktop() {
 
       try {
         const data = await getProducts(filters);
-        const items = Array.isArray(data?.items) ? data.items : [];
+        const rawItems = Array.isArray(data?.items) ? data.items : [];
 
-        let filteredItems = items;
+        // Keep only admin-approved, available, in-stock products
+        let approved = rawItems.filter((p) => {
+          if (p.approvalStatus && p.approvalStatus !== "VERIFIED") return false;
+          if (p.isAvailable === false) return false;
+          if (typeof p.stockQuantity === "number" && p.stockQuantity <= 0) return false;
+          return true;
+        });
+
         if (selectedCategoryName && !activeCategoryObj?.id) {
           const catLower = selectedCategoryName.toLowerCase();
-          filteredItems = items.filter((p) => {
+          approved = approved.filter((p) => {
             const name = typeof p.category === "string" ? p.category : p.category?.name || "";
             return name.toLowerCase().includes(catLower);
           });
         }
 
-        const uniqueStoreIds = Array.from(
-          new Set(filteredItems.map((p) => p.storeId || p.store?.id).filter(Boolean))
-        );
-        const missingIds = uniqueStoreIds.filter((sid) => !storeMetaCache.has(sid));
-        if (missingIds.length > 0) {
-          await Promise.allSettled(
-            missingIds.map(async (sid) => {
-              const sRes = await getStore(sid);
-              const sData = sRes?.data || sRes;
-              if (sData?.id) {
-                storeMetaCache.set(sData.id, sData);
-              }
-            })
-          );
-        }
-
-        setStores(groupByStore(filteredItems));
+        setProducts(approved);
       } catch (err) {
         if (!background) {
           if (silent) {
             toast.error(getErrorMessage(err, "Could not refresh marketplace."));
           } else {
-            setStores([]);
-            toast.error(getErrorMessage(err, "Could not load marketplace listings."));
+            setProducts([]);
+            toast.error(getErrorMessage(err, "Could not load marketplace products."));
           }
         }
       } finally {
@@ -167,18 +156,15 @@ function MarketDesktop() {
         }
       }
     },
-    [urlQuery, activeCategoryObj, selectedCategoryName, sellerType, toast]
+    [urlQuery, activeCategoryObj, selectedCategoryName, sellerType, sort, toast]
   );
 
   useEffect(() => {
-    loadStores();
-  }, [loadStores]);
+    loadProducts();
+  }, [loadProducts]);
 
   useLiveSync(
-    () => {
-      storeMetaCache.clear();
-      loadStores({ silent: true, background: true });
-    },
+    () => loadProducts({ silent: true, background: true }),
     { topics: ["products", "verifications", "orders"], intervalMs: 8000 }
   );
 
@@ -195,14 +181,50 @@ function MarketDesktop() {
 
   const clearAllFilters = () => {
     setSellerType(null);
+    setSort(PRODUCT_SORT.NEWEST);
     setPage(1);
     setSearchParams({}, { replace: true });
   };
 
-  const totalPages = Math.max(1, Math.ceil(stores.length / PAGE_SIZE));
-  const paginatedStores = useMemo(
-    () => stores.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-    [stores, page]
+  const handleAddToCart = async (product, event) => {
+    if (!isAuthenticated) {
+      toast.info("Please sign in to add items to your cart.");
+      navigate("/login", { state: { from: location.pathname + location.search } });
+      return;
+    }
+
+    if (product.store?.isOpen === false) {
+      toast.warning(`${product.store?.name || "This store"} is currently closed.`);
+      return;
+    }
+
+    const triggerEl = event?.currentTarget;
+    setAddingId(product.id);
+    try {
+      const ok = await add({
+        id: product.id,
+        productId: product.id,
+        storeId: product.storeId || product.store?.id,
+        seller: product.store?.name || "Campus Store",
+        name: product.name,
+        price: Number(product.price) || 0,
+        imageUrls: product.imageUrls || [],
+        stockQuantity: product.stockQuantity,
+        qty: 1,
+      });
+      if (ok) {
+        if (triggerEl) flyToCart(triggerEl);
+        toast.success(`Added ${product.name} to cart.`);
+      }
+    } finally {
+      setAddingId(null);
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(products.length / PAGE_SIZE));
+  const paginatedProducts = useMemo(
+    () => products.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [products, page]
   );
 
   return (
@@ -213,7 +235,7 @@ function MarketDesktop() {
             Marketplace
           </h1>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Shop verified QCU student organizations, enterprises, and campus sellers
+            Browse admin-approved products from verified QCU campus sellers
           </p>
         </div>
 
@@ -236,9 +258,31 @@ function MarketDesktop() {
             </span>
           )}
 
+          <Link
+            to="/stores"
+            className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 dark:border-amber-400/40 bg-sky-50 dark:bg-amber-400/10 px-3.5 py-2 text-xs font-semibold text-[#0369A1] dark:text-amber-300 shadow-sm transition hover:bg-sky-100 dark:hover:bg-amber-400/20"
+          >
+            <Icon name="storefront" className="h-3.5 w-3.5" />
+            <span>Browse Sellers</span>
+          </Link>
+
+          <select
+            aria-label="Sort products"
+            value={sort}
+            onChange={(e) => {
+              setSort(e.target.value);
+              setPage(1);
+            }}
+            className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm focus:border-sky-500 focus:outline-none"
+          >
+            <option value={PRODUCT_SORT.NEWEST}>Newest</option>
+            <option value={PRODUCT_SORT.PRICE_ASC}>Price: Low to High</option>
+            <option value={PRODUCT_SORT.PRICE_DESC}>Price: High to Low</option>
+          </select>
+
           <button
             type="button"
-            onClick={() => loadStores({ silent: true })}
+            onClick={() => loadProducts({ silent: true })}
             disabled={loading || refreshing}
             className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm transition hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
           >
@@ -305,14 +349,14 @@ function MarketDesktop() {
         <>
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>
-              {stores.length} verified campus {stores.length === 1 ? "store" : "stores"}
+              {products.length} approved campus {products.length === 1 ? "product" : "products"} available
             </span>
           </div>
 
-          {stores.length === 0 ? (
+          {products.length === 0 ? (
             <EmptyState
               variant="search"
-              title="No stores match those filters"
+              title="No approved products match those filters"
               description="Try clearing your search term or selecting a different category or seller type."
               action={
                 <button
@@ -327,87 +371,114 @@ function MarketDesktop() {
           ) : (
             <>
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {paginatedStores.map((s) => (
-                  <article
-                    key={s.id}
-                    className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition hover:border-[#8ACFF8] dark:hover:border-amber-400/60 hover:shadow-[0_12px_24px_-4px_rgba(2,132,199,0.12)]"
-                  >
-                    <div className="relative h-28 overflow-hidden bg-[#0F2756]">
-                      {s.bannerUrl && (
-                        <img
-                          src={s.bannerUrl}
-                          alt=""
-                          className="h-full w-full object-cover opacity-85 transition duration-300 group-hover:scale-105"
-                        />
-                      )}
-                    </div>
-                    <div className="relative px-5 pb-4 pt-9 flex-1 flex flex-col">
-                      <div className="absolute -top-7 left-5 flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-4 border-white dark:border-slate-900 bg-sky-100 dark:bg-slate-800 text-sm font-bold text-sky-700 dark:text-amber-300 shadow-sm">
-                        {s.logoUrl ? (
-                          <img src={s.logoUrl} alt="" className="h-full w-full object-cover" />
-                        ) : (
-                          s.initials
-                        )}
+                {paginatedProducts.map((p) => {
+                  const storeId = p.storeId || p.store?.id;
+                  const storeName = p.store?.name || "Campus Store";
+                  const categoryName = typeof p.category === "string" ? p.category : p.category?.name || "Campus Item";
+                  const rawSellerType = p.store?.sellerProfile?.sellerType || p.store?.sellerType;
+                  const sellerTypeLabel = SELLER_TYPE_LABELS[rawSellerType] || "";
+                  const stockQty = Number(p.stockQuantity ?? 0);
+                  const isStoreClosed = p.store?.isOpen === false;
+                  const isBusy = addingId === p.id;
+
+                  return (
+                    <article
+                      key={p.id}
+                      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition hover:border-[#8ACFF8] dark:hover:border-amber-400/60 hover:shadow-[0_12px_24px_-4px_rgba(2,132,199,0.12)]"
+                    >
+                      <div className="relative">
+                        <ProductImage product={p} onZoom={() => setZoomProduct(p)} />
+                        <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-white/95 dark:bg-slate-900/90 px-2.5 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200/80 dark:border-slate-700">
+                          {categoryName}
+                        </span>
+                        <span
+                          className={`pointer-events-none absolute right-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-sm ${
+                            isStoreClosed
+                              ? "bg-slate-900/85 text-white"
+                              : stockQty <= 5
+                                ? "bg-amber-500 text-white"
+                                : "bg-emerald-600/90 text-white"
+                          }`}
+                        >
+                          {isStoreClosed
+                            ? "Store Closed"
+                            : stockQty <= 5
+                              ? `${stockQty} left`
+                              : `${stockQty} in stock`}
+                        </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-                          <Link
-                            to={`/stores/${s.id}`}
-                            className="after:absolute after:inset-0 focus:outline-none focus-visible:underline"
-                          >
-                            {s.name}
-                          </Link>
+                      <div className="flex flex-1 flex-col p-4">
+                        <h2 className="line-clamp-1 text-sm font-bold text-slate-900 dark:text-slate-100" title={p.name}>
+                          {p.name}
                         </h2>
-                        <button
-                          type="button"
-                          aria-label={`Verified seller badge for ${s.name}`}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setOpenBadge(openBadge === s.id ? null : s.id);
-                          }}
-                          className="relative z-10 flex shrink-0 items-center rounded-full p-0.5 hover:bg-slate-100 dark:hover:bg-slate-800"
-                        >
-                          <VerifiedSeal className="h-4 w-4" />
-                          {openBadge === s.id && (
-                            <span className="absolute right-0 top-6 z-20 w-44 rounded-lg bg-slate-900 dark:bg-slate-800 px-2.5 py-1.5 text-[10px] font-medium text-white shadow-xl border border-slate-700">
-                              Verified QCU campus seller
+                        <p className="mt-1 line-clamp-2 min-h-[2rem] text-xs text-slate-500 dark:text-slate-400">
+                          {p.description || "Verified campus marketplace item."}
+                        </p>
+
+                        <div className="mt-3 flex items-center justify-between gap-2 text-[11px]">
+                          {storeId ? (
+                            <Link
+                              to={`/stores/${storeId}`}
+                              className="inline-flex min-w-0 items-center gap-1 font-semibold text-[#0369A1] dark:text-sky-400 hover:underline"
+                            >
+                              <VerifiedSeal className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">{storeName}</span>
+                            </Link>
+                          ) : (
+                            <span className="inline-flex min-w-0 items-center gap-1 font-semibold text-slate-600 dark:text-slate-300">
+                              <VerifiedSeal className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">{storeName}</span>
                             </span>
                           )}
-                        </button>
-                      </div>
+                          {sellerTypeLabel && (
+                            <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                              {sellerTypeLabel}
+                            </span>
+                          )}
+                        </div>
 
-                      <p className="mt-1.5 line-clamp-2 min-h-[2.25rem] text-xs text-slate-500 dark:text-slate-400">
-                        {s.description || s.category || "Verified student store"}
-                      </p>
-
-                      <div className="mt-auto pt-4">
-                        <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          <span className="truncate pr-2">
-                            {SELLER_TYPE_LABELS[s.sellerType] ?? s.sellerType}
-                          </span>
-                          <span className="shrink-0 text-slate-800 dark:text-amber-300 font-bold">
-                            from ₱{Number(s.minPrice).toLocaleString("en-PH")}
-                          </span>
+                        <div className="mt-auto pt-4">
+                          <div className="flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
+                            <span className="text-base font-extrabold text-slate-900 dark:text-amber-300">
+                              ₱{Number(p.price || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isBusy || isStoreClosed || stockQty <= 0}
+                              onClick={(e) => handleAddToCart(p, e)}
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 px-3.5 py-1.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <Icon name="cart" className="h-3.5 w-3.5" />
+                              <span>{isBusy ? "Adding…" : "Add to Cart"}</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
 
               <Pagination
                 page={page}
                 totalPages={totalPages}
                 onPageChange={setPage}
-                totalItems={stores.length}
+                totalItems={products.length}
                 pageSize={PAGE_SIZE}
               />
             </>
           )}
         </>
       )}
+
+      <Lightbox
+        key={zoomProduct?.id}
+        open={Boolean(zoomProduct)}
+        onClose={() => setZoomProduct(null)}
+        title={zoomProduct?.name}
+        images={zoomProduct ? galleryFor(zoomProduct.id, zoomProduct.imageUrls, zoomProduct.name) : []}
+      />
     </div>
   );
 }

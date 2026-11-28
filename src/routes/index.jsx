@@ -34,6 +34,7 @@ import OrderDetailPage from '../subsystems/orders/pages/OrderPage/OrderDetailPag
 import MessagesPage from '../subsystems/orders/pages/Messages/MessagesPage.jsx';
 import OrdersLayout from '../subsystems/orders/OrdersLayout.jsx';
 import MarketPage from '../subsystems/orders/pages/MarketPage/MarketPage.jsx';
+import StoresPage from '../subsystems/orders/pages/MarketPage/StoresPage.jsx';
 import StorePage from '../subsystems/orders/pages/MarketPage/StorePage.jsx';
 import ProfilePage from '../subsystems/auth/pages/ProfilePage.jsx';
 import NotificationsPage from '../subsystems/orders/pages/Messages/NotificationsPage.jsx';
@@ -128,6 +129,7 @@ export default function AppRoutes() {
         <Route element={<OrdersLayout />}>
           <Route path="/marketplace" element={<MarketPage />} />
           <Route path="/marketplace/support" element={<ContactAdmin embedded />} />
+          <Route path="/stores" element={<StoresPage />} />
           <Route path="/stores/:id" element={<StorePage />} />
           <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
