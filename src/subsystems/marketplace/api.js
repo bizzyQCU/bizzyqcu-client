@@ -559,8 +559,7 @@ export const updateSettingField = async (type, value) => {
         case "email":
           return updateUserEmail(trimmed);
         case "contact":
-          localStorage.setItem("bizzy_contact_number", trimmed);
-          return { contact: trimmed };
+          return updateStoreSettings({ contactNumber: trimmed });
         default:
           throw new Error(`Unknown setting field type: ${type}`);
       }

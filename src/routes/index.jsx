@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Layout from '../layouts/Layout.jsx';
 import AuthLayout from '../layouts/AuthLayout.jsx';
+import { useAuth } from '../hooks/useAuth';
 import {
   LandingPage,
   Login,
@@ -76,6 +77,15 @@ function RouteTracker() {
   return null;
 }
 
+/** Prevents logged-in admins from accessing buyer or seller signup routes. */
+function DenyAdminSignup({ children }) {
+  const { isAdmin, loading } = useAuth();
+  if (!loading && isAdmin) {
+    return <Navigate to="/admin" replace />;
+  }
+  return children;
+}
+
 export default function AppRoutes() {
   return (
     <>
@@ -91,7 +101,7 @@ export default function AppRoutes() {
           <Route path="/privacy" element={<PrivacyPolicy />} />
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
+          <Route path="/signup" element={<DenyAdminSignup><Signup /></DenyAdminSignup>} />
           <Route
             path="/account"
             element={
@@ -107,11 +117,11 @@ export default function AppRoutes() {
           <Route path="/seller-auth" element={<SellerLoginForm />} />
 
           {/* Seller Signup Portal and Registration Pages */}
-          <Route path="/seller-signup" element={<SellerSignup />} />
-          <Route path="/seller-register" element={<SellerSignup />} />
-          <Route path="/seller-signup/enterprise" element={<EnterpriseSeller />} />
-          <Route path="/seller-signup/individual" element={<IndividualSeller />} />
-          <Route path="/seller-signup/organization" element={<OrganizationSeller />} />
+          <Route path="/seller-signup" element={<DenyAdminSignup><SellerSignup /></DenyAdminSignup>} />
+          <Route path="/seller-register" element={<DenyAdminSignup><SellerSignup /></DenyAdminSignup>} />
+          <Route path="/seller-signup/enterprise" element={<DenyAdminSignup><EnterpriseSeller /></DenyAdminSignup>} />
+          <Route path="/seller-signup/individual" element={<DenyAdminSignup><IndividualSeller /></DenyAdminSignup>} />
+          <Route path="/seller-signup/organization" element={<DenyAdminSignup><OrganizationSeller /></DenyAdminSignup>} />
         </Route>
 
         {/* Buyer Marketplace & Orders Shell */}

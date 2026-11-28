@@ -191,13 +191,8 @@ export function EulaModal({ open, accepted, onToggle, onClose, onConfirm }) {
       <div
         ref={modalRef}
         tabIndex={-1}
-        className="relative w-full max-w-2xl max-h-[min(680px,calc(100vh-48px))] flex flex-col overflow-hidden rounded-3xl bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-white/15 shadow-[0_20px_50px_-12px_rgba(2,132,199,0.22)] dark:shadow-modal ring-1 ring-inset ring-white dark:ring-white/10 modal-spring focus:outline-none"
+        className="relative w-full max-w-2xl max-h-[min(680px,calc(100vh-48px))] flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl modal-spring focus:outline-none"
       >
-        <div
-          aria-hidden="true"
-          className="h-[3px] dark:h-px shrink-0 bg-gradient-to-r from-[#8ACFF8] via-[#0284C7] to-[#FFD444] dark:from-transparent dark:via-amber-400/70 dark:to-transparent"
-        />
-
         {/* Modal Header */}
         <div className="shrink-0 flex items-start justify-between gap-4 border-b border-slate-200 dark:border-white/10 px-6 py-4 sm:px-7">
           <div>
@@ -272,7 +267,7 @@ export function EulaModal({ open, accepted, onToggle, onClose, onConfirm }) {
               type="button"
               disabled={!accepted}
               onClick={handleConfirmClick}
-              className="px-5 py-2.5 rounded-xl font-extrabold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:hover:from-amber-300 dark:hover:via-amber-400 dark:hover:to-amber-500 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-lg dark:shadow-amber-500/25 transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+              className="px-5 py-2.5 rounded-xl font-extrabold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
             >
               I Agree &amp; Continue
             </button>
@@ -333,7 +328,7 @@ export function EulaConsentField({ id = 'eula-consent', accepted, error, disable
           >
             Privacy Policy
           </Link>
-          <span className="text-[#0284C7] dark:text-amber-400 font-bold ml-0.5" aria-hidden="true">*</span>
+          <span className="text-red-500 dark:text-red-400 font-bold ml-0.5" aria-hidden="true">*</span>
         </span>
       </div>
       {error && (

@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom';
 import darkLogoImage from '../subsystems/auth/assets/bizzyqcu-logo.png';
+import { useAuth } from '../hooks/useAuth';
 
 export default function Footer({ textClassName = 'text-slate-500 dark:text-slate-400', variant = 'compact' }) {
+  const { isAdmin } = useAuth();
   const year = new Date().getFullYear();
 
   if (variant === 'full') {
@@ -27,7 +29,9 @@ export default function Footer({ textClassName = 'text-slate-500 dark:text-slate
                 <li><Link to="/marketplace" className="hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors">Browse Marketplace</Link></li>
                 <li><Link to="/#products" className="hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors">Campus Categories</Link></li>
                 <li><Link to="/orders" className="hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors">Track Your Orders</Link></li>
-                <li><Link to="/signup" className="hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors">Create Buyer Account</Link></li>
+                {!isAdmin && (
+                  <li><Link to="/signup" className="hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors">Create Buyer Account</Link></li>
+                )}
               </ul>
             </div>
 
@@ -36,7 +40,9 @@ export default function Footer({ textClassName = 'text-slate-500 dark:text-slate
                 Sell at QCU
               </h3>
               <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
-                <li><Link to="/seller-signup" className="hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors">Apply as a Seller</Link></li>
+                {!isAdmin && (
+                  <li><Link to="/seller-signup" className="hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors">Apply as a Seller</Link></li>
+                )}
                 <li><Link to="/seller-login-form" className="hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors">Seller Portal Sign In</Link></li>
                 <li><Link to="/#enterprises" className="hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors">Seller Tiers</Link></li>
                 <li><Link to="/#how-it-works" className="hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors">How It Works</Link></li>

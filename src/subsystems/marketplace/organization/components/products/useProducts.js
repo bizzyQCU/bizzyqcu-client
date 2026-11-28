@@ -11,25 +11,13 @@ import {
   getErrorMessage,
 } from "../../../api";
 import { toast } from "../../../../../components/toast";
-import { DEMO_PRODUCTS } from "../../../../../lib/demoData.js";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
-import {
-  deleteProductImages,
-  getProductImages,
-  saveProductImages,
-} from "./productImageStorage";
-
-export const DEFAULT_CATEGORIES = [
-  { id: "cat-apparel", name: "Apparel & Uniforms" },
-  { id: "cat-stationery", name: "Academic Stationery" },
-  { id: "cat-food", name: "Food & Beverages" },
-  { id: "cat-tech", name: "Tech & Accessories" },
-  { id: "cat-events", name: "Event Tickets & Merch" },
-];
-
-export const MOCK_CATEGORIES = DEFAULT_CATEGORIES;
+import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
+import { emitLiveSync } from "../../../../../lib/liveSync.js";
+import useLiveSync from "../../../../../hooks/useLiveSync.js";
 
 const PAGE_SIZE = 9;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Normalises a raw product returned from the server into standard UI fields.
@@ -54,10 +42,38 @@ function normaliseProduct(raw) {
   };
 }
 
+function isAcceptedBackendImageUrl(url) {
+  if (typeof url !== "string") return false;
+  const trimmed = url.trim();
+  return (
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("data:image/")
+  );
+}
+
+function normaliseBackendImageUrl(url) {
+  if (typeof url !== "string") return "";
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith("blob:")) return "";
+  if (isAcceptedBackendImageUrl(trimmed)) return trimmed;
+  const resolved = resolveMediaUrl(trimmed);
+  return isAcceptedBackendImageUrl(resolved) ? resolved : "";
+}
+
+function extractUploadedUrls(uploadRes) {
+  const rawList =
+    (Array.isArray(uploadRes?.urls) && uploadRes.urls) ||
+    (Array.isArray(uploadRes?.data) && uploadRes.data.map((d) => (typeof d === "string" ? d : d?.url))) ||
+    (uploadRes?.url ? [uploadRes.url] : []);
+
+  return rawList.map(normaliseBackendImageUrl).filter(Boolean);
+}
+
 export function useProducts() {
   const brand = useSellerBrand();
   const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [categories, setCategories] = useState([]);
   const [storeInfo, setStoreInfo] = useState({
     id: null,
     name: brand.defaultStoreName,
@@ -69,24 +85,16 @@ export function useProducts() {
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
 
-  // Search input state
   const [searchTerm, setSearchTerm] = useState("");
-
-  // Filter groups state:
   const [appliedFilters, setAppliedFilters] = useState({
     categories: [],
     approvalStatuses: [],
     availabilities: [],
     stockLevels: [],
   });
-
-  // Sorting state: 'newest' | 'oldest' | 'price_asc' | 'price_desc'
   const [sortBy, setSortBy] = useState("newest");
-
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
-  // 1. Fetch Store Info from backend (GET /marketplace/stores/me)
   const fetchStoreInfo = useCallback(async () => {
     try {
       const res = await getMyStore();
@@ -99,82 +107,66 @@ export function useProducts() {
         });
         return store;
       }
-    } catch (err) {
-      console.warn("Could not fetch seller store profile from backend:", err);
+    } catch {
+      // Unregistered or pending store handled cleanly by storeInfo check on create
     }
     return null;
   }, [brand.defaultStoreName, brand.defaultPickupLocation]);
 
-  // 2. Fetch Categories from backend (GET /marketplace/categories)
   const fetchCategories = useCallback(async () => {
     try {
       const res = await getCategories();
       const list = res?.data || res;
       if (Array.isArray(list) && list.length > 0) {
         setCategories(list);
+        return list;
       }
-    } catch (err) {
-      console.warn("Could not fetch categories from backend:", err);
+    } catch {
+      // Keep existing categories if request fails
     }
+    return [];
   }, []);
 
-  // 3. Fetch Seller's Products from backend (GET /marketplace/seller/products)
-  const fetchProducts = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchProducts = useCallback(async ({ silent = false, background = false } = {}) => {
+    if (!silent && !background) {
+      setLoading(true);
+    }
+    if (!background) {
+      setError(null);
+    }
     try {
       const res = await getSellerProducts({ limit: 100 });
       const rawList = res?.items || res?.data || [];
       const normalised = (Array.isArray(rawList) ? rawList : [])
         .map(normaliseProduct)
         .filter(Boolean);
-
-      // Hydrate local images from IndexedDB if stored
-      const hydrated = await Promise.all(
-        normalised.map(async (prod) => {
-          try {
-            const stored = await getProductImages(prod.id);
-            if (stored && stored.length > 0) {
-              const urls = stored.map((img) => img.url).filter(Boolean);
-              if (urls.length > 0) {
-                return { ...prod, imageUrls: urls };
-              }
-            }
-          } catch (e) {
-            console.warn("IndexedDB hydration error:", e);
-          }
-          return prod;
-        })
-      );
-
-      setProducts(hydrated);
+      setProducts(normalised);
+      setError(null);
     } catch (err) {
-      console.warn("Failed to fetch seller products from backend:", err);
-      const msg = getErrorMessage(err, "Unable to fetch live seller products.");
-      setError(msg);
-      toast.error(msg);
-      setProducts(
-        DEMO_PRODUCTS.map((p) =>
-          normaliseProduct({
-            ...p,
-            categoryName: p.category,
-            approvalStatus: "APPROVED",
-          })
-        )
-      );
+      if (!background) {
+        const msg = getErrorMessage(err, "Unable to fetch seller products.");
+        setError(msg);
+        toast.error(msg);
+      }
     } finally {
-      setLoading(false);
+      if (!silent && !background) {
+        setLoading(false);
+      }
     }
   }, []);
 
-  // Initial load
   useEffect(() => {
     fetchStoreInfo();
     fetchCategories();
     fetchProducts();
   }, [fetchStoreInfo, fetchCategories, fetchProducts]);
 
-  // Dynamic Overview Cards Metrics calculated from current backend product data
+  // Real-time sync when admin approves/rejects products or buyer orders change stock
+  useLiveSync(
+    () => fetchProducts({ silent: true, background: true }),
+    { topics: ["products", "verifications", "orders"], intervalMs: 8000 }
+  );
+
   const metrics = useMemo(() => {
     const total = products.length;
     const active = products.filter(
@@ -183,30 +175,19 @@ export function useProducts() {
         (p.approvalStatus === "APPROVED" || p.approvalStatus === "VERIFIED")
     ).length;
     const pending = products.filter((p) => p.approvalStatus === "PENDING").length;
-    const stockAlerts = products.filter(
-      (p) => Number(p.stockQuantity) <= 5
-    ).length;
+    const stockAlerts = products.filter((p) => Number(p.stockQuantity) <= 5).length;
 
-    return {
-      total,
-      active,
-      pending,
-      stockAlerts,
-    };
+    return { total, active, pending, stockAlerts };
   }, [products]);
 
-  // Combined search, multi-filter, and sorting logic
   const filteredProducts = useMemo(() => {
     return products
       .filter((product) => {
-        // 1. Search by product name (case-insensitive)
         if (searchTerm.trim()) {
           const query = searchTerm.trim().toLowerCase();
-          const match = product.name?.toLowerCase().includes(query);
-          if (!match) return false;
+          if (!product.name?.toLowerCase().includes(query)) return false;
         }
 
-        // 2. PRODUCT CATEGORY filter (OR within group, AND across groups)
         if (appliedFilters.categories.length > 0) {
           const matchCat =
             appliedFilters.categories.includes(product.categoryId) ||
@@ -214,7 +195,6 @@ export function useProducts() {
           if (!matchCat) return false;
         }
 
-        // 3. APPROVAL STATUS filter (OR within group)
         if (appliedFilters.approvalStatuses.length > 0) {
           const matchStatus = appliedFilters.approvalStatuses.some((st) => {
             if (st === "APPROVED" || st === "VERIFIED") {
@@ -228,7 +208,6 @@ export function useProducts() {
           if (!matchStatus) return false;
         }
 
-        // 4. AVAILABILITY filter (OR within group)
         if (appliedFilters.availabilities.length > 0) {
           const matchAvail = appliedFilters.availabilities.some((av) => {
             if (av === "AVAILABLE") return product.isAvailable === true;
@@ -238,8 +217,6 @@ export function useProducts() {
           if (!matchAvail) return false;
         }
 
-        // 5. STOCK LEVEL filter (OR within group)
-        // In Stock: > 5, Low Stock: 1 to 5, Out of Stock: 0
         if (appliedFilters.stockLevels.length > 0) {
           const qty = Number(product.stockQuantity) || 0;
           const matchStock = appliedFilters.stockLevels.some((lvl) => {
@@ -254,50 +231,38 @@ export function useProducts() {
         return true;
       })
       .sort((a, b) => {
-        if (sortBy === "newest") {
-          return new Date(b.createdAt) - new Date(a.createdAt);
-        }
-        if (sortBy === "oldest") {
-          return new Date(a.createdAt) - new Date(b.createdAt);
-        }
-        if (sortBy === "price_asc") {
-          return Number(a.price) - Number(b.price);
-        }
-        if (sortBy === "price_desc") {
-          return Number(b.price) - Number(a.price);
-        }
+        if (sortBy === "newest") return new Date(b.createdAt) - new Date(a.createdAt);
+        if (sortBy === "oldest") return new Date(a.createdAt) - new Date(b.createdAt);
+        if (sortBy === "price_asc") return Number(a.price) - Number(b.price);
+        if (sortBy === "price_desc") return Number(b.price) - Number(a.price);
         return 0;
       });
   }, [products, searchTerm, appliedFilters, sortBy]);
 
-  // Dynamic pagination calculation
   const totalItems = filteredProducts.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const safePage = Math.min(Math.max(1, currentPage), totalPages);
-
   const startIndex = (safePage - 1) * PAGE_SIZE;
   const endIndex = Math.min(startIndex + PAGE_SIZE, totalItems);
-  const paginatedProducts = useMemo(() => {
-    return filteredProducts.slice(startIndex, endIndex);
-  }, [filteredProducts, startIndex, endIndex]);
+  const paginatedProducts = useMemo(
+    () => filteredProducts.slice(startIndex, endIndex),
+    [filteredProducts, startIndex, endIndex]
+  );
 
-  // Total active filter count for badge
-  const activeFiltersCount = useMemo(() => {
-    return (
+  const activeFiltersCount = useMemo(
+    () =>
       appliedFilters.categories.length +
       appliedFilters.approvalStatuses.length +
       appliedFilters.availabilities.length +
-      appliedFilters.stockLevels.length
-    );
-  }, [appliedFilters]);
+      appliedFilters.stockLevels.length,
+    [appliedFilters]
+  );
 
-  // Update applied filters
   const applyFilters = useCallback((newFilters) => {
     setAppliedFilters(newFilters);
     setCurrentPage(1);
   }, []);
 
-  // Clear all filters and search
   const clearAllFilters = useCallback(() => {
     setSearchTerm("");
     setAppliedFilters({
@@ -310,7 +275,6 @@ export function useProducts() {
     setCurrentPage(1);
   }, []);
 
-  // Reset page when search or sort changes so results never strand on an empty page
   const handleSetSearchTerm = useCallback((val) => {
     setSearchTerm(val);
     setCurrentPage(1);
@@ -321,7 +285,6 @@ export function useProducts() {
     setCurrentPage(1);
   }, []);
 
-  // Change page
   const handlePageChange = useCallback(
     (pageNumber) => {
       if (pageNumber >= 1 && pageNumber <= totalPages) {
@@ -331,60 +294,59 @@ export function useProducts() {
     [totalPages]
   );
 
-  // Add Product (calls POST /marketplace/products & persists uploaded images to IndexedDB)
+  // Add Product (uploads files to POST /upload/multiple, then calls POST /marketplace/products)
   const addProduct = useCallback(
     async (newProductData, imageFiles = []) => {
       setActionLoading(true);
       setActionError(null);
       try {
-        // 1. Ensure we have seller storeId
         let currentStoreId = storeInfo?.id;
         if (!currentStoreId) {
           const store = await fetchStoreInfo();
           currentStoreId = store?.id;
         }
-
         if (!currentStoreId) {
           throw new Error(
-            "Store profile not found. Please complete store registration before adding products."
+            "Store profile not found. Please complete store registration in Settings before adding products."
           );
         }
 
-        // 2. Upload images to backend if files were provided
+        let resolvedCategoryId = newProductData.categoryId;
+        if (!UUID_RE.test(String(resolvedCategoryId || ""))) {
+          const freshCats = categories.length > 0 ? categories : await fetchCategories();
+          const matchByName = freshCats.find(
+            (c) => c.name?.toLowerCase() === String(newProductData.categoryName || "").toLowerCase()
+          );
+          resolvedCategoryId = matchByName?.id || freshCats[0]?.id;
+        }
+        if (!UUID_RE.test(String(resolvedCategoryId || ""))) {
+          throw new Error("Product categories are still loading or unavailable. Please try again.");
+        }
+
+        const filesToUpload = Array.isArray(imageFiles)
+          ? imageFiles.filter((f) => f instanceof File || f instanceof Blob)
+          : [];
         let uploadedUrls = [];
-        if (Array.isArray(imageFiles) && imageFiles.length > 0) {
-          try {
-            const uploadRes = await uploadMultipleFiles(imageFiles, "products");
-            uploadedUrls =
-              uploadRes?.urls ||
-              uploadRes?.data?.map((d) => d.url) ||
-              [];
-          } catch (uploadErr) {
-            console.warn("Direct file upload to backend skipped or failed:", uploadErr);
+        if (filesToUpload.length > 0) {
+          const uploadRes = await uploadMultipleFiles(filesToUpload, "products");
+          uploadedUrls = extractUploadedUrls(uploadRes);
+          if (uploadedUrls.length === 0) {
+            throw new Error("Image upload succeeded without returning valid image URLs.");
           }
         }
 
-        // Determine final image URLs (backend schema requires valid URL strings)
-        let candidateUrls = uploadedUrls.filter(Boolean);
-        if (candidateUrls.length === 0 && Array.isArray(newProductData.imageUrls)) {
-          candidateUrls = newProductData.imageUrls.filter(Boolean);
-        }
-        const validHttpUrls = candidateUrls.filter(
-          (u) =>
-            typeof u === "string" &&
-            (u.startsWith("http://") || u.startsWith("https://"))
-        );
-        const fallbackPlaceholderUrl =
-          typeof window !== "undefined"
-            ? `${window.location.origin}/logo-clear.png`
-            : "http://localhost/logo-clear.png";
-        const backendImageUrls =
-          validHttpUrls.length > 0 ? validHttpUrls : [fallbackPlaceholderUrl];
+        const existingUrls = Array.isArray(newProductData.imageUrls)
+          ? newProductData.imageUrls.map(normaliseBackendImageUrl).filter(Boolean)
+          : [];
+        const backendImageUrls = uploadedUrls.length > 0 ? uploadedUrls : existingUrls;
 
-        // 3. POST /marketplace/products
+        if (backendImageUrls.length === 0) {
+          throw new Error("Please upload at least one valid product image.");
+        }
+
         const payload = {
           storeId: currentStoreId,
-          categoryId: newProductData.categoryId,
+          categoryId: resolvedCategoryId,
           name: newProductData.name.trim(),
           description: newProductData.description.trim(),
           price: parseFloat(newProductData.price),
@@ -396,34 +358,20 @@ export function useProducts() {
         const createdRaw = res?.data || res;
         const created = normaliseProduct(createdRaw);
 
-        // 4. Save actual images to IndexedDB using productImageStorage.js
-        if (newProductData.rawImages && newProductData.rawImages.length > 0) {
-          try {
-            await saveProductImages(created.id, newProductData.rawImages);
-            const localUrls = newProductData.rawImages
-              .map((img) => img.url)
-              .filter(Boolean);
-            if (localUrls.length > 0) {
-              created.imageUrls = localUrls;
-            }
-          } catch (e) {
-            console.warn("Failed to persist images to IndexedDB:", e);
-          }
-        }
-
-        // 5. If availability was set to false, call PATCH availability
         if (newProductData.isAvailable === false) {
           try {
             await setProductAvailability(created.id, false);
             created.isAvailable = false;
-          } catch (availErr) {
-            console.warn("Failed to update availability on create:", availErr);
+          } catch {
+            // Non-blocking: product was created
           }
         }
 
         setProducts((prev) => [created, ...prev]);
         setCurrentPage(1);
-        toast.success(`Added "${created.name}" to your catalog.`);
+        emitLiveSync("products", { productId: created.id });
+        emitLiveSync("verifications", { productId: created.id });
+        toast.success(`Added "${created.name}" — sent to admin for approval.`);
         return created;
       } catch (err) {
         const msg = getErrorMessage(err);
@@ -434,103 +382,100 @@ export function useProducts() {
         setActionLoading(false);
       }
     },
-    [storeInfo?.id, fetchStoreInfo]
+    [storeInfo?.id, categories, fetchStoreInfo, fetchCategories]
   );
 
-  // Edit Product (calls PATCH /marketplace/products/:id & updates IndexedDB)
+  // Edit Product (uploads any newly added files, merges with kept URLs, calls PATCH /marketplace/products/:id)
   const editProduct = useCallback(
     async (productId, updatedData, imageFiles = []) => {
       setActionLoading(true);
       setActionError(null);
       try {
-        // 1. Upload new image files if any
+        const rawImages = Array.isArray(updatedData.rawImages) ? updatedData.rawImages : [];
+        const newFileEntries = rawImages.filter((img) => img?.file instanceof File || img?.file instanceof Blob);
+        const filesToUpload =
+          newFileEntries.length > 0
+            ? newFileEntries.map((img) => img.file)
+            : Array.isArray(imageFiles)
+              ? imageFiles.filter((f) => f instanceof File || f instanceof Blob)
+              : [];
+
         let uploadedUrls = [];
-        if (Array.isArray(imageFiles) && imageFiles.length > 0) {
-          try {
-            const uploadRes = await uploadMultipleFiles(imageFiles, "products");
-            uploadedUrls =
-              uploadRes?.urls ||
-              uploadRes?.data?.map((d) => d.url) ||
-              [];
-          } catch (uploadErr) {
-            console.warn("Direct file upload to backend skipped or failed:", uploadErr);
+        if (filesToUpload.length > 0) {
+          const uploadRes = await uploadMultipleFiles(filesToUpload, "products");
+          uploadedUrls = extractUploadedUrls(uploadRes);
+          if (uploadedUrls.length === 0) {
+            throw new Error("Image upload failed to return valid image URLs.");
           }
         }
 
-        // Determine final image URLs
-        let candidateUrls = uploadedUrls.filter(Boolean);
-        if (candidateUrls.length === 0 && Array.isArray(updatedData.imageUrls)) {
-          candidateUrls = updatedData.imageUrls.filter(Boolean);
+        let mergedImageUrls = [];
+        if (rawImages.length > 0) {
+          let uploadIdx = 0;
+          mergedImageUrls = rawImages
+            .map((img) => {
+              if (img?.file instanceof File || img?.file instanceof Blob) {
+                const nextUrl = uploadedUrls[uploadIdx] || "";
+                uploadIdx += 1;
+                return nextUrl;
+              }
+              return normaliseBackendImageUrl(img?.url);
+            })
+            .filter(Boolean);
+        } else {
+          mergedImageUrls = [
+            ...uploadedUrls,
+            ...(Array.isArray(updatedData.imageUrls)
+              ? updatedData.imageUrls.map(normaliseBackendImageUrl).filter(Boolean)
+              : []),
+          ];
         }
-        const validHttpUrls = candidateUrls.filter(
-          (u) =>
-            typeof u === "string" &&
-            (u.startsWith("http://") || u.startsWith("https://"))
-        );
-        const fallbackPlaceholderUrl =
-          typeof window !== "undefined"
-            ? `${window.location.origin}/logo-clear.png`
-            : "http://localhost/logo-clear.png";
-        const backendImageUrls =
-          validHttpUrls.length > 0 ? validHttpUrls : [fallbackPlaceholderUrl];
 
-        // 2. PATCH /marketplace/products/:id
         const payload = {};
-        if (updatedData.categoryId) payload.categoryId = updatedData.categoryId;
+        if (UUID_RE.test(String(updatedData.categoryId || ""))) {
+          payload.categoryId = updatedData.categoryId;
+        }
         if (updatedData.name) payload.name = updatedData.name.trim();
-        if (updatedData.description !== undefined)
+        if (updatedData.description !== undefined) {
           payload.description = updatedData.description.trim();
-        if (updatedData.price !== undefined)
+        }
+        if (updatedData.price !== undefined) {
           payload.price = parseFloat(updatedData.price);
-        if (updatedData.stockQuantity !== undefined)
+        }
+        if (updatedData.stockQuantity !== undefined) {
           payload.stockQuantity = parseInt(updatedData.stockQuantity, 10);
-        if (backendImageUrls.length > 0) payload.imageUrls = backendImageUrls;
+        }
+        if (mergedImageUrls.length > 0) {
+          payload.imageUrls = mergedImageUrls;
+        }
 
         const res = await updateProduct(productId, payload);
         const updatedRaw = res?.data || res;
 
-        // 3. Save actual updated images to IndexedDB
-        if (updatedData.rawImages && updatedData.rawImages.length > 0) {
-          try {
-            await saveProductImages(productId, updatedData.rawImages);
-          } catch (e) {
-            console.warn("Failed to persist updated images to IndexedDB:", e);
-          }
-        }
-
-        // 4. Update availability if explicitly provided
         if (updatedData.isAvailable !== undefined) {
           try {
             await setProductAvailability(productId, Boolean(updatedData.isAvailable));
-          } catch (availErr) {
-            console.warn("Failed to update availability on edit:", availErr);
+          } catch {
+            // Availability toggle failed cleanly; core update already applied
           }
         }
 
-        // Update in local state
+        const cat = categories.find((c) => c.id === updatedRaw.categoryId || c.id === updatedData.categoryId);
+        const nextProd = normaliseProduct({
+          ...updatedRaw,
+          categoryName: cat?.name || updatedRaw.category?.name || updatedData.categoryName,
+          isAvailable:
+            updatedData.isAvailable !== undefined
+              ? Boolean(updatedData.isAvailable)
+              : updatedRaw.isAvailable,
+        });
+
         setProducts((prev) =>
-          prev.map((item) => {
-            if (item.id === productId) {
-              const cat =
-                categories.find((c) => c.id === updatedData.categoryId) ||
-                item.category;
-              return {
-                ...item,
-                ...updatedRaw,
-                categoryName: cat?.name || item.categoryName,
-                isAvailable:
-                  updatedData.isAvailable !== undefined
-                    ? Boolean(updatedData.isAvailable)
-                    : item.isAvailable,
-                imageUrls:
-                  updatedData.rawImages?.map((img) => img.url).filter(Boolean) ||
-                  item.imageUrls,
-              };
-            }
-            return item;
-          })
+          prev.map((item) => (item.id === productId ? { ...item, ...nextProd } : item))
         );
-        toast.success("Product updated.");
+        emitLiveSync("products", { productId });
+        emitLiveSync("verifications", { productId });
+        toast.success("Product updated and resubmitted for approval.");
       } catch (err) {
         const msg = getErrorMessage(err);
         setActionError(msg);
@@ -543,14 +488,15 @@ export function useProducts() {
     [categories]
   );
 
-  // Delete Product (calls DELETE /marketplace/products/:id & removes from IndexedDB)
+  // Delete Product (calls DELETE /marketplace/products/:id)
   const deleteProduct = useCallback(async (productId) => {
     setActionLoading(true);
     setActionError(null);
     try {
       await deleteSellerProduct(productId);
-      await deleteProductImages(productId);
       setProducts((prev) => prev.filter((item) => item.id !== productId));
+      emitLiveSync("products", { productId });
+      emitLiveSync("verifications", { productId });
       toast.success("Product deleted.");
     } catch (err) {
       const msg = getErrorMessage(err);
@@ -568,38 +514,26 @@ export function useProducts() {
     paginatedProducts,
     categories,
     storeInfo,
-
-    // Loading & Error states
     loading,
     error,
     actionLoading,
     actionError,
     fetchProducts,
-
-    // Overview cards metrics
     metrics,
-
-    // Search & Filter
     searchTerm,
     setSearchTerm: handleSetSearchTerm,
     appliedFilters,
     activeFiltersCount,
     applyFilters,
     clearAllFilters,
-
-    // Sorting
     sortBy,
     setSortBy: handleSetSortBy,
-
-    // Pagination
     currentPage: safePage,
     totalPages,
     totalItems,
     startIndex,
     endIndex,
     onPageChange: handlePageChange,
-
-    // Actions
     addProduct,
     editProduct,
     deleteProduct,

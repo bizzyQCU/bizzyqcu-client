@@ -24,6 +24,8 @@ import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import { getCustomerComplaints, submitCustomerComplaint } from "../api";
 import { getMyOrders } from "../../orders/api";
 import { getErrorMessage } from "../../../lib/api-client";
+import { emitLiveSync } from "../../../lib/liveSync.js";
+import useLiveSync from "../../../hooks/useLiveSync.js";
 
 const CATEGORIES = [
   { id: "DELIVERY", label: "Delivery / Pickup Issue", icon: MapPin },
@@ -78,12 +80,12 @@ export default function ContactAdmin({ embedded = false }) {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 6;
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ background = false } = {}) => {
     if (!isAuthenticated) {
       setLoadingTickets(false);
       return;
     }
-    setLoadingTickets(true);
+    if (!background) setLoadingTickets(true);
     try {
       const [ticketsRes, ordersRes] = await Promise.allSettled([
         getCustomerComplaints({ page: 1, limit: 50 }),
@@ -91,22 +93,27 @@ export default function ContactAdmin({ embedded = false }) {
       ]);
       if (ticketsRes.status === "fulfilled") {
         setMyTickets(ticketsRes.value.items || ticketsRes.value.data || []);
-      } else {
+      } else if (!background) {
         toast.error("Could not load your previous support tickets.");
       }
       if (ordersRes.status === "fulfilled") {
         setMyOrders(ordersRes.value.data || []);
       }
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      if (!background) toast.error(getErrorMessage(err));
     } finally {
-      setLoadingTickets(false);
+      if (!background) setLoadingTickets(false);
     }
   }, [isAuthenticated, toast]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useLiveSync(
+    () => loadData({ background: true }),
+    { topics: ["complaints", "orders"], intervalMs: 8000, enabled: isAuthenticated }
+  );
 
   useEffect(() => {
     if (prefilledOrderId && myOrders.length > 0) {
@@ -172,6 +179,7 @@ export default function ContactAdmin({ embedded = false }) {
       setOrderId("");
 
       await loadData();
+      emitLiveSync("complaints");
       setPage(1);
       setActiveTab("tickets");
     } catch (err) {

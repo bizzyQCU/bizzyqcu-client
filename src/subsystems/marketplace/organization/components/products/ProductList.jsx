@@ -19,10 +19,10 @@ import {
 import { SkeletonGrid } from "../../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../../components/EmptyState.jsx";
 import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
-import { makeProductSvg } from "../../../../../lib/demoData.js";
-import { DEFAULT_CATEGORIES } from "./useProducts";
+import { makeProductSvg } from "../../../../../lib/productPlaceholder.js";
 import ProductDetailsModal from "./ProductDetailsModal";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
+import ConfirmDialog from "../../../../orders/components/Dialogs/ConfirmDialog.jsx";
 
 // Helper for subtle stock level indicators and effects
 const getStockDetails = (quantity) => {
@@ -585,23 +585,27 @@ export default function ProductList({
                   Product Category
                 </span>
                 <div className="space-y-2">
-                  {(categories && categories.length > 0 ? categories : DEFAULT_CATEGORIES).map((cat) => {
-                    const isSelected = draftFilters.categories.includes(cat.id);
-                    return (
-                      <label
-                        key={cat.id}
-                        className="flex items-center space-x-3 cursor-pointer text-slate-700 hover:text-slate-900"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleFilter("categories", cat.id)}
-                          className="w-4 h-4 rounded border-slate-300 text-[#0284C7] focus:ring-sky-500 cursor-pointer"
-                        />
-                        <span>{cat.name}</span>
-                      </label>
-                    );
-                  })}
+                  {categories && categories.length > 0 ? (
+                    categories.map((cat) => {
+                      const isSelected = draftFilters.categories.includes(cat.id);
+                      return (
+                        <label
+                          key={cat.id}
+                          className="flex items-center space-x-3 cursor-pointer text-slate-700 hover:text-slate-900"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleFilter("categories", cat.id)}
+                            className="w-4 h-4 rounded border-slate-300 text-[#0284C7] focus:ring-sky-500 cursor-pointer"
+                          />
+                          <span>{cat.name}</span>
+                        </label>
+                      );
+                    })
+                  ) : (
+                    <p className="text-xs text-slate-400">No categories loaded yet.</p>
+                  )}
                 </div>
               </div>
 
@@ -726,69 +730,16 @@ export default function ProductList({
       )}
 
       {/* ================= 8. DELETE CONFIRMATION MODAL ================= */}
-      {deletingProduct && (
-        <div
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto"
-          onClick={() => setDeletingProduct(null)}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5 animate-in fade-in zoom-in-95 duration-150 my-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start space-x-4">
-              <div className="w-12 h-12 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                <Trash2 className="w-6 h-6" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-bold text-slate-900">
-                    Delete Product?
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setDeletingProduct(null)}
-                    className="text-slate-400 hover:text-slate-600 p-1 rounded-lg -mr-1 -mt-1 hover:bg-slate-100 transition-colors"
-                    title="Close"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-                  Are you sure you want to permanently delete{" "}
-                  <span className="font-semibold text-slate-900 break-words">
-                    "{deletingProduct.name}"
-                  </span>
-                  ?
-                </p>
-                <div className="mt-3 p-3 bg-amber-50/70 border border-amber-200/80 rounded-lg flex items-start space-x-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <p className="text-xs text-amber-800 leading-snug">
-                    {brand.deleteCatalogNote}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setDeletingProduct(null)}
-                className="px-4 py-2.5 border border-slate-300 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                className="flex items-center space-x-1.5 px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-semibold shadow-sm hover:shadow transition-all"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Delete Product</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(deletingProduct)}
+        title={deletingProduct ? `Delete "${deletingProduct.name}"?` : "Delete product?"}
+        message={brand.deleteCatalogNote}
+        confirmLabel="Delete Product"
+        tone="danger"
+        icon="trash"
+        onCancel={() => setDeletingProduct(null)}
+        onConfirm={handleConfirmDelete}
+      />
 
       {/* ================= 9. PRODUCT DETAILS MODAL ================= */}
       {selectedProductDetails && (

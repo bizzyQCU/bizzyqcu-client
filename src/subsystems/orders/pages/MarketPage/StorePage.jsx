@@ -19,23 +19,14 @@ import { useRatings } from "../../../../lib/RatingContext.jsx";
 import { getStore } from "../../../marketplace/api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
-import { DEMO_PRODUCTS, DEMO_STORES, makeProductSvg } from "../../../../lib/demoData.js";
+import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
+import useLiveSync from "../../../../hooks/useLiveSync.js";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
   RECOGNIZED_ORGANIZATION: "Organization",
   INDEPENDENT_SELLER: "Independent Seller",
 };
-
-function findDemoStore(id) {
-  const demo = DEMO_STORES.find((s) => s.id === id);
-  if (!demo) return null;
-  return {
-    ...demo,
-    sellerProfile: { sellerType: demo.sellerType || "STUDENT_ENTERPRISE" },
-    products: DEMO_PRODUCTS.filter((p) => p.storeId === demo.id),
-  };
-}
 
 function ProductThumb({ product, onClick }) {
   const [imgErr, setImgErr] = useState(false);
@@ -89,34 +80,25 @@ function StoreDesktop() {
   const [confirm, setConfirm] = useState(null);
 
   const loadStore = useCallback(
-    async ({ silent = false } = {}) => {
-      if (silent) setRefreshing(true);
-      else setLoading(true);
-      setError(null);
-
-      if (String(id).startsWith("demo-store-")) {
-        const demo = findDemoStore(id);
-        setStore(demo);
-        setLoading(false);
-        setRefreshing(false);
-        return;
-      }
+    async ({ silent = false, background = false } = {}) => {
+      if (silent && !background) setRefreshing(true);
+      else if (!silent && !background) setLoading(true);
+      if (!background) setError(null);
 
       try {
         const data = await getStore(id);
-        setStore(data?.data || findDemoStore(id) || null);
+        setStore(data?.data || data || null);
       } catch (err) {
-        const demo = findDemoStore(id);
-        if (demo) {
-          setStore(demo);
-        } else {
+        if (!background) {
           const msg = getErrorMessage(err, "Unable to load store.");
-          setError(msg);
           if (silent) toast.error(msg);
+          else setError(msg);
         }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (!background) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [id, toast]
@@ -125,6 +107,11 @@ function StoreDesktop() {
   useEffect(() => {
     loadStore();
   }, [loadStore]);
+
+  useLiveSync(
+    () => loadStore({ silent: true, background: true }),
+    { topics: ["products", "orders", "verifications"], intervalMs: 8000 }
+  );
 
   if (loading) {
     return (
@@ -166,6 +153,8 @@ function StoreDesktop() {
   const bannerSrc = store.bannerUrl ? resolveMediaUrl(store.bannerUrl) : null;
   const logoSrc = store.logoUrl ? resolveMediaUrl(store.logoUrl) : null;
   const products = Array.isArray(store.products) ? store.products : [];
+  const storeIsOpen = store.isOpen !== false;
+  const isPaymongoVerified = Boolean(store.sellerProfile?.isPaymongoVerified);
 
   function toCartItem(p) {
     return {
@@ -174,6 +163,8 @@ function StoreDesktop() {
       storeId: store.id,
       storeName: store.name,
       pickupLocation: store.pickupLocation || "Campus Pickup Counter",
+      isPaymongoVerified,
+      storeOpen: storeIsOpen,
       title: p.name,
       name: p.name,
       meta: typeof p.category === "string" ? p.category : p.category?.name ?? "",
@@ -193,12 +184,17 @@ function StoreDesktop() {
     openSeller({ key: `store-${store.id}`, name: store.name, initials });
   }
 
-  function handleAddToCart(p, triggerEl) {
+  async function handleAddToCart(p, triggerEl) {
     if (!isAuthenticated) {
       toast.info("Please sign in to add items to your cart.");
       return;
     }
-    if (!add(toCartItem(p))) return;
+    if (!storeIsOpen) {
+      toast.warning("This store is temporarily closed for orders.");
+      return;
+    }
+    const added = await add(toCartItem(p));
+    if (!added) return;
     flyToCart(triggerEl);
     toast.success(`Added ${p.name} to cart.`);
   }
@@ -206,6 +202,10 @@ function StoreDesktop() {
   function handleBuyNow(p) {
     if (!isAuthenticated) {
       toast.info("Please sign in to purchase items.");
+      return;
+    }
+    if (!storeIsOpen) {
+      toast.warning("This store is temporarily closed for orders.");
       return;
     }
     navigate("/checkout", {
@@ -217,6 +217,8 @@ function StoreDesktop() {
             storeId: store.id,
             storeName: store.name,
             pickupLocation: store.pickupLocation || "Campus Pickup Counter",
+            isPaymongoVerified,
+            storeOpen: storeIsOpen,
             name: p.name,
             price: parseFloat(p.price),
             quantity: 1,
@@ -251,7 +253,7 @@ function StoreDesktop() {
       </div>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
-        <div className="relative h-44 bg-gradient-to-br from-[#0F2756] via-[#103D84] to-[#0284C7] sm:h-52">
+        <div className="relative h-44 bg-[#0F2756] sm:h-52">
           {bannerSrc && (
             <img src={bannerSrc} alt="" className="h-full w-full object-cover opacity-85" />
           )}
@@ -314,6 +316,12 @@ function StoreDesktop() {
         </div>
       </section>
 
+      {!storeIsOpen && (
+        <div className="rounded-2xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 px-4 py-3 text-xs font-semibold text-rose-700 dark:text-rose-300">
+          This store is temporarily closed and not accepting new orders right now.
+        </div>
+      )}
+
       {!isAuthenticated && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
           <span>
@@ -372,8 +380,8 @@ function StoreDesktop() {
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
-                    disabled={!isAuthenticated || outOfStock}
-                    title={!isAuthenticated ? "Sign in required" : undefined}
+                    disabled={!isAuthenticated || outOfStock || !storeIsOpen}
+                    title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
                     onClick={(e) => handleAddToCart(p, e.currentTarget)}
                     className="rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                   >
@@ -381,8 +389,8 @@ function StoreDesktop() {
                   </button>
                   <button
                     type="button"
-                    disabled={!isAuthenticated || outOfStock}
-                    title={!isAuthenticated ? "Sign in required" : undefined}
+                    disabled={!isAuthenticated || outOfStock || !storeIsOpen}
+                    title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
                     onClick={() => handleBuyNow(p)}
                     className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-3.5 py-2 text-xs font-semibold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#0369A1] dark:hover:bg-amber-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                   >

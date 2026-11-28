@@ -22,6 +22,7 @@ import { useAuth } from "../../../hooks";
 import { destinationFor } from "../../auth/utils/sellerRedirect.js";
 import { useToast } from "../../../components/toast";
 import { SkeletonKpiRow, SkeletonTableRows } from "../../../components/Skeleton.jsx";
+import ConfirmDialog from "../../orders/components/Dialogs/ConfirmDialog.jsx";
 import AnalyticsTab from "../components/AnalyticsTab";
 import VerificationTab from "../components/VerificationTab";
 import ComplaintsTab from "../components/ComplaintsTab";
@@ -83,6 +84,7 @@ function BrandIdentity({ onClick, onDarkSurface = false }) {
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("complaints");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const { theme } = useGlobalTheme();
   const { user, loading, isAuthenticated, isAdmin, logout } = useAuth();
   const toast = useToast();
@@ -153,6 +155,7 @@ export default function AdminDashboard() {
   }
 
   const handleSignOut = async () => {
+    setConfirmSignOut(false);
     await logout();
     toast.info("Signed out of Administration Console.");
     navigate("/login", { replace: true });
@@ -196,6 +199,17 @@ export default function AdminDashboard() {
       data-theme={theme}
       className={`admin-shell ${theme === "dark" ? "dark " : ""}min-h-screen flex w-full text-slate-900 dark:text-white font-sans selection:bg-[#0284C7] selection:text-white dark:selection:bg-amber-400 dark:selection:text-slate-950`}
     >
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Are you sure you want to log out?"
+        message="You will be signed out of the Admin Console and will need to log in again to access administrator tools."
+        confirmLabel="Log out"
+        cancelLabel="Cancel"
+        tone="danger"
+        icon="logout"
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={handleSignOut}
+      />
       {/* Desktop Sticky Sidebar */}
       <aside className="admin-sidebar hidden lg:flex w-72 shrink-0 sticky top-0 h-screen flex-col justify-between">
         <div>
@@ -229,7 +243,7 @@ export default function AdminDashboard() {
 
           <button
             type="button"
-            onClick={handleSignOut}
+            onClick={() => setConfirmSignOut(true)}
             aria-label="Sign out of Admin Console"
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-extrabold text-white bg-white/15 hover:bg-rose-500 border border-white/25 hover:border-rose-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
@@ -275,7 +289,10 @@ export default function AdminDashboard() {
               </div>
               <button
                 type="button"
-                onClick={handleSignOut}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setConfirmSignOut(true);
+                }}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-extrabold text-white bg-white/15 hover:bg-rose-500 border border-white/25 hover:border-rose-400 transition-colors"
               >
                 <LogOut className="w-4 h-4" aria-hidden="true" />
@@ -334,7 +351,7 @@ export default function AdminDashboard() {
 
             <button
               type="button"
-              onClick={handleSignOut}
+              onClick={() => setConfirmSignOut(true)}
               aria-label="Sign out"
               className="lg:hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-xs font-bold text-rose-600 dark:text-rose-300"
             >

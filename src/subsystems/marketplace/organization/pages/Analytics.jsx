@@ -48,7 +48,7 @@ export default function Analytics() {
     end: toISODate(applied.end),
   };
 
-  const { data, loading, error, usingDemo, refresh } = useAnalytics(dateRange, brand);
+  const { data, loading, error, refresh } = useAnalytics(dateRange, brand);
   const modalOpen = dateModalOpen || exportModalOpen;
 
   const generateFullOrgReport = () => {
@@ -144,12 +144,6 @@ export default function Analytics() {
             onOpenDatePicker={() => setDateModalOpen(true)}
             onGenerateReport={generateFullOrgReport}
           />
-
-          {usingDemo && !loading && (
-            <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
-              {brand.demoAnalyticsNotice}
-            </div>
-          )}
 
           {loading ? (
             <div className="space-y-6">

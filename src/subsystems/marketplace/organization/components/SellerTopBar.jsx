@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { getSellerOrders, getSellerProducts } from '../../api'
 import { useGlobalTheme } from '../../../../lib/theme.js'
+import useLiveSync from '../../../../hooks/useLiveSync.js'
 import { useSellerBrand } from '../../shared/SellerBrandContext.jsx'
 
 const SELLER_READ_NOTIFS_KEY = 'bizzyqcu_seller_notifs_read_v1'
@@ -49,9 +50,9 @@ export default function SellerTopBar({ onMessagesClick }) {
       if (ordersRes.status === 'fulfilled') {
         const orders = ordersRes.value?.data || ordersRes.value?.items || []
         for (const o of orders) {
-          if (['PENDING_CONFIRMATION', 'PENDING_PAYMENT', 'PREPARING'].includes(o.orderStatus)) {
+          if (['PENDING_CONFIRMATION', 'PENDING_PAYMENT', 'PREPARING', 'CANCELLED'].includes(o.orderStatus)) {
             next.push({
-              id: `order-${o.id}`,
+              id: `order-${o.id}:${o.orderStatus}`,
               kind: 'order',
               title: `Order #${o.orderNumber || o.id} · ₱${Number(o.totalAmount || 0).toFixed(0)}`,
               subtitle:
@@ -59,7 +60,9 @@ export default function SellerTopBar({ onMessagesClick }) {
                   ? 'Awaiting your confirmation'
                   : o.orderStatus === 'PENDING_PAYMENT'
                     ? 'Awaiting buyer payment'
-                    : 'Currently preparing',
+                    : o.orderStatus === 'CANCELLED'
+                      ? 'Order was cancelled'
+                      : 'Currently preparing',
               to: `${basePrefix}/orders?orderId=${encodeURIComponent(o.id)}`,
             })
           }
@@ -90,6 +93,11 @@ export default function SellerTopBar({ onMessagesClick }) {
   useEffect(() => {
     loadNotifications()
   }, [loadNotifications])
+
+  useLiveSync(loadNotifications, {
+    topics: ['orders', 'products', 'messages'],
+    intervalMs: 7000,
+  })
 
   useEffect(() => {
     if (!notifOpen) return undefined

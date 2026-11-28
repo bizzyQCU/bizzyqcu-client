@@ -6,8 +6,8 @@ import EmptyState from '../../../../components/EmptyState.jsx'
 import Pagination from '../../../../components/Pagination.jsx'
 import { useToast } from '../../../../components/toast'
 import { useAuth } from '../../../../hooks/useAuth'
+import useLiveSync from '../../../../hooks/useLiveSync.js'
 import { getMyOrders } from '../../api.js'
-import { DEMO_BUYER_ORDERS } from '../../../../lib/demoData.js'
 
 const READ_NOTIFS_KEY = 'bizzyqcu_buyer_notifs_read_v1'
 const PAGE_SIZE = 10
@@ -35,7 +35,7 @@ function readStoredIds() {
 export default function NotificationsPage() {
   const navigate = useNavigate()
   const toast = useToast()
-  const { isAuthenticated, loading: authLoading } = useAuth()
+  const { isAuthenticated, isAdmin, loading: authLoading } = useAuth()
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -53,16 +53,18 @@ export default function NotificationsPage() {
   }, [])
 
   const loadNotifications = useCallback(
-    async ({ silent = false } = {}) => {
+    async ({ silent = false, background = false } = {}) => {
       if (authLoading) return
-      if (!isAuthenticated) {
+      if (!isAuthenticated || isAdmin) {
         setItems([])
         setLoading(false)
         setRefreshing(false)
         return
       }
-      if (silent) setRefreshing(true)
-      else setLoading(true)
+      if (!background) {
+        if (silent) setRefreshing(true)
+        else setLoading(true)
+      }
 
       try {
         const res = await getMyOrders()
@@ -70,7 +72,7 @@ export default function NotificationsPage() {
         const mapped = raw.map((order) => {
           const phrase = STATUS_MESSAGES[order.orderStatus] || `updated (${order.orderStatus})`
           return {
-            id: order.id,
+            id: `${order.id}:${order.orderStatus}`,
             text: `Order #${order.orderNumber} from ${order.store?.name || 'Seller'} ${phrase}.`,
             time: new Date(order.updatedAt || order.createdAt).toLocaleString(),
             to: `/orders/${order.id}`,
@@ -78,29 +80,25 @@ export default function NotificationsPage() {
         })
         setItems(mapped)
       } catch {
-        // Sample fallback when offline during QA review
-        setItems(
-          DEMO_BUYER_ORDERS.map((order) => ({
-            id: order.id,
-            text: `Order #${order.orderNumber} from ${order.store?.name || 'Seller'} ${
-              STATUS_MESSAGES[order.orderStatus] || order.orderStatus
-            }.`,
-            time: new Date(order.createdAt).toLocaleString(),
-            to: `/orders/${order.id}`,
-          }))
-        )
-        if (silent) toast.error('Could not reach live notifications; showing cached updates.')
+        if (!background && silent) toast.error('Could not reach live notifications.')
       } finally {
-        setLoading(false)
-        setRefreshing(false)
+        if (!background) {
+          setLoading(false)
+          setRefreshing(false)
+        }
       }
     },
-    [isAuthenticated, authLoading, toast]
+    [isAuthenticated, isAdmin, authLoading, toast]
   )
 
   useEffect(() => {
     loadNotifications()
   }, [loadNotifications])
+
+  useLiveSync(
+    useCallback(() => loadNotifications({ silent: true, background: true }), [loadNotifications]),
+    { topics: ['orders'], intervalMs: 6000, enabled: isAuthenticated && !isAdmin }
+  )
 
   const unread = items.filter((n) => !readIds.includes(n.id)).length
   const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE))

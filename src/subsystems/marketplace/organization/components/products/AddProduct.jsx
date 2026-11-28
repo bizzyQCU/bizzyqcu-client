@@ -12,9 +12,7 @@ import {
   Eye,
   ShieldAlert,
 } from "lucide-react";
-import { DEFAULT_CATEGORIES } from "./useProducts";
 import ProductCardPreview from "./ProductCardPreview";
-import { fileToDataUrl, saveProductImages } from "./productImageStorage";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 
 const MAX_IMAGES = 3;
@@ -27,14 +25,22 @@ export default function AddProduct({
   onCancel,
 }) {
   const brand = useSellerBrand();
-  const availableCategories =
-    categories && categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+  const availableCategories = Array.isArray(categories) ? categories : [];
 
   // Form Fields
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState(
     availableCategories[0]?.id || ""
   );
+
+  useEffect(() => {
+    if (
+      availableCategories.length > 0 &&
+      !availableCategories.some((c) => c.id === categoryId)
+    ) {
+      setCategoryId(availableCategories[0].id);
+    }
+  }, [availableCategories, categoryId]);
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [stockQuantity, setStockQuantity] = useState("1");
@@ -93,13 +99,7 @@ export default function AddProduct({
         return;
       }
 
-      // Convert to base64 Data URL for persistent preview & storage
-      let persistentUrl = "";
-      try {
-        persistentUrl = await fileToDataUrl(file);
-      } catch {
-        persistentUrl = URL.createObjectURL(file);
-      }
+      const persistentUrl = URL.createObjectURL(file);
 
       newImages.push({
         id: `img-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -325,11 +325,15 @@ export default function AddProduct({
                       : "border-slate-200"
                   }`}
                 >
-                  {availableCategories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
+                  {availableCategories.length === 0 ? (
+                    <option value="">Loading categories...</option>
+                  ) : (
+                    availableCategories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))
+                  )}
                 </select>
                 {fieldErrors.categoryId && (
                   <span className="text-xs text-rose-600 font-medium mt-1 block">

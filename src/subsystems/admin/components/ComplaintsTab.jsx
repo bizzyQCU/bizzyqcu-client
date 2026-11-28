@@ -15,7 +15,8 @@ import Pagination from "../../../components/Pagination.jsx";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import { resolveMediaUrl } from "../../../lib/mediaUrl.js";
-import { DEMO_ADMIN_COMPLAINTS } from "../../../lib/demoData.js";
+import { emitLiveSync } from "../../../lib/liveSync.js";
+import useLiveSync from "../../../hooks/useLiveSync.js";
 
 const STATUS_CONFIG = {
   OPEN: {
@@ -46,7 +47,6 @@ export default function ComplaintsTab() {
   const [summaryCounts, setSummaryCounts] = useState({ total: 0, OPEN: 0, UNDER_REVIEW: 0, RESOLVED: 0 });
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
-  const [usingDemo, setUsingDemo] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
@@ -85,8 +85,8 @@ export default function ComplaintsTab() {
   }, []);
 
   const fetchComplaintsList = useCallback(
-    async (page = 1) => {
-      setLoading(true);
+    async (page = 1, { background = false } = {}) => {
+      if (!background) setLoading(true);
       try {
         const res = await getComplaints({
           page,
@@ -95,45 +95,16 @@ export default function ComplaintsTab() {
           search: debouncedSearch || undefined,
         });
         const rows = res.items || res.data || [];
-        if (rows.length === 0 && !statusFilter && !debouncedSearch && page === 1) {
-          setComplaints(DEMO_ADMIN_COMPLAINTS);
-          setSummaryCounts({
-            total: DEMO_ADMIN_COMPLAINTS.length,
-            OPEN: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "OPEN").length,
-            UNDER_REVIEW: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "UNDER_REVIEW").length,
-            RESOLVED: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "RESOLVED").length,
-          });
-          setPagination({ page: 1, limit: 10, total: DEMO_ADMIN_COMPLAINTS.length, totalPages: 1 });
-          setUsingDemo(true);
-        } else {
-          setComplaints(rows);
-          setPagination(res.pagination || { page, limit: 10, total: rows.length, totalPages: 1 });
-          setUsingDemo(false);
-        }
+        setComplaints(Array.isArray(rows) ? rows : []);
+        setPagination(res.pagination || { page, limit: 10, total: rows.length, totalPages: 1 });
       } catch (err) {
-        toast.error(err?.apiMessage || "Could not load complaints from server. Showing sample disputes.");
-        const filteredDemo = DEMO_ADMIN_COMPLAINTS.filter((c) => {
-          const matchStatus = !statusFilter || c.status === statusFilter;
-          const q = debouncedSearch.toLowerCase();
-          const matchSearch =
-            !q ||
-            c.subject.toLowerCase().includes(q) ||
-            c.description.toLowerCase().includes(q) ||
-            c.complainant?.fullName?.toLowerCase().includes(q) ||
-            c.order?.orderNumber?.toLowerCase().includes(q);
-          return matchStatus && matchSearch;
-        });
-        setComplaints(filteredDemo);
-        setPagination({ page: 1, limit: 10, total: filteredDemo.length, totalPages: 1 });
-        setSummaryCounts({
-          total: DEMO_ADMIN_COMPLAINTS.length,
-          OPEN: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "OPEN").length,
-          UNDER_REVIEW: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "UNDER_REVIEW").length,
-          RESOLVED: DEMO_ADMIN_COMPLAINTS.filter((c) => c.status === "RESOLVED").length,
-        });
-        setUsingDemo(true);
+        if (!background) {
+          setComplaints([]);
+          setPagination({ page: 1, limit: 10, total: 0, totalPages: 1 });
+          toast.error(err?.apiMessage || "Could not load complaints from server.");
+        }
       } finally {
-        setLoading(false);
+        if (!background) setLoading(false);
       }
     },
     [statusFilter, debouncedSearch, toast]
@@ -146,6 +117,14 @@ export default function ComplaintsTab() {
   useEffect(() => {
     fetchSummaryCounts();
   }, [fetchSummaryCounts]);
+
+  useLiveSync(
+    () => {
+      fetchComplaintsList(pagination.page || 1, { background: true });
+      fetchSummaryCounts();
+    },
+    { topics: ["complaints"], intervalMs: 8000 }
+  );
 
   useEffect(() => {
     const onKey = (e) => {
@@ -177,9 +156,7 @@ export default function ComplaintsTab() {
     setSubmittingResolution(true);
     setResolutionError("");
     try {
-      if (!usingDemo) {
-        await resolveComplaint(resolvingComplaint.id, resolutionStatus, resolutionNote.trim());
-      }
+      await resolveComplaint(resolvingComplaint.id, resolutionStatus, resolutionNote.trim());
       setComplaints((prev) =>
         prev.map((c) =>
           c.id === resolvingComplaint.id
@@ -194,9 +171,10 @@ export default function ComplaintsTab() {
           adminResolutionNote: resolutionNote.trim(),
         }));
       }
+      emitLiveSync("complaints", { id: resolvingComplaint.id, status: resolutionStatus });
       toast.success(`Ticket #${resolvingComplaint.id.slice(0, 8)} updated to ${resolutionStatus.replace("_", " ")}.`);
       setResolvingComplaint(null);
-      if (!usingDemo) fetchSummaryCounts();
+      fetchSummaryCounts();
     } catch (err) {
       const msg = err?.apiMessage || err?.message || "Failed to update complaint status.";
       setResolutionError(msg);
@@ -220,11 +198,6 @@ export default function ComplaintsTab() {
             <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               Complaints &amp; Dispute Review
             </h2>
-            {usingDemo && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-amber-500/15 text-[#0284C7] dark:text-amber-300 border border-sky-200 dark:border-amber-500/30">
-                Sample Data
-              </span>
-            )}
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             Review buyer and seller disputes submitted through the Support Desk and record official resolutions.
@@ -695,7 +668,7 @@ export default function ComplaintsTab() {
                   htmlFor="admin-resolution-note"
                   className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-1.5"
                 >
-                  Admin Resolution Note <span className="text-[#0284C7] dark:text-amber-400">*</span>
+                  Admin Resolution Note <span className="text-red-500 dark:text-red-400">*</span>
                 </label>
                 <textarea
                   id="admin-resolution-note"

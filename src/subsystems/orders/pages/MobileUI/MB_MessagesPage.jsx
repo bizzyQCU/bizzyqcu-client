@@ -10,7 +10,17 @@ const filters = ["All", "Unread"];
 // Back returns to the list, then to the previous screen. Swiping from the left edge does the same.
 export default function MB_MessagesPage() {
   const navigate = useNavigate();
-  const { open, setOpen, view, activeId: openedId, contacts, threads, sendText } = useMessages();
+  const {
+    open,
+    setOpen,
+    view,
+    activeId: openedId,
+    setActiveId: setContextActiveId,
+    loadThread,
+    contacts,
+    threads,
+    sendText,
+  } = useMessages();
   const [activeId, setActiveId] = useState(open && view === "chat" ? openedId : null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All");
@@ -22,6 +32,12 @@ export default function MB_MessagesPage() {
   useEffect(() => {
     if (open) setOpen(false);
   }, [open, setOpen]);
+
+  useEffect(() => {
+    if (!activeId) return;
+    setContextActiveId(activeId);
+    loadThread?.(activeId);
+  }, [activeId, setContextActiveId, loadThread]);
 
   const contact = contacts.find((c) => c.id === activeId);
   const messages = activeId ? threads[activeId] ?? [] : [];
@@ -52,11 +68,12 @@ export default function MB_MessagesPage() {
     if (t.clientX - s.x > 70 && Math.abs(t.clientY - s.y) < 60) back();
   }
 
-  function send(e) {
+  async function send(e) {
     e.preventDefault();
     if (!draft.trim()) return;
-    sendText(activeId, draft);
+    const text = draft;
     setDraft("");
+    await sendText(activeId, text);
   }
 
   const list = contacts
@@ -79,7 +96,13 @@ export default function MB_MessagesPage() {
               <p className="text-[11px] text-slate-500 dark:text-slate-400">{contact.id === SUPPORT ? "Live agent · Online" : "Seller"}</p>
             </div>
             {contact.id !== SUPPORT && (
-              <button type="button" onClick={() => navigate("/orders")} className="text-xs font-semibold text-sky-600">View order</button>
+              <button
+                type="button"
+                onClick={() => navigate(contact.orderId ? `/orders/${contact.orderId}` : "/orders")}
+                className="text-xs font-semibold text-sky-600"
+              >
+                View order
+              </button>
             )}
           </>
         ) : (

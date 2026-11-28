@@ -117,7 +117,7 @@ export default function CameraCapture({ id, label = 'Live Selfie', capture, erro
     <div className="flex flex-col h-full">
       <p id={`${id}-label`} className="flex items-center gap-1 min-h-[16px] text-[10.5px] font-bold tracking-wider uppercase text-slate-700 dark:text-slate-300 min-w-0">
         <span className="truncate">{label}</span>
-        <span className="text-[#0284C7] dark:text-amber-400 shrink-0" aria-hidden="true">*</span>
+        <span className="text-red-500 dark:text-red-400 shrink-0" aria-hidden="true">*</span>
       </p>
       <div
         role="group"
@@ -146,7 +146,7 @@ export default function CameraCapture({ id, label = 'Live Selfie', capture, erro
                 type="button"
                 onClick={takePhoto}
                 disabled={state !== 'live'}
-                className="flex-[2] py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:hover:from-amber-300 dark:hover:to-amber-400 dark:text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                className="flex-[2] py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
               >
                 <Icon name="photo_camera" className="text-[16px]" />
                 <span>Capture</span>

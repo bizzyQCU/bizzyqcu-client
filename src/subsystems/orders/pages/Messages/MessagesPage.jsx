@@ -1,12 +1,12 @@
 import useIsMobile from "../../../../hooks/useIsMobile.js";
 import MB_MessagesPage from "../MobileUI/MB_MessagesPage.jsx";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import Icon from "../../../../components/Icon.jsx";
 import { SUPPORT, useMessages } from "../../../../lib/MessageContext.jsx";
 
 function MessagesDesktop() {
-  const { contacts, threads, sendText } = useMessages();
+  const { contacts, threads, sendText, setActiveId: setContextActiveId, loadThread } = useMessages();
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState(() => contacts[0]?.id ?? SUPPORT);
   const [draft, setDraft] = useState("");
@@ -22,11 +22,18 @@ function MessagesDesktop() {
   const active = contacts.find((c) => c.id === activeId) ?? contacts[0];
   const messages = active ? threads[active.id] ?? [] : [];
 
-  function send(e) {
+  useEffect(() => {
+    if (!active?.id) return;
+    setContextActiveId(active.id);
+    loadThread?.(active.id);
+  }, [active?.id, setContextActiveId, loadThread]);
+
+  async function send(e) {
     e.preventDefault();
     if (!active || !draft.trim()) return;
-    sendText(active.id, draft);
+    const text = draft;
     setDraft("");
+    await sendText(active.id, text);
   }
 
   return (
@@ -122,8 +129,11 @@ function MessagesDesktop() {
                   </p>
                 </div>
               </div>
-              <Link to="/orders" className="flex items-center gap-1 text-xs font-semibold text-sky-600 hover:text-sky-700">
-                My orders
+              <Link
+                to={active.orderId ? `/orders/${active.orderId}` : "/orders"}
+                className="flex items-center gap-1 text-xs font-semibold text-sky-600 hover:text-sky-700"
+              >
+                {active.orderId ? "View order" : "My orders"}
                 <Icon name="chevronDown" className="h-3.5 w-3.5 -rotate-90" />
               </Link>
             </div>

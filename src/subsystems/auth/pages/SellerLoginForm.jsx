@@ -17,6 +17,12 @@ import apiClient, { AUTH_TOKEN_KEY, getErrorMessage } from '../../../lib/api-cli
 import { getWebAuthnErrorMessage, isWebAuthnSupported } from '../../../lib/webauthn';
 import { useAuth } from '../../../hooks/useAuth';
 import { destinationFor } from '../utils/sellerRedirect.js';
+import {
+  hasDefinitivePortalMismatch,
+  resolveSellerLoginPortalKey,
+  resolveSessionUser,
+  validateLoginPortal,
+} from '../utils/loginPortalGuard.js';
 import { sanitizeQcuId } from '../../../lib/sanitize.js';
 import { validateQcuId, validatePassword } from '../../../lib/validation.js';
 import { getSharedQcuIdDraft, setSharedQcuIdDraft, clearSharedQcuIdDraft } from '../../../hooks/useFormDraft.js';
@@ -61,9 +67,9 @@ export default function SellerLoginForm() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawType = searchParams.get('type');
-  const portal = PORTALS[rawType] || PORTALS.entrepreneur;
+  const portal = PORTALS[resolveSellerLoginPortalKey(rawType)] || PORTALS.entrepreneur;
 
-  const { login: authLogin } = useAuth();
+  const { login: authLogin, isAdmin } = useAuth();
   const toast = useToast();
   const passkeyCapable = isWebAuthnSupported();
 
@@ -104,36 +110,31 @@ export default function SellerLoginForm() {
   const resendSecondsLeft = resendAt ? Math.max(0, Math.ceil((resendAt - now) / 1000)) : 0;
   const otpExpired = step === 'otp' && otpSecondsLeft === 0;
 
-  const finishLogin = async (session) => {
-    const { token, accessToken, user } = session;
-    const authToken = token || accessToken;
-    let resolvedUser = user;
+  const finishLogin = async (session, method = 'password') => {
+    const authToken = session?.token || session?.accessToken;
+    const resolvedUser = await resolveSessionUser(session?.user, authToken, apiClient.get);
+    const check = validateLoginPortal(resolvedUser, portal.badge);
 
-    if (authToken && !resolvedUser?.sellerProfile && !resolvedUser?.sellerType) {
-      try {
-        const res = await apiClient.get('/auth/profile', {
-          headers: { Authorization: `Bearer ${authToken}` },
-        });
-        if (res?.data?.data) resolvedUser = res.data.data;
-      } catch {
-        // Fall back to session user
-      }
-    }
-
-    if (resolvedUser?.role === 'BUYER' && !resolvedUser?.hasSellerProfile && !resolvedUser?.sellerProfile) {
+    if (!check.allowed) {
       localStorage.removeItem(AUTH_TOKEN_KEY);
-      const msg = 'This account is registered as a buyer. Please use the buyer login or apply for a seller account.';
-      setLoginError(msg);
-      toast.error(msg);
+      setStep('password');
+      setOtp('');
+      setOtpNotice(null);
+      setOtpExpiresAt(null);
+      setLoginError(check.message);
+      toast.error(check.message);
       setLoginState('idle');
       setBioState('idle');
-      return;
+      return false;
     }
 
     clearSharedQcuIdDraft();
     authLogin(resolvedUser, authToken);
+    if (method === 'passkey') setBioState('done');
+    else setLoginState('done');
     toast.success(`Welcome to Seller Portal, ${resolvedUser?.fullName || 'Partner'}!`);
-    later(() => navigate(destinationFor(resolvedUser, portal?.badge), { replace: true }), 450);
+    later(() => navigate(destinationFor(resolvedUser), { replace: true }), 450);
+    return true;
   };
 
   const handleRequestOtp = async (e) => {
@@ -164,10 +165,18 @@ export default function SellerLoginForm() {
         portal: 'seller',
       });
       if (result?.data?.accessToken || result?.data?.token) {
-        setLoginState('done');
-        await finishLogin(result.data);
+        await finishLogin(result.data, 'password');
         return;
       }
+
+      const earlyMismatch = hasDefinitivePortalMismatch(result?.data?.user, portal.badge);
+      if (earlyMismatch.mismatch) {
+        setLoginError(earlyMismatch.message);
+        toast.error(earlyMismatch.message);
+        setLoginState('idle');
+        return;
+      }
+
       const sentAt = Date.now();
       const msg = result.message || 'Verification code sent to your registered email.';
       setOtpNotice(msg);
@@ -196,8 +205,7 @@ export default function SellerLoginForm() {
         otp: otp.trim(),
         portal: 'seller',
       });
-      setLoginState('done');
-      await finishLogin(result.data);
+      await finishLogin(result.data, 'password');
     } catch (err) {
       const msg = getErrorMessage(err);
       setLoginError(msg);
@@ -222,8 +230,7 @@ export default function SellerLoginForm() {
     setBioState('scanning');
     try {
       const session = await loginWithPasskey(cleanId, 'seller');
-      setBioState('done');
-      await finishLogin(session);
+      await finishLogin(session, 'passkey');
     } catch (err) {
       setBioState('idle');
       const msg = getWebAuthnErrorMessage(err) || getErrorMessage(err);
@@ -248,7 +255,16 @@ export default function SellerLoginForm() {
                   key={p.key}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setSearchParams({ type: p.key }, { replace: true })}
+                  onClick={() => {
+                    setLoginError(null);
+                    if (step === 'otp') {
+                      setStep('password');
+                      setOtp('');
+                      setOtpNotice(null);
+                      setOtpExpiresAt(null);
+                    }
+                    setSearchParams({ type: p.key }, { replace: true });
+                  }}
                   className={`py-1 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400 ${
                     active
                       ? 'bg-[#0284C7] text-white shadow-sm dark:bg-amber-400/20 dark:text-amber-300 dark:border dark:border-amber-400/40'
@@ -271,12 +287,14 @@ export default function SellerLoginForm() {
             </p>
           </div>
 
-          <AuthModeTabs
-            active="login"
-            loginTo={`/seller-login-form?type=${portal.key}`}
-            signupTo="/seller-signup"
-            className="mb-3"
-          />
+          {!isAdmin && (
+            <AuthModeTabs
+              active="login"
+              loginTo={`/seller-login-form?type=${portal.key}`}
+              signupTo="/seller-signup"
+              className="mb-3"
+            />
+          )}
 
           {loginError && (
             <Alert tone="error" className="mb-3">
@@ -290,7 +308,7 @@ export default function SellerLoginForm() {
                 <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200" htmlFor="seller-login-id">
                   <Icon name="badge" className="text-[15px] text-[#0284C7] dark:text-amber-400" />
                   <span>QCU ID Number</span>
-                  <span className="text-[#0284C7] dark:text-amber-400" aria-hidden="true">*</span>
+                  <span className="text-red-500 dark:text-red-400" aria-hidden="true">*</span>
                 </label>
                 <div className="relative mt-1">
                   <Icon name="account_circle" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 text-[20px] pointer-events-none" />
@@ -322,7 +340,7 @@ export default function SellerLoginForm() {
                 <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200" htmlFor="seller-login-password">
                   <Icon name="lock" className="text-[15px] text-[#0284C7] dark:text-amber-400" />
                   <span>Password</span>
-                  <span className="text-[#0284C7] dark:text-amber-400" aria-hidden="true">*</span>
+                  <span className="text-red-500 dark:text-red-400" aria-hidden="true">*</span>
                 </label>
                 <div className="relative mt-1">
                   <Icon name="lock" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 text-[20px] pointer-events-none" />
@@ -357,7 +375,7 @@ export default function SellerLoginForm() {
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full py-2.5 rounded-xl font-extrabold text-sm sm:text-base bg-[#0284C7] hover:bg-[#0369A1] text-white shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:hover:from-amber-300 dark:hover:via-amber-400 dark:hover:to-amber-500 dark:text-slate-950 dark:ring-1 dark:ring-inset dark:ring-amber-200/50 dark:shadow-lg dark:shadow-amber-500/25 transition-all duration-200 flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
+                className="w-full py-2.5 rounded-xl font-extrabold text-sm sm:text-base bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 shadow-sm transition-all duration-200 flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
               >
                 <span>
                   {loginState === 'done'
@@ -429,7 +447,7 @@ export default function SellerLoginForm() {
                 className={`w-full py-3 rounded-xl font-extrabold text-base transition-all duration-200 flex items-center justify-center gap-2 active:scale-[0.98] disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200 ${
                   loginState === 'done'
                     ? 'bg-emerald-600 dark:bg-emerald-500 text-white'
-                    : 'bg-[#0284C7] hover:bg-[#0369A1] text-white shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:hover:from-amber-300 dark:hover:to-amber-500 dark:text-slate-950 dark:shadow-lg dark:shadow-amber-500/25 disabled:opacity-60'
+                    : 'bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 shadow-sm disabled:opacity-60'
                 }`}
               >
                 <span>

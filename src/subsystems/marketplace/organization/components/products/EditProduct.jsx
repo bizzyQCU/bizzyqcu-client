@@ -11,14 +11,9 @@ import {
   Circle,
   Eye,
 } from "lucide-react";
-import { DEFAULT_CATEGORIES } from "./useProducts";
 import ProductCardPreview from "./ProductCardPreview";
-import {
-  fileToDataUrl,
-  getProductImages,
-  saveProductImages,
-} from "./productImageStorage";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
+import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
 
 const MAX_IMAGES = 3;
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -32,7 +27,11 @@ export default function EditProduct({
 }) {
   const brand = useSellerBrand();
   const availableCategories =
-    categories && categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+    categories && categories.length > 0
+      ? categories
+      : product?.categoryId
+        ? [{ id: product.categoryId, name: product.categoryName || "General" }]
+        : [];
 
   // Form Fields
   const [name, setName] = useState("");
@@ -87,24 +86,16 @@ export default function EditProduct({
         product.isAvailable !== undefined ? Boolean(product.isAvailable) : true
       );
 
-      // Preload images from product.imageUrls
+      // Preload images directly from backend product.imageUrls
       const initialImages = (product.imageUrls || []).map((url, i) => ({
         id: `img-${i}-${Date.now()}`,
-        url,
+        url: resolveMediaUrl(url) || url,
+        rawUrl: url,
         isLocal: false,
       }));
       setImages(initialImages);
       setFieldErrors({});
       setImageError(null);
-
-      // Retrieve stored images from IndexedDB if available
-      if (product.id) {
-        getProductImages(product.id).then((stored) => {
-          if (stored && stored.length > 0) {
-            setImages(stored);
-          }
-        });
-      }
     }
   }, [product]);
 
@@ -141,12 +132,7 @@ export default function EditProduct({
         return;
       }
 
-      let persistentUrl = "";
-      try {
-        persistentUrl = await fileToDataUrl(file);
-      } catch {
-        persistentUrl = URL.createObjectURL(file);
-      }
+      const persistentUrl = URL.createObjectURL(file);
 
       newImages.push({
         id: `img-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,

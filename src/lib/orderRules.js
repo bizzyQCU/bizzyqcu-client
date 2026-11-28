@@ -1,15 +1,34 @@
-// Buyer-side order rules (from the agreed minutes).
-// Perishable items: never cancellable. Refund only after delivery, when the item is stale.
-// Non-perishable items: cancellable only while the seller is Preparing.
+// Buyer-side order rules aligned with bizzyqcu-server state machine (order.state.ts).
+// Buyers may only cancel PENDING_PAYMENT or PENDING_CONFIRMATION orders whose payment is not PAID.
+// Completion is performed by the seller on handover; paid/completed orders use Support for refunds/disputes.
 
-export function canCancel(order) {
-  return !order.perishable && order.status === "Preparing";
+function getRawStatus(order) {
+  return order?.rawStatus || order?.orderStatus || "";
 }
 
-export function canConfirmReceived(order) {
-  return order.status === "Out for delivery" || order.status === "Ready for pickup";
+function getRawPaymentStatus(order) {
+  return order?.paymentStatusRaw || order?.payment?.status || "";
+}
+
+export function canCancel(order) {
+  const rawStatus = getRawStatus(order);
+  const rawPaymentStatus = getRawPaymentStatus(order);
+  return (
+    (rawStatus === "PENDING_PAYMENT" || rawStatus === "PENDING_CONFIRMATION") &&
+    rawPaymentStatus !== "PAID"
+  );
+}
+
+export function canConfirmReceived() {
+  return false;
+}
+
+export function canReportIssue(order) {
+  const rawStatus = getRawStatus(order);
+  const rawPaymentStatus = getRawPaymentStatus(order);
+  return rawStatus === "COMPLETED" || rawPaymentStatus === "PAID";
 }
 
 export function canRequestRefund(order) {
-  return Boolean(order.perishable) && order.status === "Completed" && !order.refundRequested;
+  return canReportIssue(order) && !order?.refundRequested;
 }

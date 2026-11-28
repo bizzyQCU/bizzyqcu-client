@@ -1,20 +1,25 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import VerifiedSeal from "../../../components/VerifiedSeal.jsx";
+import Icon from "../../../components/Icon.jsx";
 import { SkeletonProfile } from "../../../components/Skeleton.jsx";
 import { useAuth } from "../../../hooks/useAuth";
 import { getErrorMessage } from "../../../lib/api-client";
 import { validateEmail } from "../../../lib/validation.js";
 import { getInitials, getVerificationLabel } from "../../../lib/userDisplay.js";
 import { useToast } from "../../../components/toast";
+import ConfirmDialog from "../../orders/components/Dialogs/ConfirmDialog.jsx";
 import { updateEmail } from "../api";
 
 export default function ProfilePage() {
-  const { user, loading, isAuthenticated, isVerified, refreshUser } = useAuth();
+  const { user, loading, isAuthenticated, isVerified, refreshUser, logout } = useAuth();
+  const navigate = useNavigate();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [emailDraft, setEmailDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmEmailOpen, setConfirmEmailOpen] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -53,7 +58,7 @@ export default function ProfilePage() {
     ? `${user.memberType.charAt(0)}${user.memberType.slice(1).toLowerCase()}`
     : "Student";
 
-  const handleSaveEmail = async () => {
+  const requestSaveEmail = () => {
     const clean = emailDraft.trim();
     const emailCheck = validateEmail(clean);
     if (!emailCheck.valid) {
@@ -65,6 +70,13 @@ export default function ProfilePage() {
       setEditing(false);
       return;
     }
+    setError(null);
+    setConfirmEmailOpen(true);
+  };
+
+  const handleSaveEmail = async () => {
+    const clean = emailDraft.trim();
+    setConfirmEmailOpen(false);
     setSaving(true);
     setError(null);
     try {
@@ -81,11 +93,48 @@ export default function ProfilePage() {
     }
   };
 
+  const handleSignOut = async () => {
+    setConfirmSignOut(false);
+    await logout();
+    toast.info("Signed out of BizzyQCU.");
+    navigate("/login", { replace: true });
+  };
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">Profile</h1>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Your account details on BizzyQCU</p>
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Are you sure you want to log out?"
+        message="You will be signed out of your BizzyQCU account and will need to log in again to access your profile and orders."
+        confirmLabel="Log out"
+        cancelLabel="Cancel"
+        tone="danger"
+        icon="logout"
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={handleSignOut}
+      />
+      <ConfirmDialog
+        open={confirmEmailOpen}
+        title="Update QCU email?"
+        message={`Login verification codes and notifications will be sent to ${emailDraft.trim()}.`}
+        confirmLabel="Save email"
+        loading={saving}
+        onCancel={() => setConfirmEmailOpen(false)}
+        onConfirm={handleSaveEmail}
+      />
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">Profile</h1>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Your account details on BizzyQCU</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setConfirmSignOut(true)}
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-600 dark:text-rose-300 transition hover:bg-rose-100 dark:hover:bg-rose-500/20"
+        >
+          <Icon name="logout" className="h-4 w-4" />
+          <span>Sign out</span>
+        </button>
       </div>
 
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
@@ -179,7 +228,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={handleSaveEmail}
+                  onClick={requestSaveEmail}
                   className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-extrabold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#0369A1] dark:hover:bg-amber-300 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
                 >
                   {saving ? "Saving…" : "Save email"}

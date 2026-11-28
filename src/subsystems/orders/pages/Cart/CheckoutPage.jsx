@@ -6,9 +6,20 @@ import ModalShell from "../../components/Dialogs/ModalShell.jsx";
 import { useToast } from "../../../../components/toast";
 import { useCart } from "../../../../lib/CartContext.jsx";
 import { useAuth } from "../../../../hooks/useAuth";
-import { createMultiStoreOrders } from "../../api.js";
+import { createMultiStoreOrders, getPickupLocations } from "../../api.js";
+import { getStore } from "../../../marketplace/api.js";
+import { emitLiveSync } from "../../../../lib/liveSync.js";
 
 const PENDING_PAYMONGO_KEY = "bizzyqcu_pending_paymongo_items";
+const DEFAULT_CAMPUS_BUILDINGS = [
+  "Belmonte Hall (Academic Building 1)",
+  "Bautista Hall (Academic Building 2)",
+  "TechVoc Building",
+  "Administration Building",
+  "Student Center / Lobby",
+  "University Library Building",
+  "San Bartolome Gymnasium",
+];
 
 const paymentOptions = [
   {
@@ -80,7 +91,8 @@ export default function CheckoutPage() {
   const [delivery, setDelivery] = useState("room");
   const [paymentMethod, setPaymentMethod] = useState("GCASH_PAYMONGO");
   const [collapsed, setCollapsed] = useState(false);
-  const [building, setBuilding] = useState("Tech Building / San Bartolome Campus");
+  const [campusBuildings, setCampusBuildings] = useState(DEFAULT_CAMPUS_BUILDINGS);
+  const [building, setBuilding] = useState(DEFAULT_CAMPUS_BUILDINGS[0]);
   const [room, setRoom] = useState("");
   const [pickupInstructions, setPickupInstructions] = useState("");
   const [phone, setPhone] = useState(() => (user?.phoneNumber ? formatPhone(user.phoneNumber) : ""));
@@ -90,12 +102,60 @@ export default function CheckoutPage() {
   const [placeError, setPlaceError] = useState(null);
   const [orderConfirm, setOrderConfirm] = useState(false);
   const [paymongoModalLinks, setPaymongoModalLinks] = useState([]);
+  const [storeMetaById, setStoreMetaById] = useState({});
 
   useEffect(() => {
     if (!phone && user?.phoneNumber) {
       setPhone(formatPhone(user.phoneNumber));
     }
   }, [user?.phoneNumber, phone]);
+
+  useEffect(() => {
+    getPickupLocations()
+      .then((res) => {
+        const list = res?.data?.campusBuildings;
+        if (Array.isArray(list) && list.length > 0) {
+          setCampusBuildings(list);
+          setBuilding((prev) => (list.includes(prev) ? prev : list[0]));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const storeIds = Array.from(
+      new Set(items.map((i) => i.storeId || location.state?.storeId).filter(Boolean))
+    );
+    if (storeIds.length === 0) return;
+
+    Promise.allSettled(storeIds.map((sid) => getStore(sid))).then((results) => {
+      const next = {};
+      results.forEach((r, idx) => {
+        if (r.status === "fulfilled") {
+          const s = r.value?.data || r.value;
+          if (s) next[storeIds[idx]] = s;
+        }
+      });
+      if (Object.keys(next).length > 0) {
+        setStoreMetaById((prev) => ({ ...prev, ...next }));
+      }
+    });
+  }, [items, location.state?.storeId]);
+
+  const gcashSupported = items.every((i) => {
+    const sid = i.storeId || location.state?.storeId;
+    const fetched = sid ? storeMetaById[sid] : null;
+    if (fetched) {
+      return Boolean(fetched.sellerProfile?.isPaymongoVerified);
+    }
+    return i.isPaymongoVerified !== false;
+  });
+
+  useEffect(() => {
+    if (!gcashSupported && paymentMethod === "GCASH_PAYMONGO") {
+      setPaymentMethod("CASH");
+    }
+  }, [gcashSupported, paymentMethod]);
 
   const storePickupLocations = Array.from(
     new Set(items.map((i) => i.pickupLocation).filter(Boolean))
@@ -126,20 +186,36 @@ export default function CheckoutPage() {
   const hasOutOfStockItem = items.some(
     (item) => item.stockQuantity !== undefined && item.stockQuantity === 0
   );
+  const hasClosedStore = items.some((item) => {
+    const sid = item.storeId || location.state?.storeId;
+    const fetched = sid ? storeMetaById[sid] : null;
+    if (fetched) return fetched.isOpen === false;
+    return item.storeOpen === false;
+  });
+  const hasExceedsStock = items.some((item) => {
+    const q = isBuyNow
+      ? buyNowQuantities[item.productId || item.id] || item.quantity || 1
+      : item.qty ?? item.quantity ?? 1;
+    return typeof item.stockQuantity === "number" && q > item.stockQuantity;
+  });
   const hasZeroQuantity = items.some((item) => {
     const q = isBuyNow
       ? buyNowQuantities[item.productId || item.id] || item.quantity || 1
       : item.qty ?? item.quantity ?? 1;
     return q <= 0;
   });
+  const isVerifiedAccount = user?.verificationStatus === "VERIFIED";
 
   const apiDeliveryMethod = delivery === "pickup" ? "PICKUP" : "ROOM_TO_ROOM";
   const buildingEmpty = apiDeliveryMethod === "ROOM_TO_ROOM" && !building.trim();
   const roomEmpty = apiDeliveryMethod === "ROOM_TO_ROOM" && !room.trim();
 
   const canPlaceOrder =
+    isVerifiedAccount &&
     !phoneIncomplete &&
     !hasOutOfStockItem &&
+    !hasClosedStore &&
+    !hasExceedsStock &&
     !hasZeroQuantity &&
     !buildingEmpty &&
     !roomEmpty &&
@@ -235,12 +311,23 @@ export default function CheckoutPage() {
 
       const gcashLinks = results.gcashCheckoutUrls || [];
 
+      if (results.orders && results.orders.length > 0) {
+        emitLiveSync("orders");
+        emitLiveSync("products");
+      }
+
       if (paymentMethod === "GCASH_PAYMONGO") {
         // Keep items in cart until PayMongo confirms on CheckoutSuccessPage
         if (!isBuyNow) {
-          const itemIds = items.map((i) => i.id || i.productId).filter(Boolean);
+          const itemRefs = items
+            .map((i) => ({
+              id: i.id || i.productId,
+              productId: i.productId || i.id,
+              cartItemId: i.cartItemId || null,
+            }))
+            .filter((i) => i.id);
           try {
-            sessionStorage.setItem(PENDING_PAYMONGO_KEY, JSON.stringify(itemIds));
+            sessionStorage.setItem(PENDING_PAYMONGO_KEY, JSON.stringify(itemRefs));
           } catch {
             // ignore storage errors
           }
@@ -272,7 +359,7 @@ export default function CheckoutPage() {
       if (!isBuyNow) {
         const failedStoreIds = new Set(Object.keys(results.errors || {}));
         const succeededItems = items.filter((i) => !failedStoreIds.has(i.storeId));
-        if (succeededItems.length > 0) clearCheckedOut(succeededItems);
+        if (succeededItems.length > 0) await clearCheckedOut(succeededItems);
       }
 
       toast.success("Order placed! Check your order tracker for updates.");
@@ -458,14 +545,16 @@ export default function CheckoutPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Payment method">
               {paymentOptions.map((p) => {
                 const selected = paymentMethod === p.id;
+                const disabledOption = p.id === "GCASH_PAYMONGO" && !gcashSupported;
                 return (
                   <button
                     key={p.id}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setPaymentMethod(p.id)}
-                    className={`rounded-xl border-2 p-3.5 text-left transition ${
+                    disabled={disabledOption}
+                    onClick={() => !disabledOption && setPaymentMethod(p.id)}
+                    className={`rounded-xl border-2 p-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
                       selected
                         ? "border-[#0284C7] dark:border-amber-400 bg-sky-50/70 dark:bg-sky-950/40"
                         : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700"
@@ -478,7 +567,11 @@ export default function CheckoutPage() {
                     >
                       {p.label}
                     </p>
-                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{p.sub}</p>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {disabledOption
+                        ? "Unavailable — selected store accepts Cash on Pickup/Delivery only"
+                        : p.sub}
+                    </p>
                   </button>
                 );
               })}
@@ -508,9 +601,11 @@ export default function CheckoutPage() {
                         onChange={(e) => setBuilding(e.target.value)}
                         className="w-full appearance-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-950 px-3 py-2.5 pr-8 text-xs font-medium text-slate-800 dark:text-slate-100 focus:border-sky-500 focus:outline-none"
                       >
-                        <option>Tech Building / San Bartolome Campus</option>
-                        <option>Main Building / San Bartolome Campus</option>
-                        <option>Belmonte Hall / Batasan Campus</option>
+                        {campusBuildings.map((b) => (
+                          <option key={b} value={b}>
+                            {b}
+                          </option>
+                        ))}
                       </select>
                       <Icon name="chevronDown" className="pointer-events-none absolute inset-y-0 right-3 my-auto h-4 w-4 text-slate-400" />
                     </div>
@@ -751,6 +846,27 @@ export default function CheckoutPage() {
                 ₱{displayTotal.toFixed(2)}
               </span>
             </div>
+
+            {!isVerifiedAccount && (
+              <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-300">
+                <p className="font-semibold">Account Verification Required</p>
+                <p className="mt-0.5">
+                  Your QCU ID verification is currently {user?.verificationStatus || "PENDING"}. Checkout unlocks as soon as an admin verifies your account.
+                </p>
+              </div>
+            )}
+
+            {(hasOutOfStockItem || hasClosedStore || hasExceedsStock) && (
+              <div className="mt-3 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">
+                <p>
+                  {hasClosedStore
+                    ? "One or more stores in your checkout are currently closed."
+                    : hasOutOfStockItem
+                      ? "Remove out-of-stock items before placing your order."
+                      : "Selected quantity exceeds available product stock."}
+                </p>
+              </div>
+            )}
 
             {placeError && (
               <div className="mt-3 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">

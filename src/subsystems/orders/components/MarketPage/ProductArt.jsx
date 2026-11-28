@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
-import { makeProductSvg } from "../../../../lib/demoData.js";
+import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
 
 const palettes = [
   { c1: "#BFD9FF", c2: "#F3F8FF", c3: "#A9C9F7", accent: "#5A92E4" },

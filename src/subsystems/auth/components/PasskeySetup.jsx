@@ -78,7 +78,7 @@ export default function PasskeySetup({ userId, onRegistered, compact = false }) 
           type="button"
           onClick={handleRegister}
           disabled={state === 'working' || !userId}
-          className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:hover:from-amber-300 dark:hover:to-amber-400 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-md dark:shadow-amber-500/20 flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap transition-colors"
+          className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap transition-colors"
         >
           {state === 'working' ? <Spinner className="text-[18px]" /> : <Icon name="add_moderator" className="text-[18px]" />}
           <span>{state === 'working' ? 'Waiting for device…' : 'Create passkey'}</span>

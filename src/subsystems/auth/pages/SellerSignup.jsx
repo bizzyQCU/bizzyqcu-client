@@ -101,7 +101,7 @@ export default function SellerSignup() {
               >
                 {s.primary && (
                   <div className="absolute -top-2.5 right-3.5">
-                    <span className="bg-[#FFD444] text-slate-900 border border-[#EFE768] dark:border-none dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:text-slate-950 text-[9px] font-black tracking-wider px-2.5 py-0.5 rounded-full uppercase shadow-sm dark:shadow-amber-500/30">
+                    <span className="bg-[#FFD444] text-slate-900 border border-[#EFE768] dark:border-none dark:bg-amber-400 dark:text-slate-950 text-[9px] font-black tracking-wider px-2.5 py-0.5 rounded-full uppercase shadow-sm">
                       CURRICULUM
                     </span>
                   </div>
@@ -138,7 +138,7 @@ export default function SellerSignup() {
                   type="button"
                   onClick={() => navigate(s.route)}
                   className={`w-full text-xs font-extrabold py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-all duration-200 mt-3.5 active:scale-[0.98] ${s.primary
-                      ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:hover:from-amber-300 dark:hover:via-amber-400 dark:hover:to-amber-500 dark:text-slate-950 dark:ring-1 dark:ring-inset dark:ring-amber-200/50 dark:shadow-md dark:shadow-amber-500/25'
+                      ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 shadow-sm'
                       : 'bg-white hover:bg-sky-50 border-[1.5px] dark:border border-[#8ACFF8] hover:border-[#0284C7] text-[#0369A1] dark:bg-white/[0.05] dark:hover:bg-white/[0.1] dark:border-white/15 dark:hover:border-amber-400/40 dark:text-white dark:hover:text-amber-300'
                     }`}
                 >

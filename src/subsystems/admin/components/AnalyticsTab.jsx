@@ -4,42 +4,45 @@ import { getSalesAnalytics } from "../api";
 import { useToast } from "../../../components/toast";
 import { SkeletonKpiRow, SkeletonCard } from "../../../components/Skeleton.jsx";
 import { getPageAnalyticsSummary } from "../../../lib/pageAnalytics.js";
-import { DEMO_ADMIN_SALES } from "../../../lib/demoData.js";
+import useLiveSync from "../../../hooks/useLiveSync.js";
 
 export default function AnalyticsTab() {
   const toast = useToast();
   const [rangeDays, setRangeDays] = useState(30);
   const [pageStats, setPageStats] = useState(() => getPageAnalyticsSummary(30));
-  const [salesData, setSalesData] = useState(null);
+  const [salesData, setSalesData] = useState({
+    summary: { totalRevenue: 0, orderCount: 0, averageOrderValue: 0 },
+  });
   const [loading, setLoading] = useState(true);
-  const [usingDemoSales, setUsingDemoSales] = useState(false);
 
-  const loadAnalytics = useCallback(async () => {
-    setLoading(true);
+  const loadAnalytics = useCallback(async ({ background = false } = {}) => {
+    if (!background) setLoading(true);
     setPageStats(getPageAnalyticsSummary(rangeDays));
     try {
       const res = await getSalesAnalytics();
       const payload = res?.data || res;
       const summary = payload?.summary || (payload?.totalRevenue !== undefined ? payload : null);
-      if (summary) {
-        setSalesData({ summary });
-        setUsingDemoSales(false);
-      } else {
-        setSalesData(DEMO_ADMIN_SALES);
-        setUsingDemoSales(true);
-      }
+      setSalesData({
+        summary: summary || { totalRevenue: 0, orderCount: 0, averageOrderValue: 0 },
+      });
     } catch (err) {
-      setSalesData(DEMO_ADMIN_SALES);
-      setUsingDemoSales(true);
-      toast.error(err?.apiMessage || "Could not load platform totals from server. Showing baseline metrics.");
+      if (!background) {
+        setSalesData({ summary: { totalRevenue: 0, orderCount: 0, averageOrderValue: 0 } });
+        toast.error(err?.apiMessage || "Could not load platform totals from server.");
+      }
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [rangeDays, toast]);
 
   useEffect(() => {
     loadAnalytics();
   }, [loadAnalytics]);
+
+  useLiveSync(
+    () => loadAnalytics({ background: true }),
+    { topics: ["orders"], intervalMs: 12000 }
+  );
 
   const maxDailyViews = useMemo(() => {
     const counts = pageStats.dailyBuckets.map((d) => d.views);
@@ -234,11 +237,6 @@ export default function AnalyticsTab() {
           <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
             Campus-Wide Marketplace Summary
           </h3>
-          {usingDemoSales && (
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-amber-500/15 text-[#0284C7] dark:text-amber-300 border border-sky-200 dark:border-amber-500/30">
-              Sample Totals
-            </span>
-          )}
         </div>
 
         {loading || !salesData ? (

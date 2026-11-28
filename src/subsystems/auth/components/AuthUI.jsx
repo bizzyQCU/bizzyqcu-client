@@ -8,7 +8,7 @@ export const fieldBorder = (error) =>
   error ? 'border-rose-400 dark:border-red-400/70' : 'border-slate-200 dark:border-white/10'
 
 export const primaryButton =
-  'w-full py-2.5 rounded-xl font-extrabold text-sm sm:text-base text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:hover:from-amber-300 dark:hover:via-amber-400 dark:hover:to-amber-500 dark:ring-1 dark:ring-inset dark:ring-amber-200/50 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-lg dark:shadow-amber-500/25 dark:hover:shadow-xl dark:hover:shadow-amber-500/40 transition-all duration-200 flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200'
+  'w-full py-2.5 rounded-xl font-extrabold text-sm sm:text-base text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm transition-all duration-200 flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200'
 
 export const secondaryButton =
   'w-full py-2 rounded-xl bg-white hover:bg-sky-50 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border-[1.5px] dark:border border-[#8ACFF8] hover:border-[#0284C7] dark:border-white/10 dark:hover:border-amber-400/40 text-[#0369A1] dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-400/70'
@@ -25,14 +25,12 @@ export function Spinner({ className = 'text-[20px]' }) {
   return <Icon name="progress_activity" className={`animate-spin ${className}`} />
 }
 
-/** Crisp light card with buyer sky/ocean glow + hairline used across auth pages. */
+/** Crisp light card with clean border and subtle surface used across auth pages. */
 export function AuthCard({ children, className = '', onClose, closeLabel = 'Close' }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-3xl bg-white/95 dark:bg-slate-900/70 backdrop-blur-xl border border-slate-200 dark:border-white/10 shadow-[0_14px_40px_-10px_rgba(2,132,199,0.14)] dark:shadow-modal ring-1 ring-inset ring-white dark:ring-white/5 p-5 sm:p-6 ${className}`}
+      className={`relative overflow-hidden rounded-3xl bg-white/95 dark:bg-slate-900/85 backdrop-blur-xl border border-slate-200 dark:border-white/10 shadow-sm dark:shadow-lg p-5 sm:p-6 ${className}`}
     >
-      <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#8ACFF8]/25 dark:bg-amber-500/15 blur-3xl" />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[2px] dark:h-px bg-gradient-to-r from-[#8ACFF8]/50 via-[#0284C7]/70 to-[#FFD444]/70 dark:from-transparent dark:via-amber-400/60 dark:to-transparent" />
       {onClose && (
         <button
           type="button"
@@ -73,7 +71,7 @@ export function Field({ id, label, icon, error, hint, required = true, rightSlot
         <label className="flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-slate-700 dark:text-slate-300 min-w-0" htmlFor={id}>
           <span className="truncate">{label}</span>
           {required ? (
-            <span className="text-[#0284C7] dark:text-amber-400 shrink-0" aria-hidden="true">*</span>
+            <span className="text-red-500 dark:text-red-400 shrink-0" aria-hidden="true">*</span>
           ) : (
             <span className="normal-case tracking-normal font-medium text-slate-400 dark:text-slate-500 shrink-0">(optional)</span>
           )}
@@ -144,7 +142,7 @@ export function TrustBadges({ items = ['Official QCU Portal', 'WebAuthn FIDO2 Pr
 
 const modeTabBase =
   'py-1.5 px-3 rounded-xl text-sm font-semibold transition-all duration-200 flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-400/70'
-const modeTabActive = `${modeTabBase} bg-[#0284C7] text-white shadow-sm shadow-[#0284C7]/25 dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:text-slate-950 dark:shadow-md dark:shadow-amber-500/20`
+const modeTabActive = `${modeTabBase} bg-[#0284C7] text-white shadow-sm dark:bg-amber-400 dark:text-slate-950`
 const modeTabIdle = `${modeTabBase} text-slate-600 hover:text-[#0369A1] hover:bg-sky-50 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/5`
 
 /** 2-tab route switcher between Login and Signup. */

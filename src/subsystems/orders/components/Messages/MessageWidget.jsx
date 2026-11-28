@@ -55,7 +55,7 @@ function TypingBubble({ initials }) {
 }
 
 export default function MessageWidget() {
-  const { open, setOpen, view, setView, activeId, contacts, threads, typing, openChat, sendText } = useMessages();
+  const { open, setOpen, view, setView, activeId, contacts, threads, typing, loadThread, openChat, sendText } = useMessages();
   const [minimized, setMinimized] = useState(false);
   const [draft, setDraft] = useState("");
   const scrollRef = useRef(null);
@@ -119,6 +119,12 @@ export default function MessageWidget() {
   useEffect(() => {
     if (open && view === "chat" && !minimized && !isBlocked) inputRef.current?.focus();
   }, [open, view, activeId, minimized, isBlocked]);
+
+  useEffect(() => {
+    if (open && view === "chat" && activeId) {
+      loadThread?.(activeId);
+    }
+  }, [open, view, activeId, loadThread]);
 
   const handleSend = (textToSend) => {
     if (isBlocked) return;

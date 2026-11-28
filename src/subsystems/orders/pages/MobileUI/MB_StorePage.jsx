@@ -16,23 +16,14 @@ import ReviewsSection from "../../components/MarketPage/ReviewsSection.jsx";
 import { getStore } from "../../../marketplace/api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
-import { DEMO_PRODUCTS, DEMO_STORES, makeProductSvg } from "../../../../lib/demoData.js";
+import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
+import useLiveSync from "../../../../hooks/useLiveSync.js";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
   RECOGNIZED_ORGANIZATION: "Organization",
   INDEPENDENT_SELLER: "Independent Seller",
 };
-
-function findDemoStore(id) {
-  const demo = DEMO_STORES.find((s) => s.id === id);
-  if (!demo) return null;
-  return {
-    ...demo,
-    sellerProfile: { sellerType: demo.sellerType || "STUDENT_ENTERPRISE" },
-    products: DEMO_PRODUCTS.filter((p) => p.storeId === demo.id),
-  };
-}
 
 function Stat({ value, label }) {
   return (
@@ -62,38 +53,29 @@ export default function MB_StorePage() {
   const [confirm, setConfirm] = useState(null);
 
   const loadStore = useCallback(
-    async ({ silent = false } = {}) => {
-      if (silent) setRefreshing(true);
-      else setLoading(true);
-      setError(null);
-
-      if (String(id).startsWith("demo-store-")) {
-        const demo = findDemoStore(id);
-        setStore(demo);
-        setSelectedId(demo?.products?.[0]?.id ?? null);
-        setLoading(false);
-        setRefreshing(false);
-        return;
-      }
+    async ({ silent = false, background = false } = {}) => {
+      if (silent && !background) setRefreshing(true);
+      else if (!silent && !background) setLoading(true);
+      if (!background) setError(null);
 
       try {
         const data = await getStore(id);
-        const s = data?.data || findDemoStore(id) || null;
+        const s = data?.data || data || null;
         setStore(s);
-        setSelectedId(s?.products?.[0]?.id ?? null);
+        setSelectedId((prev) =>
+          prev && s?.products?.some((p) => p.id === prev) ? prev : s?.products?.[0]?.id ?? null
+        );
       } catch (err) {
-        const demo = findDemoStore(id);
-        if (demo) {
-          setStore(demo);
-          setSelectedId(demo?.products?.[0]?.id ?? null);
-        } else {
+        if (!background) {
           const msg = getErrorMessage(err, "Unable to load store.");
-          setError(msg);
           if (silent) toast.error(msg);
+          else setError(msg);
         }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (!background) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [id, toast]
@@ -102,6 +84,11 @@ export default function MB_StorePage() {
   useEffect(() => {
     loadStore();
   }, [loadStore]);
+
+  useLiveSync(
+    () => loadStore({ silent: true, background: true }),
+    { topics: ["products", "orders", "verifications"], intervalMs: 8000 }
+  );
 
   if (loading) {
     return (
@@ -159,6 +146,8 @@ export default function MB_StorePage() {
   const selected = products.find((p) => p.id === selectedId) ?? products[0];
   const bannerSrc = store.bannerUrl ? resolveMediaUrl(store.bannerUrl) : null;
   const logoSrc = store.logoUrl ? resolveMediaUrl(store.logoUrl) : null;
+  const storeIsOpen = store.isOpen !== false;
+  const isPaymongoVerified = Boolean(store.sellerProfile?.isPaymongoVerified);
 
   function toCartItem(p) {
     return {
@@ -167,6 +156,8 @@ export default function MB_StorePage() {
       storeId: store.id,
       storeName: store.name,
       pickupLocation: store.pickupLocation || "Campus Pickup Counter",
+      isPaymongoVerified,
+      storeOpen: storeIsOpen,
       title: p.name,
       name: p.name,
       meta: typeof p.category === "string" ? p.category : p.category?.name ?? "",
@@ -186,13 +177,18 @@ export default function MB_StorePage() {
     openSeller({ key: `store-${store.id}`, name: store.name, initials });
   }
 
-  function addSelected(fromEl) {
+  async function addSelected(fromEl) {
     if (!isAuthenticated) {
       toast.info("Please sign in to add items to your cart.");
       return;
     }
+    if (!storeIsOpen) {
+      toast.warning("This store is temporarily closed for orders.");
+      return;
+    }
     if (!selected) return;
-    if (!add(toCartItem(selected))) return;
+    const added = await add(toCartItem(selected));
+    if (!added) return;
     flyToCart(fromEl, "cart-button-store");
     toast.success(`Added ${selected.name} to cart.`);
   }
@@ -200,6 +196,10 @@ export default function MB_StorePage() {
   function buySelected() {
     if (!isAuthenticated) {
       toast.info("Please sign in to purchase items.");
+      return;
+    }
+    if (!storeIsOpen) {
+      toast.warning("This store is temporarily closed for orders.");
       return;
     }
     if (!selected) return;
@@ -212,6 +212,8 @@ export default function MB_StorePage() {
             storeId: store.id,
             storeName: store.name,
             pickupLocation: store.pickupLocation || "Campus Pickup Counter",
+            isPaymongoVerified,
+            storeOpen: storeIsOpen,
             name: selected.name,
             price: parseFloat(selected.price),
             quantity: 1,
@@ -283,8 +285,8 @@ export default function MB_StorePage() {
             </button>
             <button
               type="button"
-              disabled={!isAuthenticated || !selected || outOfStock}
-              title={!isAuthenticated ? "Sign in required" : undefined}
+              disabled={!isAuthenticated || !selected || outOfStock || !storeIsOpen}
+              title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
               onClick={(e) => addSelected(e.currentTarget)}
               className="flex-1 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-[#0369A1] dark:text-sky-300 transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -292,8 +294,8 @@ export default function MB_StorePage() {
             </button>
             <button
               type="button"
-              disabled={!isAuthenticated || !selected || outOfStock}
-              title={!isAuthenticated ? "Sign in required" : undefined}
+              disabled={!isAuthenticated || !selected || outOfStock || !storeIsOpen}
+              title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
               onClick={buySelected}
               className="flex-1 rounded-full bg-[#0284C7] dark:bg-amber-400 py-2.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -303,7 +305,7 @@ export default function MB_StorePage() {
         </div>
       }
     >
-      <div className="h-32 bg-gradient-to-br from-[#0F2756] to-[#0284C7]">
+      <div className="h-32 bg-[#0F2756]">
         {bannerSrc && <img src={bannerSrc} alt="" className="h-full w-full object-cover opacity-85" />}
       </div>
 

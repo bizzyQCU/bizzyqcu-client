@@ -306,11 +306,7 @@ export function SellerRegistrationForm({
       <SellerShowcase badge={badge} />
 
       <section className="w-full max-w-[580px] mx-auto lg:mx-0 lg:justify-self-end">
-        <AuthCard
-          className="border-[#8ACFF8]/70 dark:border-amber-400/20 !p-5 sm:!px-6 sm:!py-5"
-          onClose={() => navigate('/seller-signup')}
-          closeLabel="Back to seller portals"
-        >
+        <AuthCard className="border-[#8ACFF8]/70 dark:border-amber-400/20 !p-5 sm:!px-6 sm:!py-5">
           <div className="text-center mb-3 px-4">
             <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               {titlePrefix}{' '}

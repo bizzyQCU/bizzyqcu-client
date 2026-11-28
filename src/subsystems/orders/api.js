@@ -1,17 +1,13 @@
 import apiClient from '../../lib/api-client';
 
 // ============================================================================
-// SUBSYSTEM 3: ORDER, PAYMENT & DELIVERY MANAGEMENT
-// Mirrors bizzyqcu-server: src/modules/orders (all routes require auth)
-//
-// There is no server-side cart, PayMongo checkout, or order messaging yet.
-// Keep the cart client-side until those endpoints exist.
+// SUBSYSTEM 3: ORDER, PAYMENT, CART & DELIVERY MANAGEMENT
+// Mirrors bizzyqcu-server: src/modules/orders & src/modules/cart
 // ============================================================================
 
 /**
  * GET /orders/my-orders
  * @returns {Promise<{success: boolean, count: number, data: object[]}>}
- *   each order includes store { name, pickupLocation }, items[], payment
  */
 export const getMyOrders = async () => {
   const response = await apiClient.get('/orders/my-orders');
@@ -19,18 +15,17 @@ export const getMyOrders = async () => {
 };
 
 /**
+ * GET /orders/pickup-locations
+ * Returns approved pickup stores and official QCU campus delivery buildings.
+ */
+export const getPickupLocations = async () => {
+  const response = await apiClient.get('/orders/pickup-locations');
+  return response.data;
+};
+
+/**
  * POST /orders
- * One order belongs to exactly one store. Total is computed server-side.
- *
- * @param {object} orderData
- * @param {string} orderData.storeId         uuid
- * @param {'ROOM_TO_ROOM'|'PICKUP'} orderData.deliveryMethod
- * @param {'CASH'|'GCASH_PAYMONGO'} orderData.paymentMethod
- * @param {{productId: string, quantity: number}[]} orderData.items  at least 1
- * @param {string} [orderData.campusBuilding]
- * @param {string} [orderData.campusRoomNumber]
- * @param {string} [orderData.pickupInstructions]
- * @param {string} [orderData.deliveryNotes]
+ * Creates order(s) atomically per store on the server and returns created orders.
  */
 export const createOrder = async (orderData) => {
   const response = await apiClient.post('/orders', orderData);
@@ -39,8 +34,6 @@ export const createOrder = async (orderData) => {
 
 /**
  * PATCH /orders/:id/status
- * @param {string} orderId  uuid
- * @param {string} status   one of ORDER_STATUS
  */
 export const updateOrderStatus = async (orderId, status) => {
   const response = await apiClient.patch(`/orders/${orderId}/status`, { status });
@@ -52,34 +45,61 @@ export const cancelOrder = (orderId) => updateOrderStatus(orderId, 'CANCELLED');
 
 /**
  * GET /orders/:id
- * Retrieves a single order by ID for the authenticated buyer, seller, or admin.
- *
- * @param {string} orderId  uuid
- * @returns {Promise<{success: boolean, data: object}>}
- *   data includes: id, orderNumber, orderStatus, totalAmount, deliveryMethod,
- *   paymentMethod, createdAt, store: { id, name, pickupLocation },
- *   buyer: { id, fullName, email }, items[], payment: { amount, method, status }
  */
 export const getOrderById = async (orderId) => {
   const response = await apiClient.get(`/orders/${orderId}`);
   return response.data;
 };
 
+/**
+ * GET /orders/:id/messages
+ */
+export const getOrderMessages = async (orderId) => {
+  const response = await apiClient.get(`/orders/${orderId}/messages`);
+  return response.data;
+};
 
 /**
- * POST /orders (multi-store checkout with per-store delivery & payment)
- * Sends orders sequentially, one per store, never in parallel.
- *
- * @param {Array<object>} orderGroups  one group per store
- * @param {string} orderGroups[].storeId
- * @param {string} orderGroups[].deliveryMethod  'ROOM_TO_ROOM'|'PICKUP'
- * @param {string} orderGroups[].paymentMethod   'CASH'|'GCASH_PAYMONGO'
- * @param {{productId: string, quantity: number}[]} orderGroups[].items
- * @param {string} [orderGroups[].campusBuilding]
- * @param {string} [orderGroups[].campusRoomNumber]
- * @param {string} [orderGroups[].pickupInstructions]
- * @param {string} [orderGroups[].deliveryNotes]
- * @returns {Promise<{orders: Array, gcashCheckoutUrls: Array, errors: object}>}
+ * POST /orders/:id/messages
+ */
+export const sendOrderMessage = async (orderId, message) => {
+  const response = await apiClient.post(`/orders/${orderId}/messages`, { message });
+  return response.data;
+};
+
+// ============================================================================
+// SERVER-BACKED CART (/api/v1/cart)
+// ============================================================================
+
+export const getServerCart = async () => {
+  const response = await apiClient.get('/cart');
+  return response.data;
+};
+
+export const addServerCartItem = async (productId, quantity = 1) => {
+  const response = await apiClient.post('/cart/items', { productId, quantity });
+  return response.data;
+};
+
+export const updateServerCartItem = async (cartItemId, quantity) => {
+  const response = await apiClient.patch(`/cart/items/${cartItemId}`, { quantity });
+  return response.data;
+};
+
+export const removeServerCartItem = async (cartItemId) => {
+  const response = await apiClient.delete(`/cart/items/${cartItemId}`);
+  return response.data;
+};
+
+export const clearServerCart = async () => {
+  const response = await apiClient.delete('/cart');
+  return response.data;
+};
+
+/**
+ * POST /orders (single atomic checkout or per-group fallback)
+ * When all groups share checkout details, sends ONE atomic POST /orders call with
+ * combined items so bizzyqcu-server creates per-store orders in a single transaction.
  */
 export const createMultiStoreOrders = async (orderGroups) => {
   const results = {
@@ -88,7 +108,36 @@ export const createMultiStoreOrders = async (orderGroups) => {
     errors: {},
   };
 
-  for (const orderData of orderGroups) {
+  if (!Array.isArray(orderGroups) || orderGroups.length === 0) {
+    return results;
+  }
+
+  const first = orderGroups[0];
+  const canCombineAtomically = orderGroups.every(
+    (g) =>
+      g.deliveryMethod === first.deliveryMethod &&
+      g.paymentMethod === first.paymentMethod &&
+      g.campusBuilding === first.campusBuilding &&
+      g.campusRoomNumber === first.campusRoomNumber &&
+      g.pickupInstructions === first.pickupInstructions &&
+      g.deliveryNotes === first.deliveryNotes
+  );
+
+  const payloads = canCombineAtomically
+    ? [
+        {
+          deliveryMethod: first.deliveryMethod,
+          paymentMethod: first.paymentMethod,
+          ...(first.campusBuilding ? { campusBuilding: first.campusBuilding } : {}),
+          ...(first.campusRoomNumber ? { campusRoomNumber: first.campusRoomNumber } : {}),
+          ...(first.pickupInstructions ? { pickupInstructions: first.pickupInstructions } : {}),
+          ...(first.deliveryNotes ? { deliveryNotes: first.deliveryNotes } : {}),
+          items: orderGroups.flatMap((g) => g.items || []),
+        },
+      ]
+    : orderGroups;
+
+  for (const orderData of payloads) {
     try {
       const response = await apiClient.post('/orders', orderData);
       const payload = response.data?.data ?? response.data;
@@ -105,14 +154,15 @@ export const createMultiStoreOrders = async (orderGroups) => {
         const checkoutUrl = order?.checkoutUrl || order?.payment?.checkoutUrl || payload?.checkoutUrl;
         if (checkoutUrl) {
           results.gcashCheckoutUrls.push({
-            storeId: orderData.storeId || order?.storeId,
+            storeId: order?.storeId || orderData.storeId,
             checkoutUrl,
             orderNumber: order?.orderNumber || order?.id,
           });
         }
       });
     } catch (error) {
-      results.errors[orderData.storeId] = {
+      const errKey = orderData.storeId || 'checkout';
+      results.errors[errKey] = {
         message: error.apiMessage || error.response?.data?.message || error.message,
       };
     }

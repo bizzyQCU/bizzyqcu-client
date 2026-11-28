@@ -8,10 +8,10 @@ import { SkeletonGrid } from "../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../components/EmptyState.jsx";
 import Pagination from "../../../../components/Pagination.jsx";
 import { useToast } from "../../../../components/toast";
-import { getProducts } from "../../../marketplace/api.js";
+import { getProducts, getStore } from "../../../marketplace/api.js";
 import apiClient, { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
-import { DEMO_PRODUCTS } from "../../../../lib/demoData.js";
+import useLiveSync from "../../../../hooks/useLiveSync.js";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
@@ -19,31 +19,29 @@ const SELLER_TYPE_LABELS = {
   INDEPENDENT_SELLER: "Independent Seller",
 };
 const SELLER_TYPE_ENUMS = ["STUDENT_ENTERPRISE", "RECOGNIZED_ORGANIZATION", "INDEPENDENT_SELLER"];
-const DEFAULT_CATEGORIES = [
-  { id: null, name: "All Categories" },
-  { id: "cat-food", name: "Food & Beverages" },
-  { id: "cat-apparel", name: "Apparel & Uniforms" },
-  { id: "cat-academic", name: "Academic & Stationery" },
-  { id: "cat-tech", name: "Tech & Accessories" },
-];
+const ALL_CATEGORY_OPTION = [{ id: null, name: "All Categories" }];
 const PAGE_SIZE = 8;
+const storeMetaCache = new Map();
 
-function groupByStore(items) {
+function groupByStore(items, extraStoreMap = storeMetaCache) {
   const map = new Map();
   for (const p of items) {
     const store = p.store || {};
     const storeId = p.storeId || store.id;
     if (!storeId) continue;
-    const storeName = store.name || "Campus Store";
+    const cachedMeta = extraStoreMap.get(storeId);
+    const storeName = cachedMeta?.name || store.name || "Campus Store";
+    const bannerRaw = store.bannerUrl || cachedMeta?.bannerUrl || null;
+    const logoRaw = store.logoUrl || cachedMeta?.logoUrl || null;
     if (!map.has(storeId)) {
       map.set(storeId, {
         id: storeId,
         name: storeName,
-        description: store.description ?? "",
-        bannerUrl: store.bannerUrl ? resolveMediaUrl(store.bannerUrl) : null,
-        logoUrl: store.logoUrl ? resolveMediaUrl(store.logoUrl) : null,
+        description: store.description ?? cachedMeta?.description ?? "",
+        bannerUrl: bannerRaw ? resolveMediaUrl(bannerRaw) : null,
+        logoUrl: logoRaw ? resolveMediaUrl(logoRaw) : null,
         sellerType: store.sellerProfile?.sellerType ?? store.sellerType ?? "STUDENT_ENTERPRISE",
-        pickupLocation: store.pickupLocation ?? "QCU Campus Pickup",
+        pickupLocation: store.pickupLocation ?? cachedMeta?.pickupLocation ?? "QCU Campus Pickup",
         initials: storeName
           .split(/\s+/)
           .slice(0, 2)
@@ -77,13 +75,12 @@ function MarketDesktop() {
   const urlCategory = searchParams.get("category") || "";
 
   const [stores, setStores] = useState([]);
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [categories, setCategories] = useState(ALL_CATEGORY_OPTION);
   const [selectedCategoryName, setSelectedCategoryName] = useState(urlCategory);
   const [sellerType, setSellerType] = useState(null);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [usingDemo, setUsingDemo] = useState(false);
   const [openBadge, setOpenBadge] = useState(null);
 
   useEffect(() => {
@@ -96,7 +93,7 @@ function MarketDesktop() {
       .then((data) => {
         const list = data?.data ?? [];
         if (Array.isArray(list) && list.length > 0) {
-          setCategories([{ id: null, name: "All Categories" }, ...list]);
+          setCategories([...ALL_CATEGORY_OPTION, ...list]);
         }
       })
       .catch(() => {});
@@ -113,13 +110,13 @@ function MarketDesktop() {
   }, [categories, selectedCategoryName]);
 
   const loadStores = useCallback(
-    async ({ silent = false } = {}) => {
-      if (silent) setRefreshing(true);
-      else setLoading(true);
+    async ({ silent = false, background = false } = {}) => {
+      if (silent && !background) setRefreshing(true);
+      else if (!silent && !background) setLoading(true);
 
-      const filters = { limit: 48 };
+      const filters = { limit: 50 };
       if (urlQuery) filters.search = urlQuery;
-      if (activeCategoryObj?.id && !String(activeCategoryObj.id).startsWith("cat-")) {
+      if (activeCategoryObj?.id) {
         filters.categoryId = activeCategoryObj.id;
       }
       if (sellerType) filters.sellerType = sellerType;
@@ -128,50 +125,46 @@ function MarketDesktop() {
         const data = await getProducts(filters);
         const items = Array.isArray(data?.items) ? data.items : [];
 
-        if (items.length > 0) {
-          let filteredItems = items;
-          if (selectedCategoryName && (!activeCategoryObj?.id || String(activeCategoryObj.id).startsWith("cat-"))) {
-            const catLower = selectedCategoryName.toLowerCase();
-            filteredItems = items.filter((p) => {
-              const name = typeof p.category === "string" ? p.category : p.category?.name || "";
-              return name.toLowerCase().includes(catLower);
-            });
-          }
-          setStores(groupByStore(filteredItems));
-          setUsingDemo(false);
-          return;
+        let filteredItems = items;
+        if (selectedCategoryName && !activeCategoryObj?.id) {
+          const catLower = selectedCategoryName.toLowerCase();
+          filteredItems = items.filter((p) => {
+            const name = typeof p.category === "string" ? p.category : p.category?.name || "";
+            return name.toLowerCase().includes(catLower);
+          });
         }
 
-        // Only use demo data when unfiltered & live marketplace is empty (newly seeded or offline dev)
-        if (!urlQuery && !selectedCategoryName && !sellerType) {
-          setStores(groupByStore(DEMO_PRODUCTS));
-          setUsingDemo(true);
-        } else {
-          setStores([]);
-          setUsingDemo(false);
+        const uniqueStoreIds = Array.from(
+          new Set(filteredItems.map((p) => p.storeId || p.store?.id).filter(Boolean))
+        );
+        const missingIds = uniqueStoreIds.filter((sid) => !storeMetaCache.has(sid));
+        if (missingIds.length > 0) {
+          await Promise.allSettled(
+            missingIds.map(async (sid) => {
+              const sRes = await getStore(sid);
+              const sData = sRes?.data || sRes;
+              if (sData?.id) {
+                storeMetaCache.set(sData.id, sData);
+              }
+            })
+          );
         }
+
+        setStores(groupByStore(filteredItems));
       } catch (err) {
-        if (silent) {
-          toast.error(getErrorMessage(err, "Could not refresh marketplace."));
+        if (!background) {
+          if (silent) {
+            toast.error(getErrorMessage(err, "Could not refresh marketplace."));
+          } else {
+            setStores([]);
+            toast.error(getErrorMessage(err, "Could not load marketplace listings."));
+          }
         }
-        // Filter realistic QCU demo data locally when backend is unreachable
-        const q = urlQuery.trim().toLowerCase();
-        const cat = selectedCategoryName.trim().toLowerCase();
-        const matched = DEMO_PRODUCTS.filter((p) => {
-          const matchQ =
-            !q ||
-            p.name.toLowerCase().includes(q) ||
-            p.description.toLowerCase().includes(q) ||
-            (p.store?.name || "").toLowerCase().includes(q) ||
-            (p.category || "").toLowerCase().includes(q);
-          const matchCat = !cat || (p.category || "").toLowerCase().includes(cat);
-          return matchQ && matchCat;
-        });
-        setStores(groupByStore(matched));
-        setUsingDemo(true);
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (!background) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [urlQuery, activeCategoryObj, selectedCategoryName, sellerType, toast]
@@ -180,6 +173,14 @@ function MarketDesktop() {
   useEffect(() => {
     loadStores();
   }, [loadStores]);
+
+  useLiveSync(
+    () => {
+      storeMetaCache.clear();
+      loadStores({ silent: true, background: true });
+    },
+    { topics: ["products", "verifications", "orders"], intervalMs: 8000 }
+  );
 
   const handleCategoryClick = (cat) => {
     const next = new URLSearchParams(searchParams);
@@ -246,12 +247,6 @@ function MarketDesktop() {
           </button>
         </div>
       </div>
-
-      {usingDemo && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
-          <span>Showing sample QCU campus stores because live marketplace listings are currently unavailable.</span>
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-5">
         {/* Category pills */}
@@ -337,7 +332,7 @@ function MarketDesktop() {
                     key={s.id}
                     className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition hover:border-[#8ACFF8] dark:hover:border-amber-400/60 hover:shadow-[0_12px_24px_-4px_rgba(2,132,199,0.12)]"
                   >
-                    <div className="relative h-28 overflow-hidden bg-gradient-to-br from-[#0F2756] via-[#103D84] to-[#0284C7]">
+                    <div className="relative h-28 overflow-hidden bg-[#0F2756]">
                       {s.bannerUrl && (
                         <img
                           src={s.bannerUrl}

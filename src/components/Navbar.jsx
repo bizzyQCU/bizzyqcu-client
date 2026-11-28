@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, Shield, ShoppingCart, X, Search } from 'lucide-react';
+import { LogOut, Menu, Shield, ShoppingCart, X, Search } from 'lucide-react';
 import darkLogoImage from '../subsystems/auth/assets/bizzyqcu-logo.png';
 import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../lib/CartContext.jsx';
+import { useToast } from './toast';
 import ThemeToggleButton from './ThemeToggleButton.jsx';
+import ConfirmDialog from '../subsystems/orders/components/Dialogs/ConfirmDialog.jsx';
 import { destinationFor } from '../subsystems/auth/utils/sellerRedirect.js';
 import './Navbar.css';
 
@@ -20,7 +22,8 @@ const MINIMAL_NAV_PATHS = new Set(['/', '/privacy', '/privacy-policy', '/contact
 
 export default function Navbar({ sticky = false, scrollContainerRef = null }) {
   const navigate = useNavigate();
-  const { user, isAuthenticated, isAdmin, isSeller } = useAuth();
+  const toast = useToast();
+  const { user, isAuthenticated, isAdmin, isSeller, logout } = useAuth();
   const { count } = useCart();
   const { pathname } = useLocation();
   const isMinimalNav = MINIMAL_NAV_PATHS.has(pathname);
@@ -30,7 +33,15 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
   const headerRef = useRef(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const handleSignOut = async () => {
+    setConfirmSignOut(false);
+    await logout();
+    toast.info('Signed out of BizzyQCU.');
+    navigate(isSeller ? '/seller-login-form' : '/login', { replace: true });
+  };
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -82,6 +93,17 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
           : `${sticky ? 'sticky top-0' : 'relative'} w-full pt-3 sm:pt-4 px-4 sm:px-6 lg:px-10 z-50`
       }
     >
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Are you sure you want to log out?"
+        message="You will be signed out of your BizzyQCU account and will need to log in again."
+        confirmLabel="Log out"
+        cancelLabel="Cancel"
+        tone="danger"
+        icon="logout"
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={handleSignOut}
+      />
       <nav
         aria-label="Primary navigation"
         className={
@@ -157,21 +179,6 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
             <Shield className="w-3.5 h-3.5" aria-hidden="true" />
             <span>SUPPORT</span>
           </NavLink>
-
-          {isAdmin && (
-            <NavLink
-              to="/admin"
-              className={({ isActive }) =>
-                `transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'text-[#0284C7] dark:text-amber-400 border-b-2 border-[#0284C7] dark:border-amber-400 pb-0.5'
-                    : 'text-slate-900 dark:text-white font-black hover:text-[#0284C7] dark:hover:text-amber-300'
-                }`
-              }
-            >
-              ADMIN PORTAL
-            </NavLink>
-          )}
         </div>
 
         {/* Search & Utility Controls */}
@@ -209,13 +216,25 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
           )}
 
           {isAuthenticated ? (
-            <button
-              type="button"
-              onClick={() => navigate(isAdmin ? '/admin' : isSeller ? destinationFor(user) : '/account')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
-            >
-              <span>{isAdmin ? 'Admin' : isSeller ? 'Seller Portal' : 'Account'}</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate(isAdmin ? '/admin' : isSeller ? destinationFor(user) : '/account')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
+              >
+                <span>{isAdmin ? 'Admin' : isSeller ? 'Seller Portal' : 'Account'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmSignOut(true)}
+                aria-label="Log out"
+                title="Log out"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Log Out</span>
+              </button>
+            </div>
           ) : (
             <div className="flex items-center gap-2">
               <Link
@@ -282,14 +301,18 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
             >
               PRIVACY POLICY
             </Link>
-            {isAdmin && (
-              <Link
-                to="/admin"
-                onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-xl bg-amber-400/15 text-amber-600 dark:text-amber-300"
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setConfirmSignOut(true);
+                }}
+                className="px-3 py-2.5 rounded-xl text-left text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2"
               >
-                ADMIN PORTAL
-              </Link>
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+                <span>LOG OUT</span>
+              </button>
             )}
           </div>
         </div>

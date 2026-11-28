@@ -51,7 +51,7 @@ export default function ImageDropzone({
     <div className="flex flex-col h-full">
       <label className="flex items-center gap-1 min-h-[16px] text-[10.5px] font-bold tracking-wider uppercase text-slate-700 dark:text-slate-300 min-w-0" htmlFor={id}>
         <span className="truncate">{label}</span>
-        <span className="text-[#0284C7] dark:text-amber-400 shrink-0" aria-hidden="true">*</span>
+        <span className="text-red-500 dark:text-red-400 shrink-0" aria-hidden="true">*</span>
       </label>
       <input
         ref={inputRef}

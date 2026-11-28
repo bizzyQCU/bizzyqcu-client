@@ -17,8 +17,8 @@ import SellerTopBar from "../components/SellerTopBar";
 import PendingApprovalNotice from "../components/PendingApprovalNotice";
 import { SkeletonKpiRow, SkeletonCard } from "../../../../components/Skeleton.jsx";
 import { useToast } from "../../../../components/toast";
-import { DEMO_SELLER_DASHBOARD } from "../../../../lib/demoData.js";
 import { useAuth } from "../../../../hooks/useAuth";
+import useLiveSync from "../../../../hooks/useLiveSync.js";
 import { useSellerBrand } from "../../shared/SellerBrandContext.jsx";
 import {
   getErrorMessage,
@@ -66,7 +66,6 @@ export default function Dashboard() {
   const [storeInfo, setStoreInfo] = useState(null);
   const [recentOrders, setRecentOrders] = useState([]);
   const [missingStore, setMissingStore] = useState(false);
-  const [usingDemo, setUsingDemo] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -77,15 +76,16 @@ export default function Dashboard() {
         user.sellerProfile.verificationStatus !== "VERIFIED"));
 
   const loadDashboard = useCallback(
-    async ({ silent = false } = {}) => {
+    async ({ silent = false, background = false } = {}) => {
       if (isPendingApproval) {
         setLoading(false);
         return;
       }
-      setLoading(true);
-      setError(null);
-      setMissingStore(false);
-      setUsingDemo(false);
+      if (!background) {
+        setLoading(true);
+        setError(null);
+        setMissingStore(false);
+      }
 
       try {
         const [dashRes, storeRes, ordersRes] = await Promise.allSettled([
@@ -122,29 +122,30 @@ export default function Dashboard() {
         setDashboard(dashData);
         setStoreInfo(storeData);
         setRecentOrders(Array.isArray(ordersList) ? ordersList.slice(0, 6) : []);
+        setError(null);
       } catch (err) {
-        if (silent) {
-          toast.error(getErrorMessage(err, "Unable to refresh dashboard."));
+        if (!background) {
+          const msg = getErrorMessage(err, "Unable to load seller dashboard.");
+          setError(msg);
+          if (silent) toast.error(msg);
         }
-        setDashboard(DEMO_SELLER_DASHBOARD);
-        setStoreInfo({
-          name: user?.sellerProfile?.storeName || brand.defaultStoreName,
-          pickupLocation: "Academic Building 1 Lobby",
-          approvalStatus: "APPROVED",
-          isOpen: true,
-        });
-        setRecentOrders(DEMO_SELLER_DASHBOARD.recentOrders || []);
-        setUsingDemo(true);
       } finally {
-        setLoading(false);
+        if (!background) {
+          setLoading(false);
+        }
       }
     },
-    [isPendingApproval, toast, user?.sellerProfile?.storeName, brand.defaultStoreName]
+    [isPendingApproval, toast]
   );
 
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  useLiveSync(
+    useCallback(() => loadDashboard({ silent: true, background: true }), [loadDashboard]),
+    { topics: ["orders", "products", "verifications"], intervalMs: 7000, enabled: !isPendingApproval }
+  );
 
   const handleRefresh = async () => {
     if (isPendingApproval) {
@@ -203,12 +204,6 @@ export default function Dashboard() {
               <span>Refresh</span>
             </button>
           </div>
-
-          {usingDemo && !loading && (
-            <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
-              Showing sample store analytics because live seller dashboard data could not be loaded.
-            </div>
-          )}
 
           {loading ? (
             <div className="space-y-6">

@@ -30,8 +30,10 @@ import { useToast } from "../../../components/toast";
 import Pagination from "../../../components/Pagination.jsx";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonGrid } from "../../../components/Skeleton.jsx";
+import ConfirmDialog from "../../orders/components/Dialogs/ConfirmDialog.jsx";
 import { isPdfUrl, resolveMediaUrl } from "../../../lib/mediaUrl.js";
-import { DEMO_ADMIN_VERIFICATIONS } from "../../../lib/demoData.js";
+import { emitLiveSync } from "../../../lib/liveSync.js";
+import useLiveSync from "../../../hooks/useLiveSync.js";
 
 function MediaViewer({ url, alt, label, className = "", onInspect }) {
   const [failed, setFailed] = useState(false);
@@ -105,7 +107,6 @@ export default function VerificationTab() {
   const [activeQueue, setActiveQueue] = useState("user");
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [usingDemo, setUsingDemo] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, totalPages: 1 });
 
@@ -115,31 +116,24 @@ export default function VerificationTab() {
   const [submittingReject, setSubmittingReject] = useState(false);
   const [rejectionError, setRejectionError] = useState("");
   const [processingId, setProcessingId] = useState(null);
+  const [confirmApprove, setConfirmApprove] = useState(null);
 
   const loadQueue = useCallback(
-    async (queueType = activeQueue, page = 1) => {
-      setLoading(true);
+    async (queueType = activeQueue, page = 1, { background = false } = {}) => {
+      if (!background) setLoading(true);
       try {
         const res = await getPendingVerifications({ type: queueType, page, limit: 12 });
         const rows = res.items || res.data || [];
-        if (rows.length === 0 && page === 1) {
-          const demoRows = DEMO_ADMIN_VERIFICATIONS[queueType] || [];
-          setItems(demoRows);
-          setPagination({ page: 1, limit: 12, total: demoRows.length, totalPages: 1 });
-          setUsingDemo(demoRows.length > 0);
-        } else {
-          setItems(rows);
-          setPagination(res.pagination || { page, limit: 12, total: rows.length, totalPages: 1 });
-          setUsingDemo(false);
-        }
+        setItems(Array.isArray(rows) ? rows : []);
+        setPagination(res.pagination || { page, limit: 12, total: rows.length, totalPages: 1 });
       } catch (err) {
-        const demoRows = DEMO_ADMIN_VERIFICATIONS[queueType] || [];
-        setItems(demoRows);
-        setPagination({ page: 1, limit: 12, total: demoRows.length, totalPages: 1 });
-        setUsingDemo(true);
-        toast.error(err?.apiMessage || "Could not reach verification server. Showing sample queue.");
+        if (!background) {
+          setItems([]);
+          setPagination({ page: 1, limit: 12, total: 0, totalPages: 1 });
+          toast.error(err?.apiMessage || "Could not load verification queue.");
+        }
       } finally {
-        setLoading(false);
+        if (!background) setLoading(false);
       }
     },
     [activeQueue, toast]
@@ -149,6 +143,11 @@ export default function VerificationTab() {
     setSearchTerm("");
     loadQueue(activeQueue, 1);
   }, [activeQueue, loadQueue]);
+
+  useLiveSync(
+    () => loadQueue(activeQueue, pagination.page || 1, { background: true }),
+    { topics: ["verifications", "products"], intervalMs: 8000 }
+  );
 
   useEffect(() => {
     const onKey = (e) => {
@@ -188,16 +187,24 @@ export default function VerificationTab() {
   }, [items, searchTerm]);
 
   const handleApprove = async (id, type = activeQueue) => {
+    setConfirmApprove(null);
     setProcessingId(id);
     try {
-      if (!usingDemo) {
-        if (type === "user") await approveUserVerification(id);
-        else if (type === "seller") await approveSellerVerification(id);
-        else if (type === "store") await approveStore(id);
-        else if (type === "product") await approveProduct(id);
-      }
+      if (type === "user") await approveUserVerification(id);
+      else if (type === "seller") await approveSellerVerification(id);
+      else if (type === "store") await approveStore(id);
+      else if (type === "product") await approveProduct(id);
+
       setItems((prev) => prev.filter((item) => item.id !== id));
+      setPagination((prev) => ({
+        ...prev,
+        total: Math.max(0, (prev.total || 1) - 1),
+      }));
       if (inspectModal?.data?.id === id) setInspectModal(null);
+      emitLiveSync("verifications", { type, id, status: "VERIFIED" });
+      if (type === "product" || type === "store") {
+        emitLiveSync("products", { type, id, status: "VERIFIED" });
+      }
       toast.success("Approved successfully!");
     } catch (err) {
       toast.error(err?.apiMessage || err?.message || "Failed to approve item.");
@@ -223,15 +230,22 @@ export default function VerificationTab() {
     setRejectionError("");
     try {
       const { id, type } = rejectionModal;
-      if (!usingDemo) {
-        if (type === "user") await rejectUserVerification(id, rejectionReason.trim());
-        else if (type === "seller") await rejectSellerVerification(id, rejectionReason.trim());
-        else if (type === "store") await rejectStore(id, rejectionReason.trim());
-        else if (type === "product") await rejectProduct(id, rejectionReason.trim());
-      }
+      if (type === "user") await rejectUserVerification(id, rejectionReason.trim());
+      else if (type === "seller") await rejectSellerVerification(id, rejectionReason.trim());
+      else if (type === "store") await rejectStore(id, rejectionReason.trim());
+      else if (type === "product") await rejectProduct(id, rejectionReason.trim());
+
       setItems((prev) => prev.filter((item) => item.id !== id));
+      setPagination((prev) => ({
+        ...prev,
+        total: Math.max(0, (prev.total || 1) - 1),
+      }));
       if (inspectModal?.data?.id === id) setInspectModal(null);
       setRejectionModal(null);
+      emitLiveSync("verifications", { type, id, status: "REJECTED" });
+      if (type === "product" || type === "store") {
+        emitLiveSync("products", { type, id, status: "REJECTED" });
+      }
       toast.info("Item rejected and applicant notified.");
     } catch (err) {
       const msg = err?.apiMessage || err?.message || "Failed to reject item.";
@@ -279,6 +293,16 @@ export default function VerificationTab() {
 
   return (
     <div className="space-y-6">
+      <ConfirmDialog
+        open={Boolean(confirmApprove)}
+        title={`Approve ${confirmApprove?.name || "record"}?`}
+        message="This will grant verified marketplace access to this applicant or listing."
+        confirmLabel="Approve"
+        tone="success"
+        loading={Boolean(confirmApprove && processingId === confirmApprove.id)}
+        onCancel={() => setConfirmApprove(null)}
+        onConfirm={() => confirmApprove && handleApprove(confirmApprove.id, confirmApprove.type)}
+      />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
         <div>
@@ -286,11 +310,6 @@ export default function VerificationTab() {
             <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               Verification Queue &amp; Document Inspection
             </h2>
-            {usingDemo && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-amber-500/15 text-[#0284C7] dark:text-amber-300 border border-sky-200 dark:border-amber-500/30">
-                Sample Queue
-              </span>
-            )}
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             Inspect QCU student/faculty IDs, live camera selfies, seller endorsements, store profiles, and product listings under RA 10173.
@@ -462,7 +481,13 @@ export default function VerificationTab() {
                   <button
                     type="button"
                     disabled={processingId === user.id}
-                    onClick={() => handleApprove(user.id, "user")}
+                    onClick={() =>
+                      setConfirmApprove({
+                        id: user.id,
+                        type: "user",
+                        name: user.fullName || user.qcuIdNumber || "student",
+                      })
+                    }
                     className="flex-1 py-2.5 px-3 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
                   >
                     <Check className="w-4 h-4" aria-hidden="true" />
@@ -562,7 +587,13 @@ export default function VerificationTab() {
                   <button
                     type="button"
                     disabled={processingId === seller.id}
-                    onClick={() => handleApprove(seller.id, "seller")}
+                    onClick={() =>
+                      setConfirmApprove({
+                        id: seller.id,
+                        type: "seller",
+                        name: seller.businessOrOrgName || seller.user?.fullName || "seller",
+                      })
+                    }
                     className="flex-1 py-2.5 px-3 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
                   >
                     <Check className="w-4 h-4" aria-hidden="true" />
@@ -632,7 +663,13 @@ export default function VerificationTab() {
                   <button
                     type="button"
                     disabled={processingId === store.id}
-                    onClick={() => handleApprove(store.id, "store")}
+                    onClick={() =>
+                      setConfirmApprove({
+                        id: store.id,
+                        type: "store",
+                        name: store.name || "store",
+                      })
+                    }
                     className="flex-1 py-2.5 px-3 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold text-xs shadow-sm disabled:opacity-50"
                   >
                     {processingId === store.id ? "Approving…" : "Approve Store"}
@@ -701,7 +738,13 @@ export default function VerificationTab() {
                   <button
                     type="button"
                     disabled={processingId === product.id}
-                    onClick={() => handleApprove(product.id, "product")}
+                    onClick={() =>
+                      setConfirmApprove({
+                        id: product.id,
+                        type: "product",
+                        name: product.name || "product",
+                      })
+                    }
                     className="flex-1 py-2.5 px-3 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold text-xs shadow-sm disabled:opacity-50"
                   >
                     {processingId === product.id ? "Approving…" : "Approve Product"}
@@ -836,7 +879,13 @@ export default function VerificationTab() {
                   <button
                     type="button"
                     disabled={processingId === inspectModal.data.id}
-                    onClick={() => handleApprove(inspectModal.data.id, "user")}
+                    onClick={() =>
+                      setConfirmApprove({
+                        id: inspectModal.data.id,
+                        type: "user",
+                        name: inspectModal.data.fullName || inspectModal.data.qcuIdNumber || "student",
+                      })
+                    }
                     className="px-6 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-extrabold shadow-sm disabled:opacity-50"
                   >
                     {processingId === inspectModal.data.id ? "Approving…" : "Confirm & Approve Identity"}
@@ -892,7 +941,13 @@ export default function VerificationTab() {
                     <button
                       type="button"
                       disabled={processingId === inspectModal.data.id}
-                      onClick={() => handleApprove(inspectModal.data.id, "seller")}
+                      onClick={() =>
+                        setConfirmApprove({
+                          id: inspectModal.data.id,
+                          type: "seller",
+                          name: inspectModal.data.businessOrOrgName || inspectModal.data.user?.fullName || "seller",
+                        })
+                      }
                       className="px-6 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-extrabold disabled:opacity-50"
                     >
                       {processingId === inspectModal.data.id ? "Approving…" : "Approve Seller"}

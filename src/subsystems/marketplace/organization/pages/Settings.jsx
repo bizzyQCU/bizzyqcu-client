@@ -1,15 +1,22 @@
-import React, { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
 import { useAccountSettings } from '../components/settings/settings';
 import { useAuth } from '../../../../hooks/useAuth';
+import { useToast } from '../../../../components/toast';
 import { SkeletonProfile } from '../../../../components/Skeleton.jsx';
 import Sidebar from '../components/Sidebar';
 import SellerTopBar from '../components/SellerTopBar';
 import { useSellerBrand } from '../../shared/SellerBrandContext.jsx';
+import ConfirmDialog from '../../../orders/components/Dialogs/ConfirmDialog.jsx';
 
 export default function Settings() {
   const fileInputRef = useRef(null);
-  const { user } = useAuth();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [confirmPasswordUpdate, setConfirmPasswordUpdate] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const { user, logout } = useAuth();
   const brand = useSellerBrand();
   const isVerifiedAccount = user?.verificationStatus === 'VERIFIED';
   const verificationBadgeLabel = isVerifiedAccount
@@ -64,9 +71,39 @@ export default function Settings() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeModal, isVerifying, handleCloseModal]);
 
+  const handleLogout = async () => {
+    setConfirmSignOut(false);
+    await logout();
+    toast.info('Signed out of Seller Portal.');
+    navigate('/seller-login-form');
+  };
+
   return (
     <div className="flex min-h-screen bg-[#f8fafc] font-sans text-slate-800">
       <Sidebar />
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Are you sure you want to log out?"
+        message="You will be signed out of the Seller Portal and will need to log in again to manage your store and orders."
+        confirmLabel="Log out"
+        cancelLabel="Cancel"
+        tone="danger"
+        icon="logout"
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={handleLogout}
+      />
+      <ConfirmDialog
+        open={confirmPasswordUpdate}
+        title="Update store password?"
+        message="Changing your password starts a 7-day security cooldown before it can be changed again."
+        confirmLabel="Update Password"
+        loading={isVerifying}
+        onCancel={() => setConfirmPasswordUpdate(false)}
+        onConfirm={() => {
+          setConfirmPasswordUpdate(false);
+          handleUpdatePassword();
+        }}
+      />
 
       <div className="flex-1 flex flex-col min-w-0">
         <SellerTopBar
@@ -75,9 +112,19 @@ export default function Settings() {
         />
 
         <main className="flex-1 p-6 sm:p-8 lg:p-10 max-w-7xl w-full mx-auto overflow-y-auto">
-          <div className="mb-8">
-            <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight">Account Settings</h1>
-            <p className="text-sm text-slate-500 mt-1">Manage your store profile, contact info, and security credentials.</p>
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight">Account Settings</h1>
+              <p className="text-sm text-slate-500 mt-1">Manage your store profile, contact info, and security credentials.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConfirmSignOut(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-4 py-2.5 text-xs font-bold text-rose-700 transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign Out</span>
+            </button>
           </div>
 
           {statusMessage && (
@@ -389,7 +436,8 @@ export default function Settings() {
 
                   <div className="pt-4 flex justify-end border-t border-slate-100">
                     <button
-                      onClick={handleUpdatePassword}
+                      type="button"
+                      onClick={() => setConfirmPasswordUpdate(true)}
                       disabled={!isPasswordValid || isVerifying}
                       className={`px-6 py-2.5 rounded-lg text-white font-bold text-xs shadow-sm transition-all ${
                         !isPasswordValid || isVerifying

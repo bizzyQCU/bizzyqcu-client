@@ -15,8 +15,13 @@ import {
 import { requestPasswordOtp, verifyPasswordOtp, loginWithPasskey } from '../api';
 import { getWebAuthnErrorMessage, isWebAuthnSupported } from '../../../lib/webauthn';
 import { useAuth } from '../../../hooks/useAuth';
-import { getErrorMessage } from '../../../lib/api-client';
-import { destinationFor as sellerDestinationFor } from '../utils/sellerRedirect.js';
+import apiClient, { AUTH_TOKEN_KEY, getErrorMessage } from '../../../lib/api-client';
+import {
+  LOGIN_PORTALS,
+  hasDefinitivePortalMismatch,
+  resolveSessionUser,
+  validateLoginPortal,
+} from '../utils/loginPortalGuard.js';
 import { sanitizeQcuId } from '../../../lib/sanitize.js';
 import { validateQcuId, validatePassword } from '../../../lib/validation.js';
 import { getSharedQcuIdDraft, setSharedQcuIdDraft, clearSharedQcuIdDraft } from '../../../hooks/useFormDraft.js';
@@ -26,10 +31,10 @@ const OTP_TTL_SECONDS = 5 * 60;
 const RESEND_COOLDOWN_SECONDS = 60;
 
 const submitBtn = (done) =>
-  `w-full py-2.5 rounded-xl font-extrabold text-sm sm:text-base transition-all duration-200 flex items-center justify-center gap-2 active:scale-[0.98] disabled:cursor-not-allowed dark:ring-1 dark:ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200 ${
+  `w-full py-2.5 rounded-xl font-extrabold text-sm sm:text-base transition-all duration-200 flex items-center justify-center gap-2 active:scale-[0.98] disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200 ${
     done
-      ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:ring-emerald-300/40 shadow-lg shadow-emerald-500/25'
-      : 'bg-[#0284C7] hover:bg-[#0369A1] text-white shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:hover:from-amber-300 dark:hover:via-amber-400 dark:hover:to-amber-500 dark:text-slate-950 dark:ring-amber-200/50 dark:shadow-lg dark:shadow-amber-500/25 dark:hover:shadow-xl dark:hover:shadow-amber-500/40 disabled:opacity-60'
+      ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-sm'
+      : 'bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 shadow-sm disabled:opacity-60'
   }`;
 
 const formatClock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -37,7 +42,6 @@ const formatClock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '
 /** Where to send the user after a successful sign-in. */
 function destinationFor(user, from) {
   if (user?.role === 'ADMIN') return '/admin';
-  if (user?.role === 'SELLER') return sellerDestinationFor(user);
   if (user?.verificationStatus !== 'VERIFIED') return '/account';
   if (from && from !== '/login' && !from.startsWith('/admin')) return from;
   return '/marketplace';
@@ -49,7 +53,7 @@ function QcuIdInput({ id, value, error, onChange, disabled, inputRef }) {
       <label className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200" htmlFor={id}>
         <Icon name="badge" className="text-[16px] text-[#0284C7] dark:text-amber-400" />
         <span>QCU ID Number</span>
-        <span className="text-[#0284C7] dark:text-amber-400" aria-hidden="true">*</span>
+        <span className="text-red-500 dark:text-red-400" aria-hidden="true">*</span>
       </label>
       <div className="relative mt-1">
         <Icon name="account_circle" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 text-[20px] pointer-events-none" />
@@ -82,7 +86,7 @@ function QcuIdInput({ id, value, error, onChange, disabled, inputRef }) {
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login: authLogin } = useAuth();
+  const { login: authLogin, isAdmin } = useAuth();
   const toast = useToast();
   const passkeyCapable = isWebAuthnSupported();
 
@@ -123,12 +127,31 @@ export default function Login() {
   const resendSecondsLeft = resendAt ? Math.max(0, Math.ceil((resendAt - now) / 1000)) : 0;
   const otpExpired = step === 'otp' && otpSecondsLeft === 0;
 
-  const finishLogin = (session) => {
-    const { token, accessToken, user } = session;
+  const finishLogin = async (session, method = 'password') => {
+    const authToken = session?.token || session?.accessToken;
+    const resolvedUser = await resolveSessionUser(session?.user, authToken, apiClient.get);
+    const check = validateLoginPortal(resolvedUser, LOGIN_PORTALS.BUYER);
+
+    if (!check.allowed) {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      setStep('password');
+      setOtp('');
+      setOtpNotice(null);
+      setOtpExpiresAt(null);
+      setLoginError(check.message);
+      toast.error(check.message);
+      setLoginState('idle');
+      setBioState('idle');
+      return false;
+    }
+
     clearSharedQcuIdDraft();
-    authLogin(user, token || accessToken);
-    toast.success(`Welcome back, ${user?.fullName || 'QCUian'}!`);
-    later(() => navigate(destinationFor(user, location.state?.from), { replace: true }), 450);
+    authLogin(resolvedUser, authToken);
+    if (method === 'passkey') setBioState('done');
+    else setLoginState('done');
+    toast.success(`Welcome back, ${resolvedUser?.fullName || 'QCUian'}!`);
+    later(() => navigate(destinationFor(resolvedUser, location.state?.from), { replace: true }), 450);
+    return true;
   };
 
   const handleRequestOtp = async (e) => {
@@ -155,10 +178,18 @@ export default function Login() {
     try {
       const result = await requestPasswordOtp({ qcuIdNumber: cleanId, password });
       if (result?.data?.accessToken || result?.data?.token) {
-        setLoginState('done');
-        finishLogin(result.data);
+        await finishLogin(result.data, 'password');
         return;
       }
+
+      const earlyMismatch = hasDefinitivePortalMismatch(result?.data?.user, LOGIN_PORTALS.BUYER);
+      if (earlyMismatch.mismatch) {
+        setLoginError(earlyMismatch.message);
+        toast.error(earlyMismatch.message);
+        setLoginState('idle');
+        return;
+      }
+
       const sentAt = Date.now();
       const msg = result.message || 'Verification code sent to your registered email.';
       setOtpNotice(msg);
@@ -183,8 +214,7 @@ export default function Login() {
     setLoginState('loading');
     try {
       const result = await verifyPasswordOtp({ qcuIdNumber: sanitizeQcuId(identifier), otp: otp.trim() });
-      setLoginState('done');
-      finishLogin(result.data);
+      await finishLogin(result.data, 'password');
     } catch (err) {
       const msg = getErrorMessage(err);
       setLoginError(msg);
@@ -217,8 +247,7 @@ export default function Login() {
     setBioState('scanning');
     try {
       const session = await loginWithPasskey(cleanId);
-      setBioState('done');
-      finishLogin(session);
+      await finishLogin(session, 'passkey');
     } catch (err) {
       setBioState('idle');
       const msg = getWebAuthnErrorMessage(err) || getErrorMessage(err);
@@ -248,8 +277,8 @@ export default function Login() {
       <section className="w-full max-w-[420px] mx-auto lg:mx-0 lg:justify-self-end" aria-labelledby="login-title">
         <AuthCard>
           <div className="text-center mb-3.5">
-            <div className="mx-auto mb-2 w-10 h-10 rounded-xl bg-gradient-to-br from-[#F4EB6C] via-[#FFD444] to-[#EFE768] dark:from-amber-300 dark:via-amber-400 dark:to-amber-600 flex items-center justify-center shadow-md shadow-[#FFD444]/35 dark:shadow-lg dark:shadow-amber-500/30 ring-1 ring-inset ring-white/70 dark:ring-white/30">
-              <Icon name="storefront" className="text-slate-900 dark:text-slate-950 text-[20px]" />
+            <div className="mx-auto mb-2 w-10 h-10 rounded-xl bg-sky-50 border border-sky-200 text-[#0284C7] dark:bg-amber-400/15 dark:border-amber-400/30 dark:text-amber-300 flex items-center justify-center">
+              <Icon name="storefront" className="text-[20px]" />
             </div>
             <h1 id="login-title" className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Welcome back
@@ -259,7 +288,7 @@ export default function Login() {
             </p>
           </div>
 
-          <AuthModeTabs active="login" loginTo="/login" signupTo="/signup" />
+          {!isAdmin && <AuthModeTabs active="login" loginTo="/login" signupTo="/signup" />}
 
           {loginError && <Alert tone="error" className="mb-3">{loginError}</Alert>}
 
@@ -281,7 +310,7 @@ export default function Login() {
                 <label className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200" htmlFor="login-password">
                   <Icon name="lock" className="text-[16px] text-[#0284C7] dark:text-amber-400" />
                   <span>Password</span>
-                  <span className="text-[#0284C7] dark:text-amber-400" aria-hidden="true">*</span>
+                  <span className="text-red-500 dark:text-red-400" aria-hidden="true">*</span>
                 </label>
                 <div className="relative mt-1">
                   <Icon name="lock" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 text-[20px] pointer-events-none" />
@@ -391,15 +420,17 @@ export default function Login() {
             </form>
           )}
 
-          <div className="mt-3.5 pt-3 border-t border-slate-200 dark:border-white/10 text-center">
-            <Link
-              to="/seller-login-form"
-              className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide px-4 py-1.5 rounded-full bg-sky-50 text-[#0369A1] hover:bg-[#8ACFF8]/25 hover:text-[#0284C7] border border-[#8ACFF8] dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20 dark:hover:text-amber-200 dark:border-amber-400/25 transition-colors"
-            >
-              <Icon name="storefront" className="text-[16px]" />
-              <span>Want to sell? Seller Portal</span>
-            </Link>
-          </div>
+          {!isAdmin && (
+            <div className="mt-3.5 pt-3 border-t border-slate-200 dark:border-white/10 text-center">
+              <Link
+                to="/seller-login-form"
+                className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide px-4 py-1.5 rounded-full bg-sky-50 text-[#0369A1] hover:bg-[#8ACFF8]/25 hover:text-[#0284C7] border border-[#8ACFF8] dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20 dark:hover:text-amber-200 dark:border-amber-400/25 transition-colors"
+              >
+                <Icon name="storefront" className="text-[16px]" />
+                <span>Want to sell? Seller Portal</span>
+              </Link>
+            </div>
+          )}
         </AuthCard>
 
         <TrustBadges />

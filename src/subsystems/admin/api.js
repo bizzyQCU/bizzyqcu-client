@@ -58,6 +58,18 @@ export const rejectSellerVerification = (sellerProfileId, rejectionReason) =>
   reviewSellerVerification(sellerProfileId, 'REJECTED', rejectionReason);
 
 /**
+ * PATCH /admin/verifications/sellers/:sellerProfileId/paymongo
+ * Mark or update a seller's PayMongo payout sub-account verification status.
+ */
+export const reviewSellerPaymongo = async (sellerProfileId, payload) => {
+  const response = await apiClient.patch(
+    `/admin/verifications/sellers/${sellerProfileId}/paymongo`,
+    payload
+  );
+  return response.data;
+};
+
+/**
  * PATCH /admin/verifications/stores/:storeId
  * Review campus store profile (logo, banner, pickup spot).
  * @param {string} storeId

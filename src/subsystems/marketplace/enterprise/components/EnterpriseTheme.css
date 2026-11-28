@@ -158,10 +158,10 @@ html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-b
 html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-\[\#1e2746\],
 html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 button.bg-\[\#0284C7\],
 html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 button.bg-\[\#1a6fb5\] {
-  background: linear-gradient(to right, #FFD444, #F59E0B, #D97706) !important;
+  background: #FFD444 !important;
   color: #0F2756 !important;
   border-color: rgba(255, 212, 68, 0.5) !important;
-  box-shadow: 0 8px 20px -6px rgba(245, 158, 11, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
 html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-\[\#0284C7\]:hover,
@@ -172,7 +172,7 @@ html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-b
 html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * button.bg-\[\#1e2746\]:hover,
 html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 button.bg-\[\#0284C7\]:hover,
 html.seller-portal.seller-portal-enterprise.dark body > div.fixed.inset-0 button.bg-\[\#1a6fb5\]:hover {
-  background: linear-gradient(to right, #FEF08A, #FFD444, #F59E0B) !important;
+  background: #FDE047 !important;
 }
 
 html.seller-portal.seller-portal-enterprise.dark .seller-sidebar ~ * div.bg-\[\#0091FF\],
@@ -287,7 +287,7 @@ html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-filters bu
 
 html.seller-portal.seller-portal-enterprise.dark .seller-messages .outgoing .sm-bubble,
 html.seller-portal.seller-portal-enterprise.dark .seller-messages .sm-send {
-  background: linear-gradient(to right, #FFD444, #F59E0B);
+  background: #FFD444;
   border-color: #F59E0B;
   color: #0F2756 !important;
   font-weight: 600;

@@ -5,7 +5,7 @@ import { useToast } from "../../../components/toast";
 import Pagination from "../../../components/Pagination.jsx";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
-import { DEMO_ADMIN_AUDIT_LOGS, DEMO_ADMIN_TRANSACTIONS } from "../../../lib/demoData.js";
+import useLiveSync from "../../../hooks/useLiveSync.js";
 
 const SUBSYSTEM_CONFIG = {
   AUTH: {
@@ -46,7 +46,6 @@ export default function AuditLogTab() {
 
   const [logs, setLogs] = useState([]);
   const [loadingLogs, setLoadingLogs] = useState(true);
-  const [usingDemoLogs, setUsingDemoLogs] = useState(false);
   const [subsystemFilter, setSubsystemFilter] = useState("");
   const [actionSearch, setActionSearch] = useState("");
   const [debouncedAction, setDebouncedAction] = useState("");
@@ -56,7 +55,6 @@ export default function AuditLogTab() {
 
   const [transactions, setTransactions] = useState([]);
   const [loadingTx, setLoadingTx] = useState(false);
-  const [usingDemoTx, setUsingDemoTx] = useState(false);
   const [txStatusFilter, setTxStatusFilter] = useState("");
   const [txMethodFilter, setTxMethodFilter] = useState("");
   const [txSearch, setTxSearch] = useState("");
@@ -76,8 +74,8 @@ export default function AuditLogTab() {
   }, [txSearch]);
 
   const fetchAuditLogs = useCallback(
-    async (page = 1) => {
-      setLoadingLogs(true);
+    async (page = 1, { background = false } = {}) => {
+      if (!background) setLoadingLogs(true);
       try {
         const res = await getAuditLogs({
           page,
@@ -86,35 +84,24 @@ export default function AuditLogTab() {
           action: debouncedAction || undefined,
         });
         const rows = res.items || res.data || [];
-        if (rows.length === 0 && !subsystemFilter && !debouncedAction && page === 1) {
-          setLogs(DEMO_ADMIN_AUDIT_LOGS);
-          setAuditPagination({ page: 1, limit: 15, total: DEMO_ADMIN_AUDIT_LOGS.length, totalPages: 1 });
-          setUsingDemoLogs(true);
-        } else {
-          setLogs(rows);
-          setAuditPagination(res.pagination || { page, limit: 15, total: rows.length, totalPages: 1 });
-          setUsingDemoLogs(false);
-        }
+        setLogs(Array.isArray(rows) ? rows : []);
+        setAuditPagination(res.pagination || { page, limit: 15, total: rows.length, totalPages: 1 });
       } catch (err) {
-        toast.error(err?.apiMessage || "Could not load audit trail. Showing sample logs.");
-        const filtered = DEMO_ADMIN_AUDIT_LOGS.filter((l) => {
-          const matchSub = !subsystemFilter || l.subsystem === subsystemFilter;
-          const matchAct = !debouncedAction || l.action.toLowerCase().includes(debouncedAction.toLowerCase());
-          return matchSub && matchAct;
-        });
-        setLogs(filtered);
-        setAuditPagination({ page: 1, limit: 15, total: filtered.length, totalPages: 1 });
-        setUsingDemoLogs(true);
+        if (!background) {
+          setLogs([]);
+          setAuditPagination({ page: 1, limit: 15, total: 0, totalPages: 1 });
+          toast.error(err?.apiMessage || "Could not load audit trail.");
+        }
       } finally {
-        setLoadingLogs(false);
+        if (!background) setLoadingLogs(false);
       }
     },
     [subsystemFilter, debouncedAction, toast]
   );
 
   const fetchTransactions = useCallback(
-    async (page = 1) => {
-      setLoadingTx(true);
+    async (page = 1, { background = false } = {}) => {
+      if (!background) setLoadingTx(true);
       try {
         const res = await getTransactionLogs({
           page,
@@ -124,29 +111,16 @@ export default function AuditLogTab() {
           search: debouncedTxSearch || undefined,
         });
         const rows = res.items || res.data || [];
-        if (rows.length === 0 && !txStatusFilter && !txMethodFilter && !debouncedTxSearch && page === 1) {
-          setTransactions(DEMO_ADMIN_TRANSACTIONS);
-          setTxPagination({ page: 1, limit: 15, total: DEMO_ADMIN_TRANSACTIONS.length, totalPages: 1 });
-          setUsingDemoTx(true);
-        } else {
-          setTransactions(rows);
-          setTxPagination(res.pagination || { page, limit: 15, total: rows.length, totalPages: 1 });
-          setUsingDemoTx(false);
-        }
+        setTransactions(Array.isArray(rows) ? rows : []);
+        setTxPagination(res.pagination || { page, limit: 15, total: rows.length, totalPages: 1 });
       } catch (err) {
-        toast.error(err?.apiMessage || "Could not load transaction ledger. Showing sample records.");
-        const filtered = DEMO_ADMIN_TRANSACTIONS.filter((t) => {
-          const mSt = !txStatusFilter || t.status === txStatusFilter;
-          const mMe = !txMethodFilter || t.method === txMethodFilter;
-          const q = debouncedTxSearch.toLowerCase();
-          const mQ = !q || t.order?.orderNumber?.toLowerCase().includes(q) || t.paymongoCheckoutId?.toLowerCase().includes(q);
-          return mSt && mMe && mQ;
-        });
-        setTransactions(filtered);
-        setTxPagination({ page: 1, limit: 15, total: filtered.length, totalPages: 1 });
-        setUsingDemoTx(true);
+        if (!background) {
+          setTransactions([]);
+          setTxPagination({ page: 1, limit: 15, total: 0, totalPages: 1 });
+          toast.error(err?.apiMessage || "Could not load transaction ledger.");
+        }
       } finally {
-        setLoadingTx(false);
+        if (!background) setLoadingTx(false);
       }
     },
     [txStatusFilter, txMethodFilter, debouncedTxSearch, toast]
@@ -156,6 +130,14 @@ export default function AuditLogTab() {
     if (activeView === "audit") fetchAuditLogs(1);
     else fetchTransactions(1);
   }, [activeView, fetchAuditLogs, fetchTransactions]);
+
+  useLiveSync(
+    () => {
+      if (activeView === "audit") fetchAuditLogs(auditPagination.page || 1, { background: true });
+      else fetchTransactions(txPagination.page || 1, { background: true });
+    },
+    { topics: ["orders", "verifications", "complaints"], intervalMs: 10000 }
+  );
 
   useEffect(() => {
     const onKey = (e) => {
@@ -172,10 +154,6 @@ export default function AuditLogTab() {
   }, [selectedAuditLog, selectedTx]);
 
   const handleInspectTx = async (tx) => {
-    if (usingDemoTx) {
-      setSelectedTx(tx);
-      return;
-    }
     setInspectingTxId(tx.id);
     try {
       const res = await getTransactionById(tx.id);
@@ -196,11 +174,6 @@ export default function AuditLogTab() {
             <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               {activeView === "audit" ? "System Activity Audit Trail" : "Payment & Webhook Ledger"}
             </h2>
-            {((activeView === "audit" && usingDemoLogs) || (activeView === "transactions" && usingDemoTx)) && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-amber-500/15 text-[#0284C7] dark:text-amber-300 border border-sky-200 dark:border-amber-500/30">
-                Sample Data
-              </span>
-            )}
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {activeView === "audit"

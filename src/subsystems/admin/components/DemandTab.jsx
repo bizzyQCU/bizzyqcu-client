@@ -4,40 +4,39 @@ import { getDemandAnalytics } from "../api";
 import { useToast } from "../../../components/toast";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonCard } from "../../../components/Skeleton.jsx";
-import { DEMO_ADMIN_DEMAND } from "../../../lib/demoData.js";
+import useLiveSync from "../../../hooks/useLiveSync.js";
 
 export default function DemandTab() {
   const toast = useToast();
-  const [data, setData] = useState(null);
+  const [data, setData] = useState({ topCategories: [], ordersByCampusBuilding: [] });
   const [loading, setLoading] = useState(true);
-  const [usingDemo, setUsingDemo] = useState(false);
 
-  const loadDemand = useCallback(async () => {
-    setLoading(true);
+  const loadDemand = useCallback(async ({ background = false } = {}) => {
+    if (!background) setLoading(true);
     try {
       const res = await getDemandAnalytics();
       const payload = res?.data || res;
       const topCategories = payload?.topCategories || [];
       const ordersByCampusBuilding = payload?.ordersByCampusBuilding || [];
-      if (topCategories.length === 0 && ordersByCampusBuilding.length === 0) {
-        setData(DEMO_ADMIN_DEMAND);
-        setUsingDemo(true);
-      } else {
-        setData({ topCategories, ordersByCampusBuilding });
-        setUsingDemo(false);
-      }
+      setData({ topCategories, ordersByCampusBuilding });
     } catch (err) {
-      setData(DEMO_ADMIN_DEMAND);
-      setUsingDemo(true);
-      toast.error(err?.apiMessage || "Could not load demand analytics. Showing sample campus trends.");
+      if (!background) {
+        setData({ topCategories: [], ordersByCampusBuilding: [] });
+        toast.error(err?.apiMessage || "Could not load demand analytics.");
+      }
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [toast]);
 
   useEffect(() => {
     loadDemand();
   }, [loadDemand]);
+
+  useLiveSync(
+    () => loadDemand({ background: true }),
+    { topics: ["orders"], intervalMs: 12000 }
+  );
 
   const categories = data?.topCategories || [];
   const buildings = data?.ordersByCampusBuilding || [];
@@ -51,11 +50,6 @@ export default function DemandTab() {
             <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               Campus Demand Trends
             </h2>
-            {usingDemo && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-amber-500/15 text-[#0284C7] dark:text-amber-300 border border-sky-200 dark:border-amber-500/30">
-                Sample Trends
-              </span>
-            )}
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             Identifies which product categories and QCU campus buildings generate the most orders to guide pickup booth staffing and student entrepreneur inventory planning.

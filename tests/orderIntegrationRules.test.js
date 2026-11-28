@@ -1,0 +1,149 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ORDER_STATUS,
+  ORDER_STATUS_LABELS,
+  PAYMENT_STATUS,
+  PAYMENT_STATUS_LABELS,
+} from '../src/lib/constants.js';
+import {
+  canCancel,
+  canConfirmReceived,
+  canReportIssue,
+  canRequestRefund,
+} from '../src/lib/orderRules.js';
+import { categories } from '../src/subsystems/orders/pages/OrderPage/orderCategories.js';
+import {
+  closeLiveSyncChannel,
+  emitLiveSync,
+  subscribeLiveSync,
+} from '../src/lib/liveSync.js';
+
+describe('Order Integration Rules & Constants', () => {
+  describe('Canonical status label maps', () => {
+    it('provides display labels for every server OrderStatus', () => {
+      for (const status of Object.values(ORDER_STATUS)) {
+        assert.ok(ORDER_STATUS_LABELS[status], `Missing label for ${status}`);
+      }
+      assert.strictEqual(ORDER_STATUS_LABELS.PENDING_PAYMENT, 'Pending Payment');
+      assert.strictEqual(ORDER_STATUS_LABELS.PENDING_CONFIRMATION, 'Pending Confirmation');
+      assert.strictEqual(ORDER_STATUS_LABELS.PREPARING, 'Preparing');
+      assert.strictEqual(ORDER_STATUS_LABELS.READY_FOR_PICKUP, 'Ready for Pickup');
+      assert.strictEqual(ORDER_STATUS_LABELS.OUT_FOR_DELIVERY, 'Out for Delivery');
+      assert.strictEqual(ORDER_STATUS_LABELS.COMPLETED, 'Completed');
+      assert.strictEqual(ORDER_STATUS_LABELS.CANCELLED, 'Cancelled');
+    });
+
+    it('provides display labels for every server PaymentStatus', () => {
+      for (const paymentStatus of Object.values(PAYMENT_STATUS)) {
+        assert.ok(PAYMENT_STATUS_LABELS[paymentStatus], `Missing label for ${paymentStatus}`);
+      }
+    });
+  });
+
+  describe('Buyer order action guards (aligned with order.state.ts)', () => {
+    it('allows buyer cancellation only on PENDING_PAYMENT or PENDING_CONFIRMATION when unpaid', () => {
+      assert.strictEqual(
+        canCancel({ rawStatus: 'PENDING_PAYMENT', paymentStatusRaw: 'PENDING' }),
+        true
+      );
+      assert.strictEqual(
+        canCancel({ orderStatus: 'PENDING_CONFIRMATION', payment: { status: 'PENDING' } }),
+        true
+      );
+      assert.strictEqual(
+        canCancel({ orderStatus: 'PENDING_CONFIRMATION', payment: { status: 'PAID' } }),
+        false
+      );
+      assert.strictEqual(
+        canCancel({ orderStatus: 'PREPARING', payment: { status: 'PENDING' } }),
+        false
+      );
+      assert.strictEqual(
+        canCancel({ orderStatus: 'READY_FOR_PICKUP', payment: { status: 'PENDING' } }),
+        false
+      );
+      assert.strictEqual(
+        canCancel({ orderStatus: 'OUT_FOR_DELIVERY', payment: { status: 'PAID' } }),
+        false
+      );
+      assert.strictEqual(
+        canCancel({ orderStatus: 'COMPLETED', payment: { status: 'PAID' } }),
+        false
+      );
+    });
+
+    it('never allows buyer-side direct completion', () => {
+      assert.strictEqual(canConfirmReceived({ orderStatus: 'READY_FOR_PICKUP' }), false);
+      assert.strictEqual(canConfirmReceived({ orderStatus: 'OUT_FOR_DELIVERY' }), false);
+    });
+
+    it('allows issue/refund reporting only for completed or paid orders', () => {
+      assert.strictEqual(canReportIssue({ orderStatus: 'COMPLETED' }), true);
+      assert.strictEqual(
+        canReportIssue({ orderStatus: 'PREPARING', payment: { status: 'PAID' } }),
+        true
+      );
+      assert.strictEqual(
+        canReportIssue({ orderStatus: 'PENDING_CONFIRMATION', payment: { status: 'PENDING' } }),
+        false
+      );
+      assert.strictEqual(
+        canRequestRefund({ orderStatus: 'COMPLETED', refundRequested: false }),
+        true
+      );
+      assert.strictEqual(
+        canRequestRefund({ orderStatus: 'COMPLETED', refundRequested: true }),
+        false
+      );
+    });
+  });
+
+  describe('Buyer order category filters', () => {
+    const byId = (id) => categories.find((c) => c.id === id);
+
+    it('groups canonical server statuses into the expected buyer tabs', () => {
+      assert.strictEqual(byId('topay').match({ rawStatus: 'PENDING_PAYMENT' }), true);
+      assert.strictEqual(byId('topay').match({ rawStatus: 'PENDING_CONFIRMATION' }), true);
+      assert.strictEqual(byId('preparing').match({ rawStatus: 'PREPARING' }), true);
+      assert.strictEqual(byId('delivery').match({ rawStatus: 'READY_FOR_PICKUP' }), true);
+      assert.strictEqual(byId('delivery').match({ rawStatus: 'OUT_FOR_DELIVERY' }), true);
+      assert.strictEqual(byId('completed').match({ rawStatus: 'COMPLETED' }), true);
+      assert.strictEqual(byId('cancelled').match({ rawStatus: 'CANCELLED' }), true);
+    });
+  });
+
+  describe('Live sync pub/sub', () => {
+    it('delivers matching topic events and stops after unsubscribe', () => {
+      const target = new EventTarget();
+      const prevWindow = globalThis.window;
+      const prevCustomEvent = globalThis.CustomEvent;
+
+      globalThis.window = {
+        dispatchEvent: (e) => target.dispatchEvent(e),
+        addEventListener: (t, fn) => target.addEventListener(t, fn),
+        removeEventListener: (t, fn) => target.removeEventListener(t, fn),
+      };
+
+      try {
+        const seen = [];
+        const unsub = subscribeLiveSync(['orders', 'messages'], (detail) => {
+          seen.push(detail.topic);
+        });
+
+        emitLiveSync('products', { id: 'p1' });
+        emitLiveSync('orders', { id: 'o1' });
+        emitLiveSync('messages', { id: 'm1' });
+        unsub();
+        emitLiveSync('orders', { id: 'o2' });
+
+        assert.deepStrictEqual(seen, ['orders', 'messages']);
+      } finally {
+        closeLiveSyncChannel();
+        globalThis.window = prevWindow;
+        globalThis.CustomEvent = prevCustomEvent;
+      }
+    });
+  });
+});
+

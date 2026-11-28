@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -20,7 +20,11 @@ import {
 } from 'lucide-react';
 import { FadeUpLines } from '../components';
 import PrivacyPolicyModal from '../components/PrivacyPolicyModal.jsx';
-import { DEMO_PRODUCTS } from '../../../lib/demoData.js';
+import { useAuth } from '../../../hooks/useAuth';
+import useLiveSync from '../../../hooks/useLiveSync.js';
+import { getProducts } from '../../marketplace/api.js';
+import { resolveMediaUrl } from '../../../lib/mediaUrl.js';
+import { makeProductSvg } from '../../../lib/productPlaceholder.js';
 
 const BeeParticleMorph = lazy(() => import('../components/BeeParticleMorph.jsx'));
 
@@ -147,12 +151,36 @@ const FAQS = [
 ];
 
 export default function LandingPage() {
+  const { isAdmin } = useAuth();
   const [flowTab, setFlowTab] = useState('buyers');
   const [openFaq, setOpenFaq] = useState(0);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [featuredPicks, setFeaturedPicks] = useState([]);
+  const [loadingFeatured, setLoadingFeatured] = useState(true);
+
+  const loadFeatured = useCallback(async ({ background = false } = {}) => {
+    if (!background) setLoadingFeatured(true);
+    try {
+      const res = await getProducts({ limit: 4, sort: 'newest' });
+      const items = Array.isArray(res?.items) ? res.items.slice(0, 4) : [];
+      setFeaturedPicks(items);
+    } catch {
+      if (!background) setFeaturedPicks([]);
+    } finally {
+      if (!background) setLoadingFeatured(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadFeatured();
+  }, [loadFeatured]);
+
+  useLiveSync(() => loadFeatured({ background: true }), {
+    topics: ['products', 'orders'],
+    intervalMs: 15000,
+  });
 
   const steps = flowTab === 'buyers' ? BUYER_STEPS : SELLER_STEPS;
-  const featuredPicks = DEMO_PRODUCTS.slice(0, 4);
 
   return (
     <main id="main-content" className="flex-1 w-full">
@@ -180,26 +208,30 @@ export default function LandingPage() {
             <div className="mt-8 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-start gap-3.5 w-full sm:w-auto">
               <Link
                 to="/marketplace"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:hover:from-amber-300 dark:hover:via-amber-400 dark:hover:to-amber-500 active:scale-[0.98] text-white dark:text-slate-950 font-black text-base px-8 py-3.5 rounded-full shadow-[0_10px_24px_-6px_rgba(2,132,199,0.45)] dark:shadow-lg dark:shadow-amber-500/25 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 active:scale-[0.98] text-white dark:text-slate-950 font-black text-base px-8 py-3.5 rounded-full shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
               >
                 <ShoppingBag className="w-5 h-5" aria-hidden="true" />
                 <span>Start Shopping</span>
               </Link>
 
-              <Link
-                to="/signup"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white hover:bg-sky-50 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] active:scale-[0.98] text-[#0369A1] dark:text-white font-bold text-base px-7 py-3.5 rounded-full border-[1.5px] border-[#8ACFF8] hover:border-[#0284C7] dark:border-white/15 dark:hover:border-amber-400/50 shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
-              >
-                <span>Create Buyer Account</span>
-              </Link>
+              {!isAdmin && (
+                <>
+                  <Link
+                    to="/signup"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white hover:bg-sky-50 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] active:scale-[0.98] text-[#0369A1] dark:text-white font-bold text-base px-7 py-3.5 rounded-full border-[1.5px] border-[#8ACFF8] hover:border-[#0284C7] dark:border-white/15 dark:hover:border-amber-400/50 shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
+                  >
+                    <span>Create Buyer Account</span>
+                  </Link>
 
-              <Link
-                to="/seller-signup"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-400/10 dark:hover:bg-amber-400/20 text-amber-800 dark:text-amber-300 font-bold text-base px-7 py-3.5 rounded-full border border-amber-300 dark:border-amber-400/35 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              >
-                <Store className="w-4 h-4" aria-hidden="true" />
-                <span>Become a Seller</span>
-              </Link>
+                  <Link
+                    to="/seller-signup"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-400/10 dark:hover:bg-amber-400/20 text-amber-800 dark:text-amber-300 font-bold text-base px-7 py-3.5 rounded-full border border-amber-300 dark:border-amber-400/35 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  >
+                    <Store className="w-4 h-4" aria-hidden="true" />
+                    <span>Become a Seller</span>
+                  </Link>
+                </>
+              )}
             </div>
 
             {/* Balanced Buyer + Seller Trust Highlights */}
@@ -294,42 +326,75 @@ export default function LandingPage() {
                 Popular Around Campus
               </h3>
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Sample campus catalog
+                Live campus catalog
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {featuredPicks.map((item) => (
+            {loadingFeatured ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-64 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : featuredPicks.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-8 text-center">
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  Verified campus listings will appear here as stores publish approved products.
+                </p>
                 <Link
-                  key={item.id}
-                  to={`/marketplace?search=${encodeURIComponent(item.name)}`}
-                  className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/85 overflow-hidden shadow-sm hover:shadow-md hover:border-[#8ACFF8] dark:hover:border-amber-400/40 transition-all"
+                  to="/marketplace"
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0284C7] dark:text-amber-300 hover:underline"
                 >
-                  <div className="aspect-[4/3] bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                    <img
-                      src={item.imageUrls[0]}
-                      alt={item.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
-                  <div className="p-4 space-y-1">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#0284C7] dark:text-amber-400 truncate">
-                      {item.store.name}
-                    </p>
-                    <h4 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
-                      {item.name}
-                    </h4>
-                    <div className="pt-1 flex items-center justify-between">
-                      <span className="text-base font-black text-slate-900 dark:text-amber-300">
-                        ₱{item.price.toFixed(2)}
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        {item.store.pickupLocation}
-                      </span>
-                    </div>
-                  </div>
+                  <span>Browse Marketplace</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </Link>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {featuredPicks.map((item) => {
+                  const storeId = item.storeId || item.store?.id;
+                  const target = storeId
+                    ? `/stores/${storeId}`
+                    : `/marketplace?search=${encodeURIComponent(item.name)}`;
+                  const imgSrc =
+                    (item.imageUrls?.[0] && resolveMediaUrl(item.imageUrls[0])) ||
+                    makeProductSvg(item.name);
+                  return (
+                    <Link
+                      key={item.id}
+                      to={target}
+                      className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/85 overflow-hidden shadow-sm hover:shadow-md hover:border-[#8ACFF8] dark:hover:border-amber-400/40 transition-all"
+                    >
+                      <div className="aspect-[4/3] bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <img
+                          src={imgSrc}
+                          alt={item.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      </div>
+                      <div className="p-4 space-y-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#0284C7] dark:text-amber-400 truncate">
+                          {item.store?.name || 'Verified QCU Store'}
+                        </p>
+                        <h4 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                          {item.name}
+                        </h4>
+                        <div className="pt-1 flex items-center justify-between gap-2">
+                          <span className="text-base font-black text-slate-900 dark:text-amber-300">
+                            ₱{Number(item.price || 0).toFixed(2)}
+                          </span>
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                            {item.store?.pickupLocation || 'QCU Campus'}
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -421,13 +486,15 @@ export default function LandingPage() {
                     <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">{tier.title}</h3>
                     <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{tier.desc}</p>
                   </div>
-                  <Link
-                    to={tier.to}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-amber-400 hover:bg-[#0284C7] dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-extrabold transition-colors"
-                  >
-                    <span>Register as {tier.title}</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </Link>
+                  {!isAdmin && (
+                    <Link
+                      to={tier.to}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-amber-400 hover:bg-[#0284C7] dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-extrabold transition-colors"
+                    >
+                      <span>Register as {tier.title}</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                  )}
                 </div>
               );
             })}
@@ -550,7 +617,7 @@ export default function LandingPage() {
 
       {/* BOTTOM DUAL CTA BANNER */}
       <section className="px-4 sm:px-6 lg:px-10 py-14">
-        <div className="max-w-5xl mx-auto rounded-3xl bg-gradient-to-r from-[#0F2756] via-[#0284C7] to-[#0369A1] dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/60 border border-sky-400/30 dark:border-amber-400/30 p-8 sm:p-10 text-center text-white shadow-xl">
+        <div className="max-w-5xl mx-auto rounded-3xl bg-[#0F2756] dark:bg-slate-900 border border-sky-400/30 dark:border-amber-400/30 p-8 sm:p-10 text-center text-white shadow-xl">
           <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
             Ready to Explore QCU&apos;s Campus Marketplace?
           </h2>
@@ -564,12 +631,14 @@ export default function LandingPage() {
             >
               Shop Marketplace
             </Link>
-            <Link
-              to="/seller-signup"
-              className="w-full sm:w-auto px-7 py-3 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm shadow-sm transition-colors"
-            >
-              Apply as a Seller
-            </Link>
+            {!isAdmin && (
+              <Link
+                to="/seller-signup"
+                className="w-full sm:w-auto px-7 py-3 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm shadow-sm transition-colors"
+              >
+                Apply as a Seller
+              </Link>
+            )}
           </div>
         </div>
       </section>

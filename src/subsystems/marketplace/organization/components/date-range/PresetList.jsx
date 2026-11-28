@@ -65,7 +65,7 @@ export default function PresetList({ activeId, onPick, onCustom, today }) {
         </button>
       </div>
 
-      <div className="p-3 bg-gradient-to-b from-sky-50/80 to-sky-50/50 dark:from-amber-500/10 dark:to-amber-500/5 rounded-xl border border-sky-100 dark:border-amber-400/20 mt-3">
+      <div className="p-3 bg-sky-50/70 dark:bg-amber-500/10 rounded-xl border border-sky-100 dark:border-amber-400/20 mt-3">
         <div className="text-[11px] font-semibold text-slate-800 dark:text-amber-300 flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-[#0284C7] dark:bg-amber-400" /> QCU Academic Calendar
         </div>

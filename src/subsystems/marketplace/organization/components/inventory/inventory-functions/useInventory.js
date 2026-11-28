@@ -13,6 +13,8 @@ import {
   filterProducts,
   sortProducts,
 } from './inventoryUtils';
+import { emitLiveSync } from '../../../../../../lib/liveSync.js';
+import useLiveSync from '../../../../../../hooks/useLiveSync.js';
 
 /**
  * All state + logic for the Inventory Management page.
@@ -39,9 +41,13 @@ export default function useInventory() {
 
   const [drafts, setDrafts] = useState({});
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async ({ silent = false, background = false } = {}) => {
+    if (!silent && !background) {
+      setLoading(true);
+    }
+    if (!background) {
+      setError(null);
+    }
     try {
       // Load products, categories, and store info in parallel.
       const [fetchedProducts, fetchedCategories, fetchedStore] = await Promise.all([
@@ -52,14 +58,24 @@ export default function useInventory() {
       setProducts(fetchedProducts);
       setCategories(fetchedCategories);
       setStoreInfo(fetchedStore);
+      setError(null);
     } catch (err) {
-      setError(err.apiMessage || err.message || 'Failed to load inventory.');
+      if (!background) {
+        setError(err.apiMessage || err.message || 'Failed to load inventory.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent && !background) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  useLiveSync(
+    () => load({ silent: true, background: true }),
+    { topics: ['products', 'orders', 'verifications'], intervalMs: 8000 }
+  );
 
   // Any filter change resets to page 1.
   useEffect(() => { setPage(1); }, [search, category, stockStatus, sortKey]);
@@ -97,6 +113,7 @@ export default function useInventory() {
     const updated = await updateProductStock(productId, newStock);
     setProducts((prev) => prev.map((p) => (p.id === productId ? { ...p, ...updated } : p)));
     setDrafts((prev)   => { const copy = { ...prev }; delete copy[productId]; return copy; });
+    emitLiveSync('products', { productId });
     return updated;
   }, []);
 

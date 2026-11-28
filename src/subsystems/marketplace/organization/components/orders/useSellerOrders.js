@@ -6,30 +6,22 @@ import {
   getErrorMessage,
 } from "../../../api";
 import { toast } from "../../../../../components/toast";
-import { DEMO_SELLER_ORDERS } from "../../../../../lib/demoData.js";
+import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../../../../lib/constants.js";
+import { emitLiveSync } from "../../../../../lib/liveSync.js";
+import useLiveSync from "../../../../../hooks/useLiveSync.js";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 
 const PAGE_SIZE = 6;
 
-const STATUS_DISPLAY = {
-  PENDING_PAYMENT: "Processing",
-  PENDING_CONFIRMATION: "Processing",
-  PREPARING: "To Ship",
-  READY_FOR_PICKUP: "To Ship",
-  OUT_FOR_DELIVERY: "In Transit",
-  COMPLETED: "Completed",
-  CANCELLED: "Cancelled",
-};
-
-const PAYMENT_STATUS_DISPLAY = {
-  PENDING: "Pending",
-  PAID: "Paid",
-  FAILED: "Refunded",
-  CANCELLED: "Refunded",
-};
-
 function normaliseOrder(raw) {
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
+  const firstProductCategory =
+    rawItems[0]?.product?.category?.name ||
+    (typeof rawItems[0]?.product?.category === "string" ? rawItems[0].product.category : "") ||
+    rawItems[0]?.category ||
+    "—";
+  const rawPaymentStatus = raw.payment?.status ?? "PENDING";
+
   return {
     _id: raw.id,
     id: raw.orderNumber || raw.id,
@@ -61,11 +53,12 @@ function normaliseOrder(raw) {
         price: `₱${sub.toFixed(2)}`,
       };
     }),
-    category: rawItems[0]?.category || rawItems[0]?.product?.category || "—",
+    category: firstProductCategory,
     total: `₱${Number(raw.totalAmount || 0).toFixed(2)}`,
-    paymentStatus:
-      PAYMENT_STATUS_DISPLAY[raw.payment?.status] ?? raw.payment?.status ?? "Pending",
-    orderStatus: STATUS_DISPLAY[raw.orderStatus] ?? raw.orderStatus,
+    paymentStatus: PAYMENT_STATUS_LABELS[rawPaymentStatus] ?? rawPaymentStatus,
+    _rawPaymentStatus: rawPaymentStatus,
+    _rawPaymentMethod: raw.paymentMethod,
+    orderStatus: ORDER_STATUS_LABELS[raw.orderStatus] ?? raw.orderStatus,
     _rawStatus: raw.orderStatus,
     deliveryMethod: raw.deliveryMethod,
     campusBuilding: raw.campusBuilding,
@@ -107,7 +100,6 @@ export function useSellerOrders() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [usingDemo, setUsingDemo] = useState(false);
   const [updating, setUpdating] = useState(false);
 
   const [appliedFilters, setAppliedFiltersState] = useState({
@@ -146,22 +138,26 @@ export function useSellerOrders() {
     }
   }, [brand.defaultStoreName, brand.defaultPickupLocation]);
 
-  const fetchOrders = useCallback(async ({ silent = false } = {}) => {
-    setLoading(true);
-    setError(null);
+  const fetchOrders = useCallback(async ({ silent = false, background = false } = {}) => {
+    if (!background) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await getSellerOrders();
       const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
       setRawOrders(list);
-      setUsingDemo(false);
-    } catch (err) {
-      const msg = getErrorMessage(err, "Unable to fetch live seller orders.");
-      if (silent) toast.error(msg);
-      setRawOrders(DEMO_SELLER_ORDERS);
-      setUsingDemo(true);
       setError(null);
+    } catch (err) {
+      if (!background) {
+        const msg = getErrorMessage(err, "Unable to fetch live seller orders.");
+        if (silent) toast.error(msg);
+        setError(msg);
+      }
     } finally {
-      setLoading(false);
+      if (!background) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -170,7 +166,20 @@ export function useSellerOrders() {
     fetchOrders();
   }, [fetchStore, fetchOrders]);
 
+  useLiveSync(
+    useCallback(() => fetchOrders({ silent: true, background: true }), [fetchOrders]),
+    { topics: ["orders", "messages"], intervalMs: 5000 }
+  );
+
   const allOrders = useMemo(() => rawOrders.map(normaliseOrder), [rawOrders]);
+
+  useEffect(() => {
+    setSelectedOrder((prev) => {
+      if (!prev) return prev;
+      const updated = allOrders.find((o) => o._id === prev._id);
+      return updated || prev;
+    });
+  }, [allOrders]);
 
   // Recalculate metrics respecting the "This Week" toggle
   const metrics = useMemo(() => {
@@ -209,24 +218,30 @@ export function useSellerOrders() {
       if (!order?._id) return;
       setUpdating(true);
       try {
-        if (String(order._id).startsWith("demo-")) {
-          setRawOrders((prev) =>
-            prev.map((o) => (o.id === order._id ? { ...o, orderStatus: newStatus } : o))
-          );
-        } else {
-          await updateOrderStatus(order._id, newStatus);
-          await fetchOrders();
+        await updateOrderStatus(order._id, newStatus);
+        emitLiveSync("orders", { orderId: order._id, orderStatus: newStatus });
+        if (newStatus === "CANCELLED") {
+          emitLiveSync("products", { reason: "order_cancelled" });
         }
+        await fetchOrders({ silent: true, background: true });
         setSelectedOrder((prev) =>
           prev && prev._id === order._id
             ? {
                 ...prev,
                 _rawStatus: newStatus,
-                orderStatus: STATUS_DISPLAY[newStatus] ?? newStatus,
+                orderStatus: ORDER_STATUS_LABELS[newStatus] ?? newStatus,
+                paymentStatus:
+                  newStatus === "COMPLETED" && prev._rawPaymentMethod === "CASH"
+                    ? PAYMENT_STATUS_LABELS.PAID
+                    : prev.paymentStatus,
+                _rawPaymentStatus:
+                  newStatus === "COMPLETED" && prev._rawPaymentMethod === "CASH"
+                    ? "PAID"
+                    : prev._rawPaymentStatus,
               }
             : prev
         );
-        toast.success(`Order #${order.orderNumber} updated to ${newStatus.replace(/_/g, " ")}.`);
+        toast.success(`Order #${order.orderNumber} updated to ${ORDER_STATUS_LABELS[newStatus] || newStatus.replace(/_/g, " ")}.`);
       } catch (err) {
         toast.error(getErrorMessage(err, "Could not update order status."));
       } finally {
@@ -311,7 +326,6 @@ export function useSellerOrders() {
     setThisWeekOnly,
     loading,
     error,
-    usingDemo,
     updating,
     storeInfo,
     metrics,

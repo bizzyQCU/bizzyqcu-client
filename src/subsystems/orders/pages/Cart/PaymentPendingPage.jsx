@@ -4,6 +4,7 @@ import Icon from "../../../../components/Icon.jsx";
 import { useToast } from "../../../../components/toast";
 import { useCart } from "../../../../lib/CartContext.jsx";
 import { getMyOrders } from "../../api.js";
+import { emitLiveSync } from "../../../../lib/liveSync.js";
 
 export default function PaymentPendingPage() {
   const navigate = useNavigate();
@@ -28,7 +29,15 @@ export default function PaymentPendingPage() {
         const found = targetOrderNumber
           ? list.find((o) => o.orderNumber === targetOrderNumber || o.id === targetOrderNumber)
           : list[0];
-        if (found && (found.paymentStatus === "PAID" || found.status === "CONFIRMED" || found.status === "PREPARING")) {
+        if (
+          found &&
+          (found.payment?.status === "PAID" ||
+            found.paymentStatus === "PAID" ||
+            ["PENDING_CONFIRMATION", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "COMPLETED"].includes(
+              found.orderStatus
+            ))
+        ) {
+          emitLiveSync("orders", { orderId: found.id });
           toast.success("PayMongo payment confirmed!");
           navigate("/payment/confirmed", { state: { method, order: found }, replace: true });
           return true;

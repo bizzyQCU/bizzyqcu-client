@@ -11,20 +11,11 @@ import OrderCard from "./OrderCard.jsx";
 import { categories } from "./orderCategories.js";
 import { getMyOrders } from "../../api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
-import { DEMO_BUYER_ORDERS } from "../../../../lib/demoData.js";
+import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../../../lib/constants.js";
+import useLiveSync from "../../../../hooks/useLiveSync.js";
 
 const RATED_STORAGE_KEY = "bizzyqcu_rated_orders_v1";
 const PAGE_SIZE = 8;
-
-const STATUS_LABELS = {
-  PENDING_PAYMENT: "To pay",
-  PENDING_CONFIRMATION: "Waiting for approval",
-  PREPARING: "Preparing",
-  READY_FOR_PICKUP: "Ready for pickup",
-  OUT_FOR_DELIVERY: "Out for delivery",
-  COMPLETED: "Completed",
-  CANCELLED: "Cancelled",
-};
 
 function readRatedMap() {
   try {
@@ -47,8 +38,11 @@ function mapOrders(list) {
     id: order.id,
     orderNumber: order.orderNumber,
     seller: order.store?.name || "Campus Store",
-    status: STATUS_LABELS[order.orderStatus] || order.orderStatus,
+    status: ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus,
     rawStatus: order.orderStatus,
+    paymentStatusRaw: order.payment?.status || "PENDING",
+    paymentStatusLabel: PAYMENT_STATUS_LABELS[order.payment?.status] || order.payment?.status || "Pending",
+    paymentMethod: order.paymentMethod,
     tone: getOrderTone(order.orderStatus),
     total: Number(order.totalAmount || 0),
     fulfillment: order.deliveryMethod === "ROOM_TO_ROOM" ? "Room-to-room delivery" : "Pickup",
@@ -68,32 +62,30 @@ export default function OrdersDesktop() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [usingDemo, setUsingDemo] = useState(false);
-
   const loadOrders = useCallback(
-    async ({ silent = false } = {}) => {
-      if (silent) setRefreshing(true);
-      else setLoading(true);
-      setError(null);
+    async ({ silent = false, background = false } = {}) => {
+      if (!background) {
+        if (silent) setRefreshing(true);
+        else setLoading(true);
+        setError(null);
+      }
       try {
         const res = await getMyOrders();
         const raw = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-        if (raw.length > 0) {
-          setOrders(mapOrders(raw));
-          setUsingDemo(false);
-        } else {
-          setOrders([]);
-          setUsingDemo(false);
-        }
-      } catch (err) {
-        const msg = getErrorMessage(err, "Unable to fetch orders.");
-        if (silent) toast.error(msg);
-        setOrders(mapOrders(DEMO_BUYER_ORDERS));
-        setUsingDemo(true);
+        setOrders(mapOrders(raw));
         setError(null);
+      } catch (err) {
+        if (!background) {
+          const msg = getErrorMessage(err, "Unable to fetch orders.");
+          if (silent) toast.error(msg);
+          setError(msg);
+          setOrders([]);
+        }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (!background) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [toast]
@@ -102,6 +94,11 @@ export default function OrdersDesktop() {
   useEffect(() => {
     loadOrders();
   }, [loadOrders]);
+
+  useLiveSync(
+    useCallback(() => loadOrders({ silent: true, background: true }), [loadOrders]),
+    { topics: ["orders", "messages"], intervalMs: 5000 }
+  );
 
   const current = categories.find((c) => c.id === active) || categories[0];
   const visible = useMemo(
@@ -211,12 +208,6 @@ export default function OrdersDesktop() {
             </button>
           </div>
         </div>
-
-        {usingDemo && (
-          <div className="rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/80 dark:bg-amber-500/10 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-200">
-            Showing sample QCU orders because the live orders endpoint is currently unavailable.
-          </div>
-        )}
 
         {loading ? (
           <SkeletonOrderList count={4} />

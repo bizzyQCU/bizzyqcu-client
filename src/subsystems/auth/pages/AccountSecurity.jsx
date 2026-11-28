@@ -31,6 +31,7 @@ import PasskeySetup from '../components/PasskeySetup.jsx'
 import { SkeletonProfile } from '../../../components/Skeleton.jsx'
 import { useAuth } from '../../../hooks/useAuth'
 import { useToast } from '../../../components/toast'
+import ConfirmDialog from '../../orders/components/Dialogs/ConfirmDialog.jsx'
 import { getErrorMessage } from '../../../lib/api-client'
 import { MEMBER_TYPES, MIN_PASSWORD_LENGTH, SELLER_TYPES } from '../../../lib/constants'
 import { destinationFor as sellerDestinationFor } from '../utils/sellerRedirect.js'
@@ -203,33 +204,19 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
         )}
       </div>
 
-      {confirming && (
-        <div className="mt-3 rounded-xl bg-rose-50 border border-rose-200 dark:bg-red-500/[0.07] dark:border-red-400/25 p-3 space-y-2.5">
-          <p className="text-xs text-rose-700 dark:text-red-200">
-            Remove this registered device / passkey?
-            {isLast && ' This is your only passkey — make sure you have a password set, or you may be locked out.'}
-          </p>
-          <div className="flex gap-2 justify-end">
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              disabled={deleting}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-white/[0.06]"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={deleting}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 dark:bg-red-500 dark:hover:bg-red-400 text-white flex items-center gap-1.5 disabled:opacity-60"
-            >
-              {deleting && <Spinner className="text-[14px]" />}
-              <span>{deleting ? 'Removing…' : 'Remove device'}</span>
-            </button>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={confirming}
+        title="Remove passkey device?"
+        message={`Remove "${device.deviceName || 'Unnamed device'}"?${
+          isLast ? ' This is your only passkey — make sure you have a password set, or you may be locked out.' : ''
+        }`}
+        confirmLabel={deleting ? 'Removing…' : 'Remove device'}
+        tone="danger"
+        icon="trash"
+        loading={deleting}
+        onCancel={() => setConfirming(false)}
+        onConfirm={handleDelete}
+      />
       {error && <p className="mt-2 text-[11px] text-rose-600 dark:text-red-400">{error}</p>}
     </li>
   )
@@ -286,6 +273,9 @@ export default function AccountSecurity() {
   const [savingPass, setSavingPass] = useState(false)
   const [passMsg, setPassMsg] = useState(null)
   const [passErr, setPassErr] = useState(null)
+  const [confirmSignOut, setConfirmSignOut] = useState(false)
+  const [confirmEmailUpdate, setConfirmEmailUpdate] = useState(false)
+  const [confirmPasswordChange, setConfirmPasswordChange] = useState(false)
 
   const load = useCallback(async () => {
     setError(null)
@@ -425,7 +415,7 @@ export default function AccountSecurity() {
   }
 
   // PATCH /auth/email
-  const handleUpdateEmail = async (e) => {
+  const handleUpdateEmail = (e) => {
     e.preventDefault()
     setEmailErr(null)
     setEmailMsg(null)
@@ -434,6 +424,11 @@ export default function AccountSecurity() {
       toast.error('Enter a valid email address.')
       return
     }
+    setConfirmEmailUpdate(true)
+  }
+
+  const executeUpdateEmail = async () => {
+    setConfirmEmailUpdate(false)
     setSavingEmail(true)
     try {
       await updateEmail({ email: newEmail.trim() })
@@ -451,7 +446,7 @@ export default function AccountSecurity() {
   }
 
   // PATCH /auth/password
-  const handleChangePassword = async (e) => {
+  const handleChangePassword = (e) => {
     e.preventDefault()
     setPassErr(null)
     setPassMsg(null)
@@ -466,6 +461,11 @@ export default function AccountSecurity() {
       toast.error('New passwords do not match.')
       return
     }
+    setConfirmPasswordChange(true)
+  }
+
+  const executeChangePassword = async () => {
+    setConfirmPasswordChange(false)
     setSavingPass(true)
     try {
       const res = await changePassword({
@@ -486,6 +486,7 @@ export default function AccountSecurity() {
   }
 
   const handleLogout = async () => {
+    setConfirmSignOut(false)
     await logout()
     toast.info('Signed out successfully.')
     navigate('/login', { replace: true })
@@ -510,7 +511,7 @@ export default function AccountSecurity() {
               setLoading(true)
               load()
             }}
-            className="w-full py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-none transition-all"
+            className="w-full py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm transition-all"
           >
             Try again
           </button>
@@ -525,6 +526,36 @@ export default function AccountSecurity() {
 
   return (
     <main className="flex-1 min-h-0 overflow-y-auto auth-card-scroll w-full max-w-3xl mx-auto px-4 sm:px-6 pt-20 pb-8 space-y-5">
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Are you sure you want to log out?"
+        message="You will be signed out of your BizzyQCU account and will need to log in again to access your account."
+        confirmLabel="Log out"
+        cancelLabel="Cancel"
+        tone="danger"
+        icon="logout"
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={handleLogout}
+      />
+      <ConfirmDialog
+        open={confirmEmailUpdate}
+        title="Update registered email?"
+        message={`Login verification codes will be sent to ${newEmail.trim()}.`}
+        confirmLabel="Update Email"
+        loading={savingEmail}
+        onCancel={() => setConfirmEmailUpdate(false)}
+        onConfirm={executeUpdateEmail}
+      />
+      <ConfirmDialog
+        open={confirmPasswordChange}
+        title="Save new password?"
+        message="Your account password will be updated immediately."
+        confirmLabel="Save Password"
+        loading={savingPass}
+        onCancel={() => setConfirmPasswordChange(false)}
+        onConfirm={executeChangePassword}
+      />
+
       {/* Top Role-Aware Return Navigation */}
       <div className="flex items-center justify-between gap-3">
         <Link
@@ -556,7 +587,7 @@ export default function AccountSecurity() {
         </div>
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => setConfirmSignOut(true)}
           className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 border-[1.5px] dark:border border-[#8ACFF8] hover:border-[#0284C7] text-[#0369A1] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:border-white/10 dark:hover:border-amber-400/50 text-sm font-semibold dark:text-slate-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
         >
           <Icon name="logout" className="text-[18px]" />
@@ -569,7 +600,7 @@ export default function AccountSecurity() {
       {/* 1. Profile & Verification Status */}
       <AuthCard fixedHeight={false}>
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#F4EB6C] via-[#FFD444] to-[#EFE768] dark:from-amber-300 dark:via-amber-400 dark:to-amber-600 ring-1 ring-inset ring-[#FFD444] dark:ring-0 flex items-center justify-center text-slate-900 dark:text-slate-950 text-xl font-black shrink-0">
+          <div className="w-14 h-14 rounded-2xl bg-sky-50 border border-sky-200 text-[#0284C7] dark:bg-amber-400/15 dark:border-amber-400/30 dark:text-amber-300 flex items-center justify-center text-xl font-black shrink-0">
             {initials(profile.fullName)}
           </div>
           <div className="min-w-0 flex-1">
@@ -650,7 +681,7 @@ export default function AccountSecurity() {
             <button
               type="submit"
               disabled={resubmittingUser || (!resubmitIdFile && !resubmitSelfie)}
-              className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:hover:from-amber-300 dark:hover:to-amber-400 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-none flex items-center gap-2 disabled:opacity-60"
+              className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center gap-2 disabled:opacity-60"
             >
               {resubmittingUser && <Spinner className="text-[16px]" />}
               <span>{resubmittingUser ? 'Resubmitting…' : 'Resubmit Identity Documents'}</span>
@@ -734,7 +765,7 @@ export default function AccountSecurity() {
                 <button
                   type="submit"
                   disabled={submittingSeller || !sellerDocFile}
-                  className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:hover:from-amber-300 dark:hover:to-amber-400 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-none flex items-center gap-2 disabled:opacity-60"
+                  className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center gap-2 disabled:opacity-60"
                 >
                   {submittingSeller && <Spinner className="text-[16px]" />}
                   <span>{submittingSeller ? 'Uploading…' : 'Resubmit Seller Endorsement'}</span>
@@ -778,7 +809,7 @@ export default function AccountSecurity() {
             <button
               type="submit"
               disabled={submittingSeller || !sellerDocFile}
-              className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:hover:from-amber-300 dark:hover:to-amber-400 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-none flex items-center gap-2 disabled:opacity-60"
+              className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center gap-2 disabled:opacity-60"
             >
               {submittingSeller && <Spinner className="text-[16px]" />}
               <span>{submittingSeller ? 'Submitting application…' : 'Submit Seller Application'}</span>
@@ -861,7 +892,7 @@ export default function AccountSecurity() {
               <button
                 type="submit"
                 disabled={savingEmail || newEmail.trim() === profile.email}
-                className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:hover:from-amber-300 dark:hover:to-amber-400 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-none flex items-center justify-center gap-1.5 disabled:opacity-50 transition-all whitespace-nowrap"
+                className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-50 transition-all whitespace-nowrap"
               >
                 {savingEmail && <Spinner className="text-[16px]" />}
                 <span>Update Email</span>
@@ -925,7 +956,7 @@ export default function AccountSecurity() {
             <button
               type="submit"
               disabled={savingPass || !passwords.newPassword}
-              className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:hover:from-amber-300 dark:hover:to-amber-400 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:shadow-none flex items-center justify-center gap-1.5 disabled:opacity-50 transition-all"
+              className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-50 transition-all"
             >
               {savingPass && <Spinner className="text-[16px]" />}
               <span>Save New Password</span>

@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   XCircle,
 } from "lucide-react";
+import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
 
 export default function ProductDetailsModal({
   product,
@@ -40,7 +41,9 @@ export default function ProductDetailsModal({
 
   if (!product) return null;
 
-  const images = Array.isArray(product.imageUrls) ? product.imageUrls : [];
+  const images = Array.isArray(product.imageUrls)
+    ? product.imageUrls.map((u) => resolveMediaUrl(u) || u).filter(Boolean)
+    : [];
   const currentImageUrl = images[activeImageIdx] || images[0];
 
   const handleImageError = (idx) => {

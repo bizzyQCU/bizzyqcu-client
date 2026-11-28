@@ -11,14 +11,16 @@ const CATEGORIES = [
 ];
 
 const ORDER_STATUSES = [
-  'Processing',
-  'To Ship',
-  'In Transit',
+  'Pending Payment',
+  'Pending Confirmation',
+  'Preparing',
+  'Ready for Pickup',
+  'Out for Delivery',
   'Completed',
   'Cancelled',
 ];
 
-const PAYMENT_STATUSES = ['Paid', 'Pending', 'Refunded'];
+const PAYMENT_STATUSES = ['Paid', 'Pending', 'Failed', 'Cancelled'];
 
 const DEFAULT_FILTERS = {
   selectedCategories: [],

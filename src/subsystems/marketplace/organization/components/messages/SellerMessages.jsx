@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../../../hooks/useAuth.jsx'
+import useLiveSync from '../../../../../hooks/useLiveSync.js'
 import { useSellerBrand } from '../../../shared/SellerBrandContext.jsx'
-import { ORDER_STATUS } from '../../../../../lib/constants.js'
+import { ORDER_STATUS, ORDER_STATUS_LABELS } from '../../../../../lib/constants.js'
+import { emitLiveSync } from '../../../../../lib/liveSync.js'
 import { SkeletonMessages } from '../../../../../components/Skeleton.jsx'
 import { useToast } from '../../../../../components/toast'
-import { DEMO_SELLER_ORDERS } from '../../../../../lib/demoData.js'
 import {
   getSellerOrders,
   getOrderMessages,
@@ -23,13 +24,7 @@ const ACTIVE_ORDER_STATUSES = new Set([
 ])
 
 function statusLabel(status) {
-  return (
-    status
-      ?.toLowerCase()
-      .split('_')
-      .map((part) => part[0].toUpperCase() + part.slice(1))
-      .join(' ') || 'Status unavailable'
-  )
+  return ORDER_STATUS_LABELS[status] || status || 'Status unavailable'
 }
 
 function initialsFromName(name) {
@@ -176,6 +171,8 @@ function money(value) {
 
 export default function SellerMessages() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const orderIdParam = searchParams.get('orderId')
   const toast = useToast()
   const { basePrefix } = useSellerBrand()
   const { user } = useAuth()
@@ -184,7 +181,7 @@ export default function SellerMessages() {
   const [filter, setFilter] = useState('All Messages')
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState('')
-  const [mobileChat, setMobileChat] = useState(false)
+  const [mobileChat, setMobileChat] = useState(Boolean(orderIdParam))
   const [orderOpen, setOrderOpen] = useState(false)
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [loadingThread, setLoadingThread] = useState(false)
@@ -192,27 +189,53 @@ export default function SellerMessages() {
   const [error, setError] = useState(null)
   const endRef = useRef(null)
 
-  const loadConversations = useCallback(async ({ silent = false } = {}) => {
-    setLoadingOrders(true)
-    setError(null)
-    try {
-      const res = await getSellerOrders()
-      const rawOrders = Array.isArray(res?.data) ? res.data : []
-      const mapped = rawOrders.map(mapOrderToConversation)
-      setConversations(mapped)
-      setActiveId((prev) =>
-        prev && mapped.some((c) => c.id === prev) ? prev : mapped[0]?.id ?? null,
-      )
-    } catch (err) {
-      const msg = getErrorMessage(err, 'Unable to load order conversations.')
-      if (silent) toast.error(msg)
-      const fallback = DEMO_SELLER_ORDERS.map(mapOrderToConversation)
-      setConversations(fallback)
-      setActiveId((prev) => prev || fallback[0]?.id || null)
-    } finally {
-      setLoadingOrders(false)
-    }
-  }, [toast])
+  const loadConversations = useCallback(
+    async ({ silent = false, background = false } = {}) => {
+      if (!background) {
+        setLoadingOrders(true)
+        setError(null)
+      }
+      try {
+        const res = await getSellerOrders()
+        const rawOrders = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
+        const mapped = rawOrders.map(mapOrderToConversation)
+        setConversations((prev) =>
+          mapped.map((nextItem) => {
+            const existing = prev.find((c) => c.id === nextItem.id)
+            return existing?.messagesLoaded
+              ? {
+                  ...nextItem,
+                  messages: existing.messages,
+                  messagesLoaded: true,
+                  last: existing.messages.length ? existing.messages[existing.messages.length - 1].text : nextItem.last,
+                }
+              : nextItem
+          }),
+        )
+        setActiveId((prev) => {
+          if (orderIdParam) {
+            const matched = mapped.find(
+              (c) => c.id === orderIdParam || c.orderId === orderIdParam,
+            )
+            if (matched) return matched.id
+          }
+          if (prev && mapped.some((c) => c.id === prev)) return prev
+          return mapped[0]?.id ?? null
+        })
+      } catch (err) {
+        if (!background) {
+          const msg = getErrorMessage(err, 'Unable to load order conversations.')
+          setError(msg)
+          if (silent) toast.error(msg)
+        }
+      } finally {
+        if (!background) {
+          setLoadingOrders(false)
+        }
+      }
+    },
+    [orderIdParam, toast],
+  )
 
   useEffect(() => {
     loadConversations()
@@ -221,33 +244,12 @@ export default function SellerMessages() {
   const active = conversations.find((c) => c.id === activeId) || null
 
   const loadThread = useCallback(
-    async (orderId) => {
+    async (orderId, { background = false } = {}) => {
       if (!orderId) return
-      if (String(orderId).startsWith('demo-')) {
-        setConversations((items) =>
-          items.map((item) =>
-            item.id === orderId
-              ? {
-                  ...item,
-                  messages: item.messages.length
-                    ? item.messages
-                    : [
-                        {
-                          id: 'demo-msg-1',
-                          from: 'buyer',
-                          text: 'Hi! Is my order ready for pickup or delivery today?',
-                          time: '10:15 AM',
-                        },
-                      ],
-                  messagesLoaded: true,
-                }
-              : item,
-          ),
-        )
-        return
+      if (!background) {
+        setLoadingThread(true)
+        setError(null)
       }
-      setLoadingThread(true)
-      setError(null)
       try {
         const res = await getOrderMessages(orderId)
         const rawMessages = Array.isArray(res?.data) ? res.data : []
@@ -276,9 +278,13 @@ export default function SellerMessages() {
           }),
         )
       } catch (err) {
-        setError(getErrorMessage(err))
+        if (!background) {
+          setError(getErrorMessage(err))
+        }
       } finally {
-        setLoadingThread(false)
+        if (!background) {
+          setLoadingThread(false)
+        }
       }
     },
     [user?.id],
@@ -289,6 +295,18 @@ export default function SellerMessages() {
       loadThread(activeId)
     }
   }, [activeId, loadThread])
+
+  const syncMessages = useCallback(() => {
+    loadConversations({ silent: true, background: true })
+    if (activeId) {
+      loadThread(activeId, { background: true })
+    }
+  }, [loadConversations, loadThread, activeId])
+
+  useLiveSync(syncMessages, {
+    topics: ['messages', 'orders'],
+    intervalMs: 5000,
+  })
 
   const visible = useMemo(
     () =>
@@ -351,6 +369,7 @@ export default function SellerMessages() {
             : item,
         ),
       )
+      emitLiveSync('messages', { orderId: active.realOrderId })
       setDraft('')
     } catch (err) {
       const msg = getErrorMessage(err, 'Failed to send message.')

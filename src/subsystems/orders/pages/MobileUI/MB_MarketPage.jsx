@@ -5,10 +5,10 @@ import VerifiedSeal from "../../../../components/VerifiedSeal.jsx";
 import { SkeletonGrid } from "../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../components/EmptyState.jsx";
 import { useToast } from "../../../../components/toast";
-import { getProducts } from "../../../marketplace/api.js";
+import { getProducts, getStore } from "../../../marketplace/api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
-import { DEMO_PRODUCTS } from "../../../../lib/demoData.js";
+import useLiveSync from "../../../../hooks/useLiveSync.js";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
@@ -16,6 +16,7 @@ const SELLER_TYPE_LABELS = {
   INDEPENDENT_SELLER: "Independent",
 };
 const SELLER_TYPE_ENUMS = ["STUDENT_ENTERPRISE", "RECOGNIZED_ORGANIZATION", "INDEPENDENT_SELLER"];
+const storeMetaCache = new Map();
 
 function groupByStore(items) {
   const map = new Map();
@@ -23,14 +24,17 @@ function groupByStore(items) {
     const store = p.store || {};
     const storeId = p.storeId || store.id;
     if (!storeId) continue;
-    const storeName = store.name || "Campus Store";
+    const cachedMeta = storeMetaCache.get(storeId);
+    const storeName = cachedMeta?.name || store.name || "Campus Store";
+    const bannerRaw = store.bannerUrl || cachedMeta?.bannerUrl || null;
+    const logoRaw = store.logoUrl || cachedMeta?.logoUrl || null;
     if (!map.has(storeId)) {
       map.set(storeId, {
         id: storeId,
         name: storeName,
-        description: store.description ?? "",
-        bannerUrl: store.bannerUrl ? resolveMediaUrl(store.bannerUrl) : null,
-        logoUrl: store.logoUrl ? resolveMediaUrl(store.logoUrl) : null,
+        description: store.description ?? cachedMeta?.description ?? "",
+        bannerUrl: bannerRaw ? resolveMediaUrl(bannerRaw) : null,
+        logoUrl: logoRaw ? resolveMediaUrl(logoRaw) : null,
         sellerType: store.sellerProfile?.sellerType ?? store.sellerType ?? "STUDENT_ENTERPRISE",
         initials: storeName
           .split(/\s+/)
@@ -61,7 +65,6 @@ export default function MB_MarketPage() {
   const [sortAZ, setSortAZ] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [usingDemo, setUsingDemo] = useState(false);
 
   useEffect(() => {
     setQuery(urlSearch);
@@ -76,59 +79,54 @@ export default function MB_MarketPage() {
   }, [query]);
 
   const loadStores = useCallback(
-    async ({ silent = false } = {}) => {
-      if (silent) setRefreshing(true);
-      else setLoading(true);
+    async ({ silent = false, background = false } = {}) => {
+      if (silent && !background) setRefreshing(true);
+      else if (!silent && !background) setLoading(true);
 
-      const filters = { limit: 48 };
+      const filters = { limit: 50 };
       if (debouncedQuery) filters.search = debouncedQuery;
       if (sellerType) filters.sellerType = sellerType;
 
       try {
         const data = await getProducts(filters);
         const items = Array.isArray(data?.items) ? data.items : [];
-        if (items.length > 0) {
-          let filtered = items;
-          if (urlCategory) {
-            const lower = urlCategory.toLowerCase();
-            filtered = items.filter((p) => {
-              const c = typeof p.category === "string" ? p.category : p.category?.name || "";
-              return c.toLowerCase().includes(lower);
-            });
-          }
-          const grouped = groupByStore(filtered);
-          setStores(sortAZ ? [...grouped].sort((a, b) => a.name.localeCompare(b.name)) : grouped);
-          setUsingDemo(false);
-          return;
+        let filtered = items;
+        if (urlCategory) {
+          const lower = urlCategory.toLowerCase();
+          filtered = items.filter((p) => {
+            const c = typeof p.category === "string" ? p.category : p.category?.name || "";
+            return c.toLowerCase().includes(lower);
+          });
         }
-        if (!debouncedQuery && !urlCategory && !sellerType) {
-          const grouped = groupByStore(DEMO_PRODUCTS);
-          setStores(sortAZ ? [...grouped].sort((a, b) => a.name.localeCompare(b.name)) : grouped);
-          setUsingDemo(true);
-        } else {
-          setStores([]);
-          setUsingDemo(false);
+        const uniqueStoreIds = Array.from(
+          new Set(filtered.map((p) => p.storeId || p.store?.id).filter(Boolean))
+        );
+        const missingIds = uniqueStoreIds.filter((sid) => !storeMetaCache.has(sid));
+        if (missingIds.length > 0) {
+          await Promise.allSettled(
+            missingIds.map(async (sid) => {
+              const sRes = await getStore(sid);
+              const sData = sRes?.data || sRes;
+              if (sData?.id) storeMetaCache.set(sData.id, sData);
+            })
+          );
         }
-      } catch (err) {
-        if (silent) {
-          toast.error(getErrorMessage(err, "Could not refresh stores."));
-        }
-        const q = debouncedQuery.trim().toLowerCase();
-        const cat = urlCategory.trim().toLowerCase();
-        const matched = DEMO_PRODUCTS.filter((p) => {
-          const matchQ =
-            !q ||
-            p.name.toLowerCase().includes(q) ||
-            (p.store?.name || "").toLowerCase().includes(q);
-          const matchCat = !cat || (p.category || "").toLowerCase().includes(cat);
-          return matchQ && matchCat;
-        });
-        const grouped = groupByStore(matched);
+        const grouped = groupByStore(filtered);
         setStores(sortAZ ? [...grouped].sort((a, b) => a.name.localeCompare(b.name)) : grouped);
-        setUsingDemo(true);
+      } catch (err) {
+        if (!background) {
+          if (silent) {
+            toast.error(getErrorMessage(err, "Could not refresh stores."));
+          } else {
+            setStores([]);
+            toast.error(getErrorMessage(err, "Could not load stores."));
+          }
+        }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (!background) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [debouncedQuery, urlCategory, sellerType, sortAZ, toast]
@@ -137,6 +135,14 @@ export default function MB_MarketPage() {
   useEffect(() => {
     loadStores();
   }, [loadStores]);
+
+  useLiveSync(
+    () => {
+      storeMetaCache.clear();
+      loadStores({ silent: true, background: true });
+    },
+    { topics: ["products", "verifications", "orders"], intervalMs: 8000 }
+  );
 
   return (
     <div className="space-y-4">
@@ -153,12 +159,6 @@ export default function MB_MarketPage() {
           <span>Refresh</span>
         </button>
       </div>
-
-      {usingDemo && (
-        <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
-          Showing sample QCU stores while live listings are unavailable.
-        </div>
-      )}
 
       <div className="relative">
         <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
@@ -242,7 +242,7 @@ export default function MB_MarketPage() {
               onClick={() => navigate(`/stores/${s.id}`)}
               className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left shadow-sm transition active:scale-[0.98]"
             >
-              <div className="relative h-20 bg-gradient-to-br from-[#0F2756] to-[#0284C7]">
+              <div className="relative h-20 bg-[#0F2756]">
                 {s.bannerUrl && (
                   <img src={s.bannerUrl} alt="" className="h-full w-full object-cover opacity-85" />
                 )}

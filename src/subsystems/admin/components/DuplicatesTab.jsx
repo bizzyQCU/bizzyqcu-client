@@ -4,7 +4,7 @@ import { getDuplicates, reopenDispute } from "../api";
 import { useToast } from "../../../components/toast";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonCard } from "../../../components/Skeleton.jsx";
-import { DEMO_ADMIN_DUPLICATES } from "../../../lib/demoData.js";
+import { emitLiveSync } from "../../../lib/liveSync.js";
 
 const STATUS_BADGE = {
   VERIFIED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
@@ -16,7 +16,6 @@ export default function DuplicatesTab() {
   const toast = useToast();
   const [clusters, setClusters] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [usingDemo, setUsingDemo] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [reopenTarget, setReopenTarget] = useState(null);
   const [reopenReason, setReopenReason] = useState("");
@@ -28,17 +27,10 @@ export default function DuplicatesTab() {
     try {
       const res = await getDuplicates();
       const rows = res?.items || res?.data || [];
-      if (rows.length === 0) {
-        setClusters(DEMO_ADMIN_DUPLICATES);
-        setUsingDemo(true);
-      } else {
-        setClusters(rows);
-        setUsingDemo(false);
-      }
+      setClusters(Array.isArray(rows) ? rows : []);
     } catch (err) {
-      setClusters(DEMO_ADMIN_DUPLICATES);
-      setUsingDemo(true);
-      toast.error(err?.apiMessage || "Could not run live duplicate scan. Showing sample duplicate cluster.");
+      setClusters([]);
+      toast.error(err?.apiMessage || "Could not run live duplicate scan.");
     } finally {
       setLoading(false);
     }
@@ -79,9 +71,7 @@ export default function DuplicatesTab() {
     setSubmitting(true);
     setReopenError("");
     try {
-      if (!usingDemo) {
-        await reopenDispute(reopenTarget.id, reopenReason.trim());
-      }
+      await reopenDispute(reopenTarget.id, reopenReason.trim());
       setClusters((prev) =>
         prev.map((c) => ({
           ...c,
@@ -90,10 +80,11 @@ export default function DuplicatesTab() {
           ),
         }))
       );
+      emitLiveSync("verifications", { userId: reopenTarget.id });
       toast.success(`${reopenTarget.fullName} returned to PENDING in the Verification Queue.`);
       setReopenTarget(null);
       setReopenReason("");
-      if (!usingDemo) loadDuplicates();
+      loadDuplicates();
     } catch (err) {
       const msg = err?.apiMessage || err?.message || "Failed to reopen verification status.";
       setReopenError(msg);
@@ -112,11 +103,6 @@ export default function DuplicatesTab() {
             <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               Duplicate Account Scan
             </h2>
-            {usingDemo && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-amber-500/15 text-[#0284C7] dark:text-amber-300 border border-sky-200 dark:border-amber-500/30">
-                Sample Scan
-              </span>
-            )}
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             Detects accounts sharing identity signals (names, email aliases, or IDs) so admins can catch duplicate signups—or reopen rejected accounts back into the Verification Queue if cleared.
@@ -292,7 +278,7 @@ export default function DuplicatesTab() {
                   htmlFor="reopen-reason-input"
                   className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-1.5"
                 >
-                  Reason for Reopening <span className="text-[#0284C7] dark:text-amber-400">*</span>
+                  Reason for Reopening <span className="text-red-500 dark:text-red-400">*</span>
                 </label>
                 <textarea
                   id="reopen-reason-input"

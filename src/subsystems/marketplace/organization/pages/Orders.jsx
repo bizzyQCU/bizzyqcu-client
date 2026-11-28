@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useSellerOrders } from "../components/orders/useSellerOrders";
+import { useSellerBrand } from "../../shared/SellerBrandContext.jsx";
 import FilterModal from "../components/orders/FilterModal";
 import Sidebar from "../components/Sidebar";
 import SellerTopBar from "../components/SellerTopBar";
@@ -20,6 +21,7 @@ import {
   PackageCheck,
   Truck,
   CheckCircle2,
+  MessageSquare,
   X,
   Shirt,
   Sparkles,
@@ -28,6 +30,8 @@ import {
 const PAGE_SIZE = 6;
 
 export default function Orders() {
+  const navigate = useNavigate();
+  const brand = useSellerBrand();
   const [searchParams, setSearchParams] = useSearchParams();
   const orderIdParam = searchParams.get("orderId");
   const {
@@ -49,7 +53,6 @@ export default function Orders() {
     setThisWeekOnly,
     loading,
     error,
-    usingDemo,
     updating,
     storeInfo,
     metrics,
@@ -62,6 +65,7 @@ export default function Orders() {
   } = useSellerOrders();
 
   const [confirmCancelOrder, setConfirmCancelOrder] = useState(null);
+  const [confirmStatusAction, setConfirmStatusAction] = useState(null);
 
   // Open slide-over automatically when navigated with ?orderId=...
   useEffect(() => {
@@ -115,6 +119,20 @@ export default function Orders() {
           if (target) cancelOrder(target);
         }}
       />
+      <ConfirmDialog
+        open={Boolean(confirmStatusAction)}
+        title={confirmStatusAction?.title}
+        message={confirmStatusAction?.message}
+        confirmLabel={confirmStatusAction?.confirmLabel}
+        tone={confirmStatusAction?.tone || "primary"}
+        loading={updating}
+        onCancel={() => setConfirmStatusAction(null)}
+        onConfirm={() => {
+          const run = confirmStatusAction?.run;
+          setConfirmStatusAction(null);
+          run?.();
+        }}
+      />
 
       <div className="flex-1 flex flex-col min-w-0">
         <SellerTopBar
@@ -140,12 +158,6 @@ export default function Orders() {
               <span>Refresh</span>
             </button>
           </div>
-
-          {usingDemo && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-xs text-amber-800">
-              Showing sample store orders because the live orders endpoint is currently unavailable.
-            </div>
-          )}
 
           {/* Metric Summary Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -566,24 +578,50 @@ export default function Orders() {
                 Close
               </button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(`${brand.basePrefix}/messages?orderId=${encodeURIComponent(selectedOrder._id)}`)
+                  }
+                  className="px-3.5 py-2.5 border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-xl text-sm font-semibold transition-colors flex items-center space-x-1.5"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Message Buyer</span>
+                </button>
+
                 {["PENDING_PAYMENT", "PENDING_CONFIRMATION", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"].includes(
                   selectedOrder._rawStatus
-                ) && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmCancelOrder(selectedOrder)}
-                    disabled={updating}
-                    className="px-3.5 py-2.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-sm font-semibold transition-colors disabled:opacity-60"
-                  >
-                    Cancel
-                  </button>
+                ) &&
+                  selectedOrder._rawPaymentStatus !== "PAID" && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCancelOrder(selectedOrder)}
+                      disabled={updating}
+                      className="px-3.5 py-2.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-sm font-semibold transition-colors disabled:opacity-60"
+                    >
+                      Cancel
+                    </button>
+                  )}
+
+                {selectedOrder._rawStatus === "PENDING_PAYMENT" && (
+                  <span className="inline-flex items-center px-3 py-2 text-xs font-semibold text-amber-700 bg-amber-50 rounded-xl border border-amber-200">
+                    Awaiting Buyer GCash Payment
+                  </span>
                 )}
 
                 {selectedOrder._rawStatus === "PENDING_CONFIRMATION" && (
                   <button
                     type="button"
-                    onClick={() => confirmOrder(selectedOrder)}
+                    onClick={() =>
+                      setConfirmStatusAction({
+                        title: `Confirm order #${selectedOrder.orderNumber || selectedOrder.id}?`,
+                        message: "The buyer will be notified that their order is now being prepared.",
+                        confirmLabel: "Start Preparing",
+                        tone: "primary",
+                        run: () => confirmOrder(selectedOrder),
+                      })
+                    }
                     disabled={updating}
                     className="px-4 py-2.5 bg-[#0284C7] hover:bg-[#0369A1] text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center space-x-1.5 disabled:opacity-60"
                   >
@@ -596,7 +634,15 @@ export default function Orders() {
                   (selectedOrder.deliveryMethod === "ROOM_TO_ROOM" ? (
                     <button
                       type="button"
-                      onClick={() => outForDelivery(selectedOrder)}
+                      onClick={() =>
+                        setConfirmStatusAction({
+                          title: "Mark as Out for Delivery?",
+                          message: "Notify the buyer that this order is now on its way to their campus room.",
+                          confirmLabel: "Dispatch Order",
+                          tone: "primary",
+                          run: () => outForDelivery(selectedOrder),
+                        })
+                      }
                       disabled={updating}
                       className="px-4 py-2.5 bg-[#0284C7] hover:bg-[#0369A1] text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center space-x-1.5 disabled:opacity-60"
                     >
@@ -606,7 +652,15 @@ export default function Orders() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => readyForPickup(selectedOrder)}
+                      onClick={() =>
+                        setConfirmStatusAction({
+                          title: "Mark as Ready for Pickup?",
+                          message: "Notify the buyer that this order is ready at your pickup location.",
+                          confirmLabel: "Ready for Pickup",
+                          tone: "primary",
+                          run: () => readyForPickup(selectedOrder),
+                        })
+                      }
                       disabled={updating}
                       className="px-4 py-2.5 bg-[#0284C7] hover:bg-[#0369A1] text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center space-x-1.5 disabled:opacity-60"
                     >
@@ -619,7 +673,21 @@ export default function Orders() {
                   selectedOrder._rawStatus === "OUT_FOR_DELIVERY") && (
                   <button
                     type="button"
-                    onClick={() => completeOrder(selectedOrder)}
+                    onClick={() =>
+                      setConfirmStatusAction({
+                        title:
+                          selectedOrder.deliveryMethod === "ROOM_TO_ROOM"
+                            ? "Confirm order delivered?"
+                            : "Confirm order picked up?",
+                        message: "Only complete this order after handoff to the buyer.",
+                        confirmLabel:
+                          selectedOrder.deliveryMethod === "ROOM_TO_ROOM"
+                            ? "Mark Delivered"
+                            : "Mark Picked Up",
+                        tone: "success",
+                        run: () => completeOrder(selectedOrder),
+                      })
+                    }
                     disabled={updating}
                     className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center space-x-1.5 disabled:opacity-60"
                   >

@@ -123,13 +123,8 @@ export function PrivacyPolicyModal({ open, onClose }) {
       <div
         ref={modalRef}
         tabIndex={-1}
-        className="relative w-full max-w-3xl max-h-[min(720px,calc(100vh-48px))] flex flex-col overflow-hidden rounded-3xl bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-white/15 shadow-[0_20px_50px_-12px_rgba(2,132,199,0.22)] dark:shadow-modal ring-1 ring-inset ring-white dark:ring-white/10 modal-spring focus:outline-none"
+        className="relative w-full max-w-3xl max-h-[min(720px,calc(100vh-48px))] flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl modal-spring focus:outline-none"
       >
-        <div
-          aria-hidden="true"
-          className="h-[3px] dark:h-px shrink-0 bg-gradient-to-r from-[#8ACFF8] via-[#0284C7] to-[#FFD444] dark:from-transparent dark:via-amber-400/70 dark:to-transparent"
-        />
-
         {/* Modal Header */}
         <div className="shrink-0 flex items-start justify-between gap-4 border-b border-slate-200 dark:border-white/10 px-6 py-4 sm:px-7">
           <div>

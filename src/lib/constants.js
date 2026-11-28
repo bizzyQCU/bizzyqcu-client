@@ -45,6 +45,16 @@ export const ORDER_STATUS = {
   CANCELLED: 'CANCELLED',
 };
 
+export const ORDER_STATUS_LABELS = Object.freeze({
+  PENDING_PAYMENT: 'Pending Payment',
+  PENDING_CONFIRMATION: 'Pending Confirmation',
+  PREPARING: 'Preparing',
+  READY_FOR_PICKUP: 'Ready for Pickup',
+  OUT_FOR_DELIVERY: 'Out for Delivery',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+});
+
 // Payment Methods
 export const PAYMENT_METHODS = {
   CASH: 'CASH',
@@ -58,6 +68,13 @@ export const PAYMENT_STATUS = {
   FAILED: 'FAILED',
   CANCELLED: 'CANCELLED',
 };
+
+export const PAYMENT_STATUS_LABELS = Object.freeze({
+  PENDING: 'Pending',
+  PAID: 'Paid',
+  FAILED: 'Failed',
+  CANCELLED: 'Cancelled',
+});
 
 // Complaint Status
 export const COMPLAINT_STATUS = {

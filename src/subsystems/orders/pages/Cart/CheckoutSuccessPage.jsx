@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { SkeletonDetail } from "../../../../components/Skeleton.jsx";
 import { useCart } from "../../../../lib/CartContext.jsx";
+import { emitLiveSync } from "../../../../lib/liveSync.js";
 
 const PENDING_PAYMONGO_KEY = "bizzyqcu_pending_paymongo_items";
 
@@ -14,9 +15,14 @@ export default function CheckoutSuccessPage() {
     try {
       const raw = sessionStorage.getItem(PENDING_PAYMONGO_KEY);
       if (raw) {
-        const ids = JSON.parse(raw);
-        if (Array.isArray(ids) && ids.length > 0) {
-          clearCheckedOut(ids.map((id) => ({ id, productId: id })));
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const normalized = parsed.map((entry) =>
+            typeof entry === "string"
+              ? { id: entry, productId: entry }
+              : entry
+          );
+          clearCheckedOut(normalized);
         } else {
           clearCheckedOut();
         }
@@ -27,6 +33,8 @@ export default function CheckoutSuccessPage() {
     } catch {
       clearCheckedOut();
     }
+    emitLiveSync("orders");
+    emitLiveSync("products");
 
     const searchParams = new URLSearchParams(location.search);
     const orderNumber = searchParams.get("order");

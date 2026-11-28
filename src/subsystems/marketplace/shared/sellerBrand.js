@@ -58,7 +58,7 @@ export const SELLER_BRANDS = {
         'bg-white/95 dark:bg-[#0b1120] text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-white/10 shadow-[4px_0_24px_-6px_rgba(2,132,199,0.12)] dark:shadow-[4px_0_30px_-6px_rgba(0,0,0,0.55)]',
       sidebarDivider: 'border-slate-200 dark:border-white/10',
       sidebarStripe:
-        'bg-gradient-to-r from-[#8ACFF8]/50 via-[#0284C7]/70 to-[#FFD444]/70 dark:from-transparent dark:via-amber-400/60 dark:to-transparent',
+        'bg-[#0284C7] dark:bg-amber-400',
       sidebarGlow: 'bg-[#8ACFF8]/20 dark:bg-amber-500/10',
       logoWrap:
         'bg-[#F8FAFC] hover:bg-white dark:bg-slate-900/60 dark:hover:bg-slate-900/90 border-slate-200 dark:border-white/10 hover:border-[#8ACFF8] dark:hover:border-amber-400/40',
@@ -69,7 +69,7 @@ export const SELLER_BRANDS = {
       tierDot: 'bg-[#0284C7] dark:bg-amber-400',
       tierIcon: 'text-[#0284C7] dark:text-amber-400',
       navActive:
-        'bg-[#0284C7] text-white font-bold shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] dark:bg-gradient-to-r dark:from-amber-400 dark:via-amber-500 dark:to-amber-600 dark:text-slate-950 dark:ring-1 dark:ring-inset dark:ring-amber-200/50 dark:shadow-md dark:shadow-amber-500/20',
+        'bg-[#0284C7] text-white font-bold shadow-sm dark:bg-amber-400 dark:text-slate-950',
       navHover:
         'text-slate-600 hover:text-[#0369A1] hover:bg-sky-50 font-semibold dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/[0.06]',
       navLocked: 'text-slate-400 dark:text-slate-500',
@@ -92,7 +92,7 @@ export const SELLER_BRANDS = {
       topBarAccentText: 'text-[#0284C7] dark:text-amber-400',
       topBarUnreadDot: 'bg-[#0284C7] dark:bg-amber-400',
       bannerAccent:
-        'bg-gradient-to-r from-[#0284C7] via-[#38BDF8] to-[#FFD444] dark:from-amber-400 dark:via-amber-500 dark:to-sky-400',
+        'bg-[#0284C7] dark:bg-amber-400',
       reportAccentHex: '#0369a1',
     },
   },
@@ -149,7 +149,7 @@ export const SELLER_BRANDS = {
         'bg-[#0F2756] dark:bg-[#0F2756] text-sky-100 border-r border-[#1A365D] dark:border-sky-300/15 shadow-[4px_0_24px_-6px_rgba(15,39,86,0.28)] dark:shadow-[4px_0_30px_-6px_rgba(0,0,0,0.6)]',
       sidebarDivider: 'border-white/15',
       sidebarStripe:
-        'bg-gradient-to-r from-[#FFD444]/80 via-[#F59E0B] to-[#8ACFF8]/70',
+        'bg-[#FFD444]',
       sidebarGlow: 'bg-[#FFD444]/15 dark:bg-amber-400/15',
       logoWrap:
         'bg-white/10 hover:bg-white/15 border-white/20 hover:border-[#FFD444]/60',
@@ -159,7 +159,7 @@ export const SELLER_BRANDS = {
       tierDot: 'bg-[#FFD444] dark:bg-amber-400',
       tierIcon: 'text-[#FFD444] dark:text-amber-300',
       navActive:
-        'bg-[#FFD444] text-[#0F2756] font-extrabold shadow-[0_8px_20px_-6px_rgba(255,212,68,0.4)] dark:bg-gradient-to-r dark:from-[#FFD444] dark:via-amber-400 dark:to-amber-500 dark:text-[#0F2756] dark:ring-1 dark:ring-inset dark:ring-amber-200/60',
+        'bg-[#FFD444] text-[#0F2756] font-extrabold shadow-sm dark:bg-amber-400 dark:text-[#0F2756]',
       navHover:
         'text-sky-100/85 hover:text-white hover:bg-white/10 font-semibold',
       navLocked: 'text-sky-200/45',
@@ -181,7 +181,7 @@ export const SELLER_BRANDS = {
       topBarAccentText: 'text-[#0F2756] dark:text-amber-300',
       topBarUnreadDot: 'bg-[#F59E0B] dark:bg-amber-400',
       bannerAccent:
-        'bg-gradient-to-r from-[#0F2756] via-[#1A365D] to-[#FFD444] dark:from-[#1A365D] dark:via-amber-400 dark:to-[#FFD444]',
+        'bg-[#0F2756] dark:bg-amber-400',
       reportAccentHex: '#0f2756',
     },
   },
@@ -235,10 +235,10 @@ export const SELLER_BRANDS = {
     theme: {
       isDarkSidebar: false,
       sidebarSurface:
-        'bg-gradient-to-b from-[#F0F9FF] via-[#F8FAFC] to-white dark:bg-none dark:bg-[#0D1A2D] text-slate-700 dark:text-slate-200 border-r border-[#8ACFF8]/60 dark:border-sky-400/20 shadow-[4px_0_24px_-6px_rgba(2,132,199,0.12)] dark:shadow-[4px_0_30px_-6px_rgba(0,0,0,0.55)]',
+        'bg-[#F8FAFC] dark:bg-[#0D1A2D] text-slate-700 dark:text-slate-200 border-r border-[#8ACFF8]/60 dark:border-sky-400/20 shadow-[4px_0_24px_-6px_rgba(2,132,199,0.12)] dark:shadow-[4px_0_30px_-6px_rgba(0,0,0,0.55)]',
       sidebarDivider: 'border-[#8ACFF8]/45 dark:border-sky-400/20',
       sidebarStripe:
-        'bg-gradient-to-r from-[#0369A1] via-[#0284C7] to-[#8ACFF8] dark:from-transparent dark:via-sky-400/70 dark:to-transparent',
+        'bg-[#0369A1] dark:bg-sky-400',
       sidebarGlow: 'bg-[#8ACFF8]/30 dark:bg-sky-500/15',
       logoWrap:
         'bg-white/95 hover:bg-white dark:bg-slate-900/60 dark:hover:bg-slate-900/90 border-[#8ACFF8]/60 dark:border-sky-400/25 hover:border-[#0284C7] dark:hover:border-sky-400/50',
@@ -249,7 +249,7 @@ export const SELLER_BRANDS = {
       tierDot: 'bg-[#0284C7] dark:bg-sky-400',
       tierIcon: 'text-[#0369A1] dark:text-sky-300',
       navActive:
-        'bg-[#0369A1] text-white font-bold shadow-[0_8px_20px_-6px_rgba(3,105,161,0.42)] dark:bg-gradient-to-r dark:from-sky-400 dark:via-[#0EA5E9] dark:to-[#0284C7] dark:text-slate-950 dark:ring-1 dark:ring-inset dark:ring-sky-200/50 dark:shadow-md dark:shadow-sky-500/25',
+        'bg-[#0369A1] text-white font-bold shadow-sm dark:bg-sky-400 dark:text-slate-950',
       navHover:
         'text-slate-600 hover:text-[#0369A1] hover:bg-[#8ACFF8]/20 font-semibold dark:text-slate-300 dark:hover:text-sky-200 dark:hover:bg-sky-400/10',
       navLocked: 'text-slate-400 dark:text-slate-500',
@@ -272,7 +272,7 @@ export const SELLER_BRANDS = {
       topBarAccentText: 'text-[#0369A1] dark:text-sky-300',
       topBarUnreadDot: 'bg-[#0284C7] dark:bg-sky-400',
       bannerAccent:
-        'bg-gradient-to-r from-[#0369A1] via-[#0284C7] to-[#8ACFF8] dark:from-sky-400 dark:via-[#0284C7] dark:to-sky-300',
+        'bg-[#0369A1] dark:bg-sky-400',
       reportAccentHex: '#0284c7',
     },
   },

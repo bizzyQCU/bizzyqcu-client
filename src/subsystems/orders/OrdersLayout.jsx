@@ -15,6 +15,7 @@ import { getInitials, getVerificationLabel } from '../../lib/userDisplay.js'
 import { useAuth } from '../../hooks/useAuth'
 import { destinationFor as sellerDestinationFor } from '../auth/utils/sellerRedirect.js'
 import useIsMobile from '../../hooks/useIsMobile.js'
+import useLiveSync from '../../hooks/useLiveSync.js'
 import { getMyOrders } from './api.js'
 import darkLogoImage from '../auth/assets/bizzyqcu-logo.png'
 
@@ -69,7 +70,7 @@ export default function OrdersLayout() {
   }, [pathname, urlSearch])
 
   const computeUnread = useCallback(async () => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || isAdmin) {
       setUnreadCount(0)
       return
     }
@@ -78,12 +79,12 @@ export default function OrdersLayout() {
       const readIds = new Set(readRaw ? JSON.parse(readRaw) : [])
       const res = await getMyOrders()
       const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
-      const unread = list.filter((o) => !readIds.has(o.id)).length
+      const unread = list.filter((o) => !readIds.has(`${o.id}:${o.orderStatus}`)).length
       setUnreadCount(unread)
     } catch {
       // keep existing count on transient fetch error
     }
-  }, [isAuthenticated])
+  }, [isAuthenticated, isAdmin])
 
   useEffect(() => {
     computeUnread()
@@ -91,6 +92,12 @@ export default function OrdersLayout() {
     window.addEventListener('bizzyqcu:notifs-updated', onUpdate)
     return () => window.removeEventListener('bizzyqcu:notifs-updated', onUpdate)
   }, [computeUnread, pathname])
+
+  useLiveSync(computeUnread, {
+    topics: ['orders'],
+    intervalMs: 6000,
+    enabled: isAuthenticated && !isAdmin,
+  })
 
   const handleSearchSubmit = (e) => {
     e.preventDefault()
@@ -272,10 +279,12 @@ export default function OrdersLayout() {
     <div className="flex h-screen flex-col overflow-hidden bg-[#F8FAFC] dark:bg-[#0b1120] text-slate-800 dark:text-slate-100 antialiased">
       <ConfirmDialog
         open={confirmSignOut}
-        title="Sign out of BizzyQCU?"
-        message="You'll need to sign in again to place orders."
-        confirmLabel="Sign out"
+        title="Are you sure you want to log out?"
+        message="You will be signed out of your BizzyQCU account and will need to log in again to place or manage orders."
+        confirmLabel="Log out"
+        cancelLabel="Cancel"
         tone="danger"
+        icon="logout"
         onCancel={() => setConfirmSignOut(false)}
         onConfirm={handleSignOut}
       />

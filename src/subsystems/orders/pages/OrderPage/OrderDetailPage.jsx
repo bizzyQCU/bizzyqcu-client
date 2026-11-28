@@ -10,20 +10,24 @@ import { useToast } from "../../../../components/toast";
 import { useMessages } from "../../../../lib/MessageContext.jsx";
 import { useRatings } from "../../../../lib/RatingContext.jsx";
 import ProductArt, { galleryFor } from "../../components/MarketPage/ProductArt.jsx";
-import { canConfirmReceived, canRequestRefund } from "../../../../lib/orderRules.js";
-import { getOrderById, cancelOrder, updateOrderStatus } from "../../api.js";
+import { canCancel, canReportIssue } from "../../../../lib/orderRules.js";
+import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../../../lib/constants.js";
+import { emitLiveSync } from "../../../../lib/liveSync.js";
+import useLiveSync from "../../../../hooks/useLiveSync.js";
+import { getOrderById, cancelOrder } from "../../api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
-import { DEMO_BUYER_ORDERS } from "../../../../lib/demoData.js";
 
-const STATUS_LABELS = {
-  PENDING_PAYMENT: "To pay",
-  PENDING_CONFIRMATION: "Waiting for approval",
-  PREPARING: "Preparing",
-  READY_FOR_PICKUP: "Ready for pickup",
-  OUT_FOR_DELIVERY: "Out for delivery",
-  COMPLETED: "Completed",
-  CANCELLED: "Cancelled",
-};
+const RATED_STORAGE_KEY = "bizzyqcu_rated_orders_v1";
+
+function readRatedMap() {
+  try {
+    const raw = localStorage.getItem(RATED_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 function getTimelineSteps(orderStatus, deliveryMethod) {
   if (orderStatus === "CANCELLED") {
@@ -33,10 +37,11 @@ function getTimelineSteps(orderStatus, deliveryMethod) {
     ];
   }
 
-  const fulfillmentLabel = deliveryMethod === "ROOM_TO_ROOM" ? "Out for delivery" : "Ready for pickup";
+  const fulfillmentLabel = deliveryMethod === "ROOM_TO_ROOM" ? "Out for Delivery" : "Ready for Pickup";
+  const initialLabel = orderStatus === "PENDING_PAYMENT" ? "Pending Payment" : "Pending Confirmation";
 
   const stages = [
-    { label: "Waiting for approval" },
+    { label: initialLabel },
     { label: "Preparing" },
     { label: fulfillmentLabel },
     { label: "Completed" },
@@ -69,96 +74,76 @@ export default function OrderDetailPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState(null);
-  const [refundRequested, setRefundRequested] = useState(false);
-  const [rated, setRated] = useState(false);
+  const [rated, setRated] = useState(() => Boolean(readRatedMap()[id]));
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const [confirmReceived, setConfirmReceived] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState(null);
   const [showRating, setShowRating] = useState(false);
   const [zoom, setZoom] = useState(null);
 
-  const isDemo = String(id).startsWith("demo-");
+  useEffect(() => {
+    setRated(Boolean(readRatedMap()[id]));
+  }, [id]);
 
   const loadOrder = useCallback(
-    async ({ silent = false } = {}) => {
-      if (silent) setRefreshing(true);
-      else setLoading(true);
-      setError(null);
-
-      if (isDemo) {
-        const found = DEMO_BUYER_ORDERS.find((o) => o.id === id) || null;
-        setOrder(found);
-        setStatus(found ? STATUS_LABELS[found.orderStatus] ?? found.orderStatus : null);
-        setLoading(false);
-        setRefreshing(false);
-        return;
+    async ({ silent = false, background = false } = {}) => {
+      if (!background) {
+        if (silent) setRefreshing(true);
+        else setLoading(true);
+        setError(null);
       }
 
       try {
         const res = await getOrderById(id);
         setOrder(res.data);
-        setStatus(STATUS_LABELS[res.data.orderStatus] ?? res.data.orderStatus);
+        setStatus(ORDER_STATUS_LABELS[res.data.orderStatus] ?? res.data.orderStatus);
+        setError(null);
       } catch (err) {
-        const fallback = DEMO_BUYER_ORDERS.find((o) => o.id === id);
-        if (fallback) {
-          setOrder(fallback);
-          setStatus(STATUS_LABELS[fallback.orderStatus] ?? fallback.orderStatus);
-        } else {
+        if (!background) {
           setError(err);
           if (silent) toast.error(getErrorMessage(err, "Unable to refresh order."));
         }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (!background) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [id, isDemo, toast]
+    [id, toast]
   );
 
   useEffect(() => {
     loadOrder();
   }, [loadOrder]);
 
+  useLiveSync(
+    useCallback(() => loadOrder({ silent: true, background: true }), [loadOrder]),
+    { topics: ["orders", "messages"], intervalMs: 5000 }
+  );
+
   const handleCancel = async () => {
     setConfirmCancel(false);
     setCancelling(true);
     setCancelError(null);
     try {
-      if (isDemo) {
-        setOrder((prev) => ({ ...prev, orderStatus: "CANCELLED" }));
-        setStatus("Cancelled");
-        toast.success("Order cancelled.");
-      } else {
-        const res = await cancelOrder(order.id);
-        setOrder((prev) => ({
-          ...prev,
-          orderStatus: res.data.orderStatus,
-          updatedAt: res.data.updatedAt,
-        }));
-        setStatus(STATUS_LABELS[res.data.orderStatus] ?? res.data.orderStatus);
-        toast.success(`Order #${order.orderNumber} cancelled.`);
-      }
+      const res = await cancelOrder(order.id);
+      setOrder((prev) => ({
+        ...prev,
+        orderStatus: res.data.orderStatus,
+        updatedAt: res.data.updatedAt,
+      }));
+      setStatus(ORDER_STATUS_LABELS[res.data.orderStatus] ?? res.data.orderStatus);
+      emitLiveSync("orders", { orderId: order.id, action: "cancelled" });
+      emitLiveSync("products", { reason: "order_cancelled" });
+      window.dispatchEvent(new Event("bizzyqcu:notifs-updated"));
+      toast.success(`Order #${order.orderNumber} cancelled.`);
     } catch (err) {
       const msg = getErrorMessage(err, "Failed to cancel order.");
       setCancelError(msg);
       toast.error(msg);
     } finally {
       setCancelling(false);
-    }
-  };
-
-  const handleConfirmReceived = async () => {
-    setConfirmReceived(false);
-    try {
-      if (!isDemo) {
-        await updateOrderStatus(order.id, "COMPLETED");
-      }
-      setOrder((prev) => ({ ...prev, orderStatus: "COMPLETED" }));
-      setStatus("Completed");
-      toast.success("Order marked as completed!");
-    } catch (err) {
-      toast.error(getErrorMessage(err, "Could not update order status."));
     }
   };
 
@@ -203,9 +188,8 @@ export default function OrderDetailPage() {
     0
   );
   const total = Number(order.totalAmount || subtotal);
-  const live = { ...order, status, refundRequested };
-  const canCancelOrder =
-    order.orderStatus === "PENDING_PAYMENT" || order.orderStatus === "PENDING_CONFIRMATION";
+  const canCancelOrder = canCancel(order);
+  const paymentStatusLabel = PAYMENT_STATUS_LABELS[order.payment?.status] || order.payment?.status || "Pending";
 
   return (
     <div className="mx-auto max-w-[1440px]">
@@ -217,15 +201,6 @@ export default function OrderDetailPage() {
         tone="danger"
         onCancel={() => setConfirmCancel(false)}
         onConfirm={handleCancel}
-      />
-      <ConfirmDialog
-        open={confirmReceived}
-        title="Confirm order received?"
-        message="Confirm only after receiving and checking your items."
-        confirmLabel="Confirm received"
-        tone="primary"
-        onCancel={() => setConfirmReceived(false)}
-        onConfirm={handleConfirmReceived}
       />
 
       <div className="mb-6">
@@ -465,15 +440,14 @@ export default function OrderDetailPage() {
               </button>
             </div>
 
-            {canConfirmReceived(live) && (
-              <div className="mt-3">
-                <button
-                  type="button"
-                  onClick={() => setConfirmReceived(true)}
-                  className="w-full rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
-                >
-                  Confirm Order Received
-                </button>
+            {(order.orderStatus === "READY_FOR_PICKUP" || order.orderStatus === "OUT_FOR_DELIVERY") && (
+              <div className="mt-3 rounded-2xl border border-sky-200 dark:border-sky-800/70 bg-sky-50/80 dark:bg-sky-950/30 px-3.5 py-2.5 text-xs text-sky-800 dark:text-sky-200">
+                <p className="font-semibold">
+                  {order.orderStatus === "READY_FOR_PICKUP" ? "Ready for campus pickup" : "Out for campus delivery"}
+                </p>
+                <p className="mt-0.5 text-[11px] opacity-90">
+                  Your seller will mark this order as Completed upon physical handover.
+                </p>
               </div>
             )}
 
@@ -496,7 +470,7 @@ export default function OrderDetailPage() {
             <div className="mt-4">
               <button
                 type="button"
-                disabled={rated || status !== "Completed"}
+                disabled={rated || order.orderStatus !== "COMPLETED"}
                 onClick={() => setShowRating(true)}
                 className="w-full rounded-full border border-amber-300 dark:border-amber-600/60 px-4 py-2.5 text-sm font-bold text-amber-600 dark:text-amber-300 transition hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-40"
               >
@@ -504,25 +478,20 @@ export default function OrderDetailPage() {
               </button>
             </div>
 
-            {canRequestRefund(live) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setRefundRequested(true);
-                  toast.info("Refund request submitted for admin review.");
-                }}
-                className="mt-3 w-full rounded-full border border-rose-300 dark:border-rose-800 px-4 py-2.5 text-sm font-bold text-rose-600 dark:text-rose-400 transition hover:bg-rose-50 dark:hover:bg-rose-950/40"
+            {canReportIssue(order) && (
+              <Link
+                to={`/marketplace/support?orderId=${encodeURIComponent(order.id)}`}
+                className="mt-3 flex w-full items-center justify-center rounded-full border border-rose-300 dark:border-rose-800 px-4 py-2.5 text-sm font-bold text-rose-600 dark:text-rose-400 transition hover:bg-rose-50 dark:hover:bg-rose-950/40"
               >
-                Request refund (stale item)
-              </button>
-            )}
-            {refundRequested && (
-              <p className="mt-2 text-center text-[11px] text-rose-600 dark:text-rose-400">
-                Refund requested. Customer support will review it.
-              </p>
+                Report Issue / Request Refund
+              </Link>
             )}
 
             <div className="mt-6 space-y-3.5 border-t border-slate-100 dark:border-slate-800 pt-5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Payment Status</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-100">{paymentStatusLabel}</span>
+              </div>
               {order.payment?.id && (
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500 dark:text-slate-400">Payment Reference</span>
@@ -573,6 +542,12 @@ export default function OrderDetailPage() {
           onSubmit={({ rating, comment }) => {
             addRating(seller, rating, comment);
             setRated(true);
+            try {
+              const next = { ...readRatedMap(), [order.id]: true };
+              localStorage.setItem(RATED_STORAGE_KEY, JSON.stringify(next));
+            } catch {
+              // ignore storage quota errors
+            }
             toast.success(`Rated ${seller}!`);
             setShowRating(false);
           }}

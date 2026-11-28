@@ -5,6 +5,7 @@ import { useToast } from "../../../../components/toast";
 import { useGlobalTheme } from "../../../../lib/theme.js";
 import { useSellerBrand } from "../../shared/SellerBrandContext.jsx";
 import { SELLER_ROOT_CLASSES } from "../../shared/sellerBrand.js";
+import ConfirmDialog from "../../../orders/components/Dialogs/ConfirmDialog.jsx";
 import darkLogoImage from "../../../auth/assets/bizzyqcu-logo.png";
 import "../../../auth/components/DotGridBackground.css";
 import "./SellerTheme.css";
@@ -42,6 +43,7 @@ export default function Sidebar() {
   const toast = useToast();
   const { theme, isDark } = useGlobalTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   const brand = useSellerBrand();
   const { basePrefix, portalLabel, rootClass, iconKey, theme: brandTheme } = brand;
@@ -109,6 +111,7 @@ export default function Sidebar() {
   }, []);
 
   const handleLogout = async () => {
+    setConfirmSignOut(false);
     await logout();
     toast.info("Signed out of Seller Portal.");
     navigate("/seller-login-form");
@@ -221,7 +224,10 @@ export default function Sidebar() {
 
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => {
+            if (isDrawer) setMobileOpen(false);
+            setConfirmSignOut(true);
+          }}
           aria-label="Sign out of Seller Portal"
           className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-extrabold text-white bg-white/15 hover:bg-rose-500 border border-white/25 hover:border-rose-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
@@ -234,6 +240,17 @@ export default function Sidebar() {
 
   return (
     <>
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Are you sure you want to log out?"
+        message="You will be signed out of the Seller Portal and will need to log in again to manage your store and orders."
+        confirmLabel="Log out"
+        cancelLabel="Cancel"
+        tone="danger"
+        icon="logout"
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={handleLogout}
+      />
       {/* Desktop Sticky Sidebar (first flex sibling so .seller-sidebar ~ * CSS rules apply) */}
       <div
         data-theme={theme}
