@@ -14,7 +14,7 @@ import { canCancel, canReportIssue } from "../../../../lib/orderRules.js";
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../../../lib/constants.js";
 import { emitLiveSync } from "../../../../lib/liveSync.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
-import { getOrderById, cancelOrder } from "../../api.js";
+import { getOrderById, cancelOrder, verifyOrderPayment } from "../../api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 
 const RATED_STORAGE_KEY = "bizzyqcu_rated_orders_v1";
@@ -80,6 +80,7 @@ export default function OrderDetailPage() {
   const [cancelError, setCancelError] = useState(null);
   const [showRating, setShowRating] = useState(false);
   const [zoom, setZoom] = useState(null);
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
 
   useEffect(() => {
     setRated(Boolean(readRatedMap()[id]));
@@ -144,6 +145,30 @@ export default function OrderDetailPage() {
       toast.error(msg);
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const handleVerifyOrResumePayment = async () => {
+    if (!order || verifyingPayment) return;
+    setVerifyingPayment(true);
+    try {
+      const res = await verifyOrderPayment(order.orderNumber || order.id);
+      const payload = res?.data ?? res;
+      if (payload?.verified || payload?.status === "PAID") {
+        toast.success("PayMongo payment confirmed! Your official e-receipt has been emailed.");
+        emitLiveSync("orders", { orderId: order.id });
+        await loadOrder({ silent: true });
+        return;
+      }
+      if (payload?.checkoutUrl) {
+        window.location.href = payload.checkoutUrl;
+        return;
+      }
+      toast.info("Payment is still awaiting confirmation in PayMongo.");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Unable to verify PayMongo payment status."));
+    } finally {
+      setVerifyingPayment(false);
     }
   };
 
@@ -432,12 +457,31 @@ export default function OrderDetailPage() {
             <div>
               <button
                 type="button"
-                className="flex w-full items-center justify-center space-x-2 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-bold text-[#0369A1] dark:text-sky-300 transition-colors hover:bg-sky-50 dark:hover:bg-sky-950/40"
+                className="flex w-full items-center justify-center space-x-2 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-bold text-[#0369A1] dark:text-sky-300 transition-colors hover:bg-sky-50 dark:hover:bg-sky-950/40 print:hidden"
                 onClick={() => openSeller({ key: `order-${order.id}`, name: seller, initials })}
               >
                 <Icon name="chat" className="h-4 w-4 text-[#0369A1] dark:text-sky-300" />
                 <span>Message seller</span>
               </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="mt-2.5 flex w-full items-center justify-center space-x-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-700 dark:text-slate-100 transition-colors hover:bg-slate-50 dark:hover:bg-slate-700 print:hidden"
+              >
+                <Icon name="document" className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+                <span>Print / Save E-Receipt</span>
+              </button>
+              {order.orderStatus === "PENDING_PAYMENT" && order.payment?.method === "GCASH_PAYMONGO" && (
+                <button
+                  type="button"
+                  disabled={verifyingPayment}
+                  onClick={handleVerifyOrResumePayment}
+                  className="mt-2.5 flex w-full items-center justify-center space-x-2 rounded-full bg-[#0369A1] dark:bg-amber-400 px-4 py-2.5 text-sm font-bold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#075985] dark:hover:bg-amber-300 disabled:opacity-50 print:hidden"
+                >
+                  <Icon name="wallet" className="h-4 w-4" />
+                  <span>{verifyingPayment ? "Checking PayMongo…" : "Complete / Verify Payment"}</span>
+                </button>
+              )}
             </div>
 
             {(order.orderStatus === "READY_FOR_PICKUP" || order.orderStatus === "OUT_FOR_DELIVERY") && (
@@ -492,10 +536,29 @@ export default function OrderDetailPage() {
                 <span className="text-slate-500 dark:text-slate-400">Payment Status</span>
                 <span className="font-semibold text-slate-800 dark:text-slate-100">{paymentStatusLabel}</span>
               </div>
+              {order.payment?.paymongoCheckoutId && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">PayMongo Session</span>
+                  <span className="font-mono text-[11px] font-bold text-[#0369A1] dark:text-sky-300 break-all">
+                    {order.payment.paymongoCheckoutId}
+                  </span>
+                </div>
+              )}
+              {order.payment?.paidAt && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">Paid At</span>
+                  <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                    {new Date(order.payment.paidAt).toLocaleString("en-PH", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                  </span>
+                </div>
+              )}
               {order.payment?.id && (
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-500 dark:text-slate-400">Payment Reference</span>
-                  <span className="font-mono font-bold tracking-wider text-slate-800 dark:text-slate-100">
+                  <span className="font-mono text-[11px] font-bold tracking-wider text-slate-800 dark:text-slate-100 break-all">
                     {order.payment.id}
                   </span>
                 </div>

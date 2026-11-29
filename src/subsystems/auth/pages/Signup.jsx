@@ -279,7 +279,7 @@ export default function Signup() {
             <h1 id="signup-title" className="text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Create your QCU account
             </h1>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 truncate">
               Verified QCU students only — reviewed by an administrator.
             </p>
           </div>
@@ -350,7 +350,7 @@ export default function Signup() {
                 </Field>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] dark:border-white/10 dark:bg-white/[0.02] px-3.5 py-2.5 space-y-2">
+              <div className="pt-2 pb-1 border-t border-slate-200/80 dark:border-white/10 space-y-2">
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -437,8 +437,8 @@ export default function Signup() {
                 />
               </div>
 
-              <p className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                <Icon name="shield_lock" className="text-[14px] text-[#0284C7] dark:text-slate-400 shrink-0" />
+              <p className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 leading-tight">
+                <Icon name="shield_lock" className="text-[14px] text-[#0369A1] dark:text-slate-400 shrink-0" />
                 <span>Files are protected under RA 10173.</span>
               </p>
 

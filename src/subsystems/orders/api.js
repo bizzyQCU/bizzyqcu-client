@@ -33,6 +33,15 @@ export const createOrder = async (orderData) => {
 };
 
 /**
+ * POST /orders/:id/verify-payment
+ * Actively verifies PayMongo Checkout Session status with PayMongo API and confirms payment + receipt.
+ */
+export const verifyOrderPayment = async (orderIdentifier) => {
+  const response = await apiClient.post(`/orders/${encodeURIComponent(orderIdentifier)}/verify-payment`);
+  return response.data;
+};
+
+/**
  * PATCH /orders/:id/status
  */
 export const updateOrderStatus = async (orderId, status) => {

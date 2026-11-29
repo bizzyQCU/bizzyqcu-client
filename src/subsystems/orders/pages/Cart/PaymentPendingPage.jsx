@@ -3,8 +3,10 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import Icon from "../../../../components/Icon.jsx";
 import { useToast } from "../../../../components/toast";
 import { useCart } from "../../../../lib/CartContext.jsx";
-import { getMyOrders } from "../../api.js";
+import { getMyOrders, verifyOrderPayment } from "../../api.js";
 import { emitLiveSync } from "../../../../lib/liveSync.js";
+
+const PENDING_PAYMONGO_KEY = "bizzyqcu_pending_paymongo_items";
 
 export default function PaymentPendingPage() {
   const navigate = useNavigate();
@@ -15,8 +17,8 @@ export default function PaymentPendingPage() {
   const targetOrderNumber = order?.orderNumber || queryOrder;
   const orderNumber = targetOrderNumber ? (targetOrderNumber.startsWith("#") ? targetOrderNumber : `#${targetOrderNumber}`) : "—";
   const method = state?.method ?? "gcash";
-  const checkoutUrl = state?.checkoutUrl || order?.checkoutUrl || null;
-  const { selectedTotal: total } = useCart();
+  const [checkoutUrl, setCheckoutUrl] = useState(state?.checkoutUrl || order?.checkoutUrl || null);
+  const { selectedTotal: total, clearCheckedOut } = useCart();
   const displayTotal = order?.totalAmount != null ? Number(order.totalAmount) : total;
   const [checking, setChecking] = useState(false);
 
@@ -24,6 +26,41 @@ export default function PaymentPendingPage() {
     async ({ manual = false } = {}) => {
       if (manual) setChecking(true);
       try {
+        if (targetOrderNumber) {
+          const verifyRes = await verifyOrderPayment(targetOrderNumber);
+          const payload = verifyRes?.data ?? verifyRes;
+          if (payload?.checkoutUrl && !checkoutUrl) {
+            setCheckoutUrl(payload.checkoutUrl);
+          }
+          if (payload?.verified || payload?.status === "PAID") {
+            try {
+              const raw = sessionStorage.getItem(PENDING_PAYMONGO_KEY);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                clearCheckedOut(Array.isArray(parsed) && parsed.length ? parsed : undefined);
+                sessionStorage.removeItem(PENDING_PAYMONGO_KEY);
+              }
+            } catch {
+              // ignore storage errors
+            }
+            emitLiveSync("orders", { orderId: payload.order?.id });
+            emitLiveSync("products");
+            toast.success("PayMongo payment confirmed! Your receipt is ready.");
+            navigate("/payment/confirmed", {
+              state: { method, order: payload.order },
+              replace: true,
+            });
+            return true;
+          }
+          if (payload?.status === "EXPIRED" || payload?.status === "CANCELLED") {
+            navigate("/payment/failed", {
+              state: { method, order: payload.order },
+              replace: true,
+            });
+            return true;
+          }
+        }
+
         const res = await getMyOrders();
         const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
         const found = targetOrderNumber
@@ -54,7 +91,7 @@ export default function PaymentPendingPage() {
       }
       return false;
     },
-    [targetOrderNumber, method, navigate, toast]
+    [targetOrderNumber, checkoutUrl, clearCheckedOut, method, navigate, toast]
   );
 
   useEffect(() => {
@@ -62,7 +99,7 @@ export default function PaymentPendingPage() {
     let attempts = 0;
     const interval = setInterval(async () => {
       attempts += 1;
-      if (cancelled || attempts > 6) {
+      if (cancelled || attempts > 12) {
         clearInterval(interval);
         return;
       }
@@ -87,7 +124,7 @@ export default function PaymentPendingPage() {
           <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
             <circle cx="50" cy="50" r="42" fill="none" className="stroke-sky-100 dark:stroke-slate-800" strokeWidth="5" />
             <circle
-              className="origin-center animate-spin stroke-[#0284C7] dark:stroke-amber-400"
+              className="origin-center animate-spin stroke-[#0369A1] dark:stroke-amber-400"
               cx="50"
               cy="50"
               r="42"
@@ -98,7 +135,7 @@ export default function PaymentPendingPage() {
               strokeWidth="5"
             />
           </svg>
-          <div className="absolute inset-0 flex items-center justify-center text-[#0284C7] dark:text-amber-400">
+          <div className="absolute inset-0 flex items-center justify-center text-[#0369A1] dark:text-amber-400">
             <Icon name="wallet" className="h-7 w-7" strokeWidth={1.8} />
           </div>
         </div>
@@ -106,20 +143,20 @@ export default function PaymentPendingPage() {
         <h1 className="mb-2 text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 sm:text-[22px]">
           Waiting for PayMongo payment.
         </h1>
-        <p className="mx-auto mb-7 max-w-[340px] text-xs leading-relaxed text-slate-500 dark:text-slate-400 sm:text-[13px]">
-          Complete your payment in the PayMongo checkout tab, or click below to check live confirmation.
+        <p className="mx-auto mb-7 max-w-[340px] text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-[13px]">
+          Complete your payment in the PayMongo checkout tab, or click below to verify directly with PayMongo.
         </p>
 
         <div className="mb-7 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-4 text-left sm:p-5">
           <div className="flex items-start justify-between border-b border-slate-200 dark:border-slate-700 pb-3.5">
             <div>
-              <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Order Reference
               </span>
               <span className="text-xs font-bold text-slate-800 dark:text-slate-100 sm:text-sm">Order {orderNumber}</span>
             </div>
             <div className="text-right">
-              <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Amount Due
               </span>
               <span className="text-base font-extrabold tracking-tight text-slate-900 dark:text-amber-300 sm:text-lg">
@@ -128,9 +165,9 @@ export default function PaymentPendingPage() {
             </div>
           </div>
           <div className="flex items-center justify-between pt-3 text-xs">
-            <span className="text-slate-500 dark:text-slate-400">Payment Gateway</span>
-            <span className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
-              <span className="h-2 w-2 rounded-full bg-[#0284C7] dark:bg-amber-400" />
+            <span className="text-slate-600 dark:text-slate-400">Payment Gateway</span>
+            <span className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
+              <span className="h-2 w-2 rounded-full bg-[#0369A1] dark:bg-amber-400" />
               GCash / E-Wallet (PayMongo)
             </span>
           </div>
@@ -142,7 +179,7 @@ export default function PaymentPendingPage() {
               href={checkoutUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0284C7] dark:bg-amber-400 px-6 py-3 text-sm font-semibold text-white dark:text-slate-950 shadow-sm transition hover:opacity-95"
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0369A1] dark:bg-amber-400 px-6 py-3 text-sm font-semibold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#075985] dark:hover:bg-amber-300"
             >
               <span>Open PayMongo Checkout</span>
               <Icon name="external" className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -152,14 +189,14 @@ export default function PaymentPendingPage() {
             type="button"
             disabled={checking}
             onClick={() => checkStatus({ manual: true })}
-            className="flex w-full items-center justify-center gap-2 rounded-full border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-900 px-6 py-3 text-sm font-semibold text-[#0284C7] dark:text-sky-300 shadow-sm transition hover:bg-sky-50/60 dark:hover:bg-slate-800 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-900 px-6 py-3 text-sm font-semibold text-[#0369A1] dark:text-sky-300 shadow-sm transition hover:bg-sky-50/60 dark:hover:bg-slate-800 disabled:opacity-50"
           >
             <Icon name="refresh" className={`h-4 w-4 ${checking ? "animate-spin" : ""}`} />
-            <span>{checking ? "Checking status…" : "Check Payment Status"}</span>
+            <span>{checking ? "Verifying with PayMongo…" : "Verify Payment Status"}</span>
           </button>
           <Link
             to="/orders"
-            className="py-1 text-xs font-semibold text-sky-700 dark:text-sky-400 transition-colors hover:underline"
+            className="py-1 text-xs font-semibold text-[#0369A1] dark:text-sky-400 transition-colors hover:underline"
           >
             View my orders
           </Link>

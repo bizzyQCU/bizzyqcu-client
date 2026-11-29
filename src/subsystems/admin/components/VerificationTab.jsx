@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Camera,
   Check,
+  CreditCard,
   ExternalLink,
   FileCheck2,
   FileText,
@@ -25,6 +26,7 @@ import {
   rejectStore,
   approveProduct,
   rejectProduct,
+  reviewSellerPaymongo,
 } from "../api";
 import { useToast } from "../../../components/toast";
 import Pagination from "../../../components/Pagination.jsx";
@@ -100,6 +102,7 @@ const QUEUE_TABS = [
   { id: "seller", label: "Seller Endorsements", icon: FileCheck2 },
   { id: "store", label: "Store Profiles", icon: Store },
   { id: "product", label: "Product Approvals", icon: Package },
+  { id: "paymongo", label: "PayMongo Payouts", icon: CreditCard },
 ];
 
 export default function VerificationTab() {
@@ -114,6 +117,7 @@ export default function VerificationTab() {
     seller: 0,
     store: 0,
     product: 0,
+    paymongo: 0,
   });
 
   const [inspectModal, setInspectModal] = useState(null);
@@ -238,6 +242,13 @@ export default function VerificationTab() {
       else if (type === "seller") await approveSellerVerification(id);
       else if (type === "store") await approveStore(id);
       else if (type === "product") await approveProduct(id);
+      else if (type === "paymongo") {
+        const target = items.find((i) => i.id === id);
+        await reviewSellerPaymongo(id, {
+          isPaymongoVerified: true,
+          paymongoSubAccountId: target?.paymongoSubAccountId,
+        });
+      }
 
       setItems((prev) => prev.filter((item) => item.id !== id));
       setPagination((prev) => ({
@@ -737,6 +748,67 @@ export default function VerificationTab() {
                     className="py-2.5 px-4 rounded-full bg-rose-50 hover:bg-rose-600 dark:bg-rose-600/20 dark:hover:bg-rose-600 text-rose-700 hover:text-white dark:text-rose-300 dark:hover:text-white border border-rose-200 dark:border-rose-500/40 font-extrabold text-xs disabled:opacity-50"
                   >
                     Reject
+                  </button>
+                </div>
+              </article>
+            ))}
+
+          {activeQueue === "paymongo" &&
+            filteredItems.map((seller) => (
+              <article
+                key={seller.id}
+                className="bg-white/95 dark:bg-slate-900/85 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
+                      {seller.store?.name || seller.user?.fullName || "Campus Seller"}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs">
+                      <span className="font-mono text-[#0369A1] dark:text-amber-300 font-bold">
+                        {seller.user?.qcuIdNumber || "Verified Seller"}
+                      </span>
+                      <span className="text-slate-400">•</span>
+                      <span className="text-slate-600 dark:text-slate-300 font-semibold">
+                        {seller.user?.fullName}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-[11px] font-bold text-[#0369A1] dark:text-sky-300">
+                    {seller.sellerType}
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 text-xs space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-600 dark:text-slate-400">Payout Reference</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                      {seller.paymongoSubAccountId}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-600 dark:text-slate-400">Seller Email</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {seller.user?.email}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    disabled={processingId === seller.id}
+                    onClick={() =>
+                      setConfirmApprove({
+                        id: seller.id,
+                        type: "paymongo",
+                        name: `${seller.store?.name || seller.user?.fullName || "seller"} PayMongo Payout`,
+                      })
+                    }
+                    className="flex-1 py-2.5 px-3 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-extrabold text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Check className="w-4 h-4" aria-hidden="true" />
+                    <span>{processingId === seller.id ? "Enabling…" : "Approve PayMongo GCash"}</span>
                   </button>
                 </div>
               </article>

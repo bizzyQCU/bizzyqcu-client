@@ -1,0 +1,15 @@
+{
+  "buildPath": "code",
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-11-29T04:28:28.525Z",
+        "reason": "Email template fallback: src/email/email.css requires email-safe system fonts for Gmail/Outlook compatibility"
+      }
+    ]
+  }
+}

@@ -9,6 +9,7 @@ import Sidebar from '../components/Sidebar';
 import SellerTopBar from '../components/SellerTopBar';
 import { useSellerBrand } from '../../shared/SellerBrandContext.jsx';
 import ConfirmDialog from '../../../orders/components/Dialogs/ConfirmDialog.jsx';
+import { getSellerPaymongoStatus, onboardSellerPaymongo } from '../../api.js';
 
 export default function Settings() {
   const fileInputRef = useRef(null);
@@ -16,6 +17,13 @@ export default function Settings() {
   const toast = useToast();
   const [confirmPasswordUpdate, setConfirmPasswordUpdate] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [paymongoStatus, setPaymongoStatus] = useState(null);
+  const [paymongoLoading, setPaymongoLoading] = useState(true);
+  const [paymongoSubmitting, setPaymongoSubmitting] = useState(false);
+  const [pmAccountName, setPmAccountName] = useState('');
+  const [pmGcashNumber, setPmGcashNumber] = useState('');
+  const [pmTouched, setPmTouched] = useState({ accountName: false, gcashNumber: false });
+  const [pmSubmitError, setPmSubmitError] = useState('');
   const { user, logout } = useAuth();
   const brand = useSellerBrand();
   const isVerifiedAccount = user?.verificationStatus === 'VERIFIED';
@@ -70,6 +78,57 @@ export default function Settings() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [activeModal, isVerifying, handleCloseModal]);
+
+  useEffect(() => {
+    let active = true;
+    getSellerPaymongoStatus()
+      .then((res) => {
+        if (active) setPaymongoStatus(res?.data ?? res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setPaymongoLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const pmAccountNameError =
+    pmTouched.accountName && pmAccountName.trim().length < 2
+      ? 'Enter the GCash account holder name (at least 2 characters).'
+      : '';
+  const pmGcashError =
+    pmTouched.gcashNumber && !/^09\d{9}$/.test(pmGcashNumber.trim())
+      ? 'Enter an 11-digit PH mobile number starting with 09 (e.g. 09171234567).'
+      : '';
+
+  const handlePaymongoOnboard = async (e) => {
+    e.preventDefault();
+    setPmTouched({ accountName: true, gcashNumber: true });
+    setPmSubmitError('');
+    if (pmAccountName.trim().length < 2 || !/^09\d{9}$/.test(pmGcashNumber.trim())) {
+      return;
+    }
+    setPaymongoSubmitting(true);
+    try {
+      const res = await onboardSellerPaymongo({
+        accountName: pmAccountName.trim(),
+        gcashNumber: pmGcashNumber.trim(),
+        bankCode: 'gcash',
+      });
+      const payload = res?.data ?? res;
+      toast.success(payload?.message || 'PayMongo payout details submitted.');
+      const nextStatus = await getSellerPaymongoStatus().catch(() => null);
+      if (nextStatus) setPaymongoStatus(nextStatus?.data ?? nextStatus);
+    } catch (err) {
+      const msg = err?.apiMessage || err?.response?.data?.message || 'Unable to submit PayMongo payout details.';
+      setPmSubmitError(msg);
+      toast.error(msg);
+    } finally {
+      setPaymongoSubmitting(false);
+    }
+  };
 
   const handleLogout = async () => {
     setConfirmSignOut(false);
@@ -535,6 +594,130 @@ export default function Settings() {
                     </span>
                   </div>
                 </div>
+              </div>
+
+              {/* PAYMONGO GATEWAY & GCASH PAYOUTS */}
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-800">PayMongo &amp; GCash Payouts</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Link a verified GCash payout account to enable online PayMongo checkout for your store.
+                    </p>
+                  </div>
+                  {!paymongoLoading && (
+                    <span
+                      className={`px-3 py-1 rounded-full border text-xs font-bold ${
+                        paymongoStatus?.isPaymongoVerified
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : paymongoStatus?.hasSubAccount
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-slate-50 text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {paymongoStatus?.isPaymongoVerified
+                        ? 'GCash Gateway Active'
+                        : paymongoStatus?.hasSubAccount
+                          ? 'Pending Admin Approval'
+                          : 'Not Linked'}
+                    </span>
+                  )}
+                </div>
+
+                {paymongoStatus?.paymongoSubAccountId && (
+                  <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+                    <span className="font-semibold text-slate-600">Linked Payout Reference</span>
+                    <span className="font-mono font-bold text-[#0369A1]">
+                      {paymongoStatus.paymongoSubAccountId}
+                    </span>
+                  </div>
+                )}
+
+                <form onSubmit={handlePaymongoOnboard} noValidate className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="pm-account-name" className="block text-xs font-bold text-slate-700 mb-1">
+                        GCash Account Holder Name <span className="text-red-500" aria-hidden="true">*</span>
+                      </label>
+                      <input
+                        id="pm-account-name"
+                        name="accountName"
+                        type="text"
+                        required
+                        minLength={2}
+                        value={pmAccountName}
+                        aria-invalid={pmAccountNameError ? 'true' : 'false'}
+                        aria-describedby={pmAccountNameError ? 'pm-account-name-error' : undefined}
+                        onBlur={() => setPmTouched((p) => ({ ...p, accountName: true }))}
+                        onChange={(e) => setPmAccountName(e.target.value)}
+                        placeholder="e.g. Juan Dela Cruz"
+                        className={`w-full px-4 py-2.5 bg-slate-50 border rounded-lg text-sm outline-none focus:ring-2 ${
+                          pmAccountNameError
+                            ? 'border-red-400 focus:ring-red-400'
+                            : 'border-slate-200 focus:ring-[#0369A1]'
+                        }`}
+                      />
+                      {pmAccountNameError && (
+                        <p id="pm-account-name-error" className="mt-1 text-xs font-medium text-red-600">
+                          {pmAccountNameError}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <label htmlFor="pm-gcash-number" className="block text-xs font-bold text-slate-700 mb-1">
+                        GCash Mobile Number <span className="text-red-500" aria-hidden="true">*</span>
+                      </label>
+                      <input
+                        id="pm-gcash-number"
+                        name="gcashNumber"
+                        type="tel"
+                        inputMode="numeric"
+                        required
+                        maxLength={11}
+                        pattern="09\d{9}"
+                        value={pmGcashNumber}
+                        aria-invalid={pmGcashError ? 'true' : 'false'}
+                        aria-describedby={pmGcashError ? 'pm-gcash-error' : 'pm-gcash-help'}
+                        onBlur={() => setPmTouched((p) => ({ ...p, gcashNumber: true }))}
+                        onChange={(e) => setPmGcashNumber(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                        placeholder="09171234567"
+                        className={`w-full px-4 py-2.5 bg-slate-50 border rounded-lg text-sm outline-none focus:ring-2 ${
+                          pmGcashError
+                            ? 'border-red-400 focus:ring-red-400'
+                            : 'border-slate-200 focus:ring-[#0369A1]'
+                        }`}
+                      />
+                      <p id="pm-gcash-help" className="mt-1 text-[11px] text-slate-500">
+                        Format: 11 digits starting with 09
+                      </p>
+                      {pmGcashError && (
+                        <p id="pm-gcash-error" className="mt-1 text-xs font-medium text-red-600">
+                          {pmGcashError}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {pmSubmitError && (
+                    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                      {pmSubmitError}
+                    </div>
+                  )}
+
+                  <div className="flex justify-end pt-2 border-t border-slate-100">
+                    <button
+                      type="submit"
+                      disabled={paymongoSubmitting}
+                      className="px-6 py-2.5 rounded-lg bg-[#0369A1] hover:bg-[#075985] text-white font-bold text-xs shadow-sm transition-colors disabled:opacity-50"
+                    >
+                      {paymongoSubmitting
+                        ? 'Submitting…'
+                        : paymongoStatus?.hasSubAccount
+                          ? 'Update PayMongo Details'
+                          : 'Link PayMongo Payout Account'}
+                    </button>
+                  </div>
+                </form>
               </div>
 
             </div>

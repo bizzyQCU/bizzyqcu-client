@@ -32,9 +32,9 @@ const BUYER_CATEGORIES = [
 const READ_NOTIFS_KEY = 'bizzyqcu_buyer_notifs_read_v1'
 
 const navClass = ({ isActive }) =>
-  `relative pb-1 whitespace-nowrap transition-colors hover:text-[#0284C7] dark:hover:text-amber-300 ${
+  `relative pb-1 whitespace-nowrap transition-colors hover:text-[#0369A1] dark:hover:text-amber-300 ${
     isActive
-      ? "text-[#0284C7] dark:text-amber-400 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:rounded-full after:bg-[#FFD444] dark:after:bg-amber-400 after:content-['']"
+      ? "text-[#0369A1] dark:text-amber-400 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:rounded-full after:bg-[#FFD444] dark:after:bg-amber-400 after:content-['']"
       : 'text-slate-600 dark:text-slate-200'
   }`
 
@@ -347,7 +347,7 @@ export default function OrdersLayout() {
                   aria-haspopup="menu"
                   aria-expanded={categoriesOpen}
                   onClick={() => setCategoriesOpen((o) => !o)}
-                  className="inline-flex items-center gap-1 pb-1 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-200 transition-colors hover:text-[#0284C7] dark:hover:text-amber-300"
+                  className="inline-flex items-center gap-1 pb-1 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-200 transition-colors hover:text-[#0369A1] dark:hover:text-amber-300"
                 >
                   <span>Categories</span>
                   <Icon name={categoriesOpen ? 'chevronUp' : 'chevronDown'} className="h-3.5 w-3.5" />
@@ -367,7 +367,7 @@ export default function OrdersLayout() {
                           setCategoriesOpen(false)
                           navigate(cat.to)
                         }}
-                        className="w-full rounded-xl px-3 py-2 text-left text-xs font-semibold normal-case tracking-normal text-slate-700 dark:text-slate-200 transition hover:bg-sky-50 dark:hover:bg-slate-800 hover:text-[#0284C7] dark:hover:text-amber-300"
+                        className="w-full rounded-xl px-3 py-2 text-left text-xs font-semibold normal-case tracking-normal text-slate-700 dark:text-slate-200 transition hover:bg-sky-50 dark:hover:bg-slate-800 hover:text-[#0369A1] dark:hover:text-amber-300"
                       >
                         {cat.label}
                       </button>
@@ -391,7 +391,7 @@ export default function OrdersLayout() {
                 aria-label="Search marketplace products or stores"
                 value={navSearch}
                 onChange={(e) => setNavSearch(e.target.value)}
-                className="w-full rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 py-1.5 pl-8 pr-8 text-xs placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-800 dark:text-slate-100 focus:border-sky-500 dark:focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-amber-400"
+                className="w-full rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 py-1.5 pl-8 pr-8 text-xs placeholder:text-slate-600 dark:placeholder:text-slate-400 text-slate-800 dark:text-slate-100 focus:border-[#0369A1] dark:focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-[#0369A1] dark:focus:ring-amber-400"
               />
               {navSearch && (
                 <button
@@ -473,7 +473,7 @@ export default function OrdersLayout() {
                   </Link>
                   <Link
                     to="/signup"
-                    className="px-3.5 py-1.5 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap"
+                    className="px-3.5 py-1.5 rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap"
                   >
                     Sign Up
                   </Link>

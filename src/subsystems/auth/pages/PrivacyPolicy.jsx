@@ -13,17 +13,17 @@ export default function PrivacyPolicy() {
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Back to BizzyQCU Home</span>
         </Link>
-        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+        <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
           {PRIVACY_POLICY_UPDATED}
         </span>
       </div>
 
       <article className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-6 sm:p-10 shadow-sm space-y-8">
         <header className="border-b border-slate-200 dark:border-slate-800 pb-6">
-          <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white text-balance">
             BizzyQCU Privacy Policy
           </h1>
-          <p className="mt-2.5 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+          <p className="mt-2.5 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-[54ch] text-pretty">
             How we collect, verify, safeguard, and respect your personal information across Quezon City University’s campus marketplace.
           </p>
 
@@ -33,7 +33,7 @@ export default function PrivacyPolicy() {
               <a
                 key={s.id}
                 href={`#${s.id}`}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-amber-400/15 hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-amber-400/15 hover:text-[#0369A1] dark:hover:text-amber-300 transition-colors"
               >
                 {s.title}
               </a>
@@ -49,7 +49,7 @@ export default function PrivacyPolicy() {
               </h2>
               <div className="space-y-2.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                 {section.body.map((paragraph, i) => (
-                  <p key={i}>{paragraph}</p>
+                  <p key={i} className="max-w-[54ch] text-pretty">{paragraph}</p>
                 ))}
               </div>
             </section>
@@ -59,13 +59,13 @@ export default function PrivacyPolicy() {
         <footer className="pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <p className="text-sm font-bold text-slate-900 dark:text-white">Questions about your data?</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               Reach our campus support officers for account verification or privacy inquiries.
             </p>
           </div>
           <Link
             to="/contact-admin"
-            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-extrabold transition-colors"
+            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-extrabold transition-colors"
           >
             Contact Support Desk
           </Link>

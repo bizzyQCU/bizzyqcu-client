@@ -332,7 +332,7 @@ function MarketDesktop() {
                 }}
                 className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                   selected
-                    ? "bg-[#0284C7] text-white shadow-sm dark:bg-amber-400 dark:text-slate-950"
+                    ? "bg-[#0369A1] text-white shadow-sm dark:bg-amber-400 dark:text-slate-950"
                     : "text-slate-700 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-800"
                 }`}
               >
@@ -362,7 +362,7 @@ function MarketDesktop() {
                 <button
                   type="button"
                   onClick={clearAllFilters}
-                  className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition hover:opacity-90"
+                  className="rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-5 py-2 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition"
                 >
                   Reset Filters
                 </button>
@@ -447,7 +447,7 @@ function MarketDesktop() {
                               type="button"
                               disabled={isBusy || isStoreClosed || stockQty <= 0}
                               onClick={(e) => handleAddToCart(p, e)}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 px-3.5 py-1.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-3.5 py-1.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <Icon name="cart" className="h-3.5 w-3.5" />
                               <span>{isBusy ? "Adding…" : "Add to Cart"}</span>

@@ -215,7 +215,7 @@ body {
 .email-warning-box {
   width: 100%;
   background-color: #FFFBEB;
-  border-left: 4px solid #F7A600;
+  border: 1px solid #FCD34D;
   border-radius: 8px;
   border-collapse: separate;
   border-spacing: 0;

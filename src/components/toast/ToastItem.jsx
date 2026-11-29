@@ -4,7 +4,6 @@ import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from 'lucide-react'
 export function ToastItem({ toast, onDismiss }) {
   const [isPaused, setIsPaused] = useState(false);
   const [progress, setProgress] = useState(100);
-  const [isVisible, setIsVisible] = useState(false);
   const [touchOffsetX, setTouchOffsetX] = useState(0);
   const [touchOffsetY, setTouchOffsetY] = useState(0);
   const [isSwiping, setIsSwiping] = useState(false);
@@ -17,14 +16,6 @@ export function ToastItem({ toast, onDismiss }) {
   const isFocusedRef = useRef(false);
 
   const isAssertive = toast.type === 'error' || toast.type === 'warning';
-
-  // Mount entrance transition
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      setIsVisible(true);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
 
   // Timer suspension helpers
   const pauseTimer = useCallback(() => {
@@ -237,13 +228,8 @@ export function ToastItem({ toast, onDismiss }) {
         opacity: opacityStyle,
         transition: isSwiping ? 'none' : undefined,
       }}
-      className={`pointer-events-auto relative overflow-hidden flex items-start gap-3 p-3.5 rounded-2xl border shadow-card-hover bg-white/95 dark:bg-slate-900/95 backdrop-blur-md font-sans focus:outline-none focus:ring-2 focus:ring-[#0284C7] focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${
-        isVisible ? 'translate-y-0 opacity-100 scale-100' : 'translate-y-[-16px] opacity-0 scale-95'
-      } ${variantStyles.border} transition-all duration-200 ease-out`}
+      className={`pointer-events-auto relative overflow-hidden flex items-start gap-3 p-3.5 rounded-2xl border shadow-card-hover bg-white/95 dark:bg-slate-900/95 backdrop-blur-md font-sans focus:outline-none focus:ring-2 focus:ring-[#0369A1] focus:ring-offset-2 dark:focus:ring-offset-slate-900 ${variantStyles.border} transition-all duration-200 ease-out`}
     >
-      {/* Semantic Left Accent Pill */}
-      <div className={`absolute left-0 top-0 bottom-0 w-1 ${variantStyles.bar}`} />
-
       {/* Semantic Icon Container */}
       <div className={`p-1.5 rounded-xl flex-shrink-0 ${variantStyles.iconBox}`}>
         {toast.icon || variantStyles.icon}

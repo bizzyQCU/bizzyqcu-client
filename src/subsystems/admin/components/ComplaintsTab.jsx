@@ -384,8 +384,8 @@ export default function ComplaintsTab() {
                 </div>
 
                 {c.adminResolutionNote && (
-                  <div className="bg-emerald-50 dark:bg-emerald-950/30 border-l-2 border-emerald-500 px-3.5 py-2.5 rounded-r-xl text-xs text-emerald-800 dark:text-emerald-200">
-                    <span className="font-bold text-emerald-700 dark:text-emerald-400">Resolution Note: </span>
+                  <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/30 px-3.5 py-2.5 rounded-xl text-xs text-emerald-800 dark:text-emerald-200">
+                    <span className="font-bold text-emerald-800 dark:text-emerald-400">Resolution Note: </span>
                     {c.adminResolutionNote}
                   </div>
                 )}
