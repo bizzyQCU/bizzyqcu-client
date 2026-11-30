@@ -15,6 +15,17 @@ import {
 } from './inventoryUtils';
 import { emitLiveSync } from '../../../../../../lib/liveSync.js';
 import useLiveSync from '../../../../../../hooks/useLiveSync.js';
+import { useFilterParams } from '../../../../../../hooks/useFilterParams.js';
+
+const INVENTORY_FILTER_DEFAULTS = {
+  search: '',
+  category: 'all',
+  stockStatus: STOCK_STATUS.ALL,
+  verification: 'all',
+  availability: 'all',
+  sort: 'newest',
+  page: 1,
+};
 
 /**
  * All state + logic for the Inventory Management page.
@@ -33,11 +44,35 @@ export default function useInventory() {
   const [loading,    setLoading]    = useState(true);
   const [error,      setError]      = useState(null);
 
-  const [search,      setSearch]      = useState('');
-  const [category,    setCategory]    = useState('all');
-  const [stockStatus, setStockStatus] = useState(STOCK_STATUS.ALL);
-  const [sortKey,     setSortKey]     = useState('newest');
-  const [page,        setPage]        = useState(1);
+  const {
+    values,
+    searchInput,
+    setSearchInput,
+    clearSearch,
+    setFilter,
+    resetFilters,
+  } = useFilterParams(INVENTORY_FILTER_DEFAULTS);
+
+  const search = searchInput;
+  const setSearch = useCallback(
+    (val) => {
+      if (!val) clearSearch();
+      else setSearchInput(val);
+    },
+    [clearSearch, setSearchInput]
+  );
+  const category = values.category || 'all';
+  const setCategory = useCallback((val) => setFilter('category', val), [setFilter]);
+  const stockStatus = values.stockStatus || STOCK_STATUS.ALL;
+  const setStockStatus = useCallback((val) => setFilter('stockStatus', val), [setFilter]);
+  const verification = values.verification || 'all';
+  const setVerification = useCallback((val) => setFilter('verification', val), [setFilter]);
+  const availability = values.availability || 'all';
+  const setAvailability = useCallback((val) => setFilter('availability', val), [setFilter]);
+  const sortKey = values.sort || 'newest';
+  const setSortKey = useCallback((val) => setFilter('sort', val), [setFilter]);
+  const page = values.page || 1;
+  const setPage = useCallback((val) => setFilter('page', val), [setFilter]);
 
   const [drafts, setDrafts] = useState({});
 
@@ -77,14 +112,21 @@ export default function useInventory() {
     { topics: ['products', 'orders', 'verifications'], intervalMs: 8000 }
   );
 
-  // Any filter change resets to page 1.
-  useEffect(() => { setPage(1); }, [search, category, stockStatus, sortKey]);
-
   const summary = useMemo(() => computeSummary(products), [products]);
 
   const visible = useMemo(
-    () => sortProducts(filterProducts(products, { search, category, stockStatus }), sortKey),
-    [products, search, category, stockStatus, sortKey],
+    () =>
+      sortProducts(
+        filterProducts(products, {
+          search: values.search,
+          category,
+          stockStatus,
+          verification,
+          availability,
+        }),
+        sortKey
+      ),
+    [products, values.search, category, stockStatus, verification, availability, sortKey],
   );
 
   const totalPages  = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
@@ -117,18 +159,14 @@ export default function useInventory() {
     return updated;
   }, []);
 
-  const resetFilters = useCallback(() => {
-    setSearch('');
-    setCategory('all');
-    setStockStatus(STOCK_STATUS.ALL);
-    setSortKey('newest');
-  }, []);
-
   return {
     loading, error, reload: load, summary,
     // filters
     search, setSearch, category, setCategory,
-    stockStatus, setStockStatus, sortKey, setSortKey, resetFilters,
+    stockStatus, setStockStatus,
+    verification, setVerification,
+    availability, setAvailability,
+    sortKey, setSortKey, resetFilters,
     // pagination
     page: currentPage, setPage, totalPages,
     totalResults: visible.length, pageSize: PAGE_SIZE, pageItems,

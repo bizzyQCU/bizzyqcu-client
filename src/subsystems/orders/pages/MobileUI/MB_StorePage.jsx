@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { flyToCart } from "../../../../lib/flyToCart.js";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import ConfirmDialog from "../../components/Dialogs/ConfirmDialog.jsx";
@@ -13,17 +13,35 @@ import { useCart } from "../../../../lib/CartContext.jsx";
 import { useMessages } from "../../../../lib/MessageContext.jsx";
 import { useRatings } from "../../../../lib/RatingContext.jsx";
 import ReviewsSection from "../../components/MarketPage/ReviewsSection.jsx";
+import { PRODUCT_SORT } from "../../../../lib/constants.js";
 import { getStore } from "../../../marketplace/api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
+import { useFilterParams } from "../../../../hooks/useFilterParams.js";
+import { filterAndSortStoreProducts } from "../../../../lib/filterUtils.js";
 import { resolveProductCategoryName } from "../../../../lib/categories.js";
+import { ActiveFilterChips, FilterBar, FilterMenu, PriceRangeControl } from "../../../../components/filters";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
   RECOGNIZED_ORGANIZATION: "Organization",
   INDEPENDENT_SELLER: "Independent Seller",
+};
+const STORE_PRODUCT_SORT_OPTIONS = [
+  { value: PRODUCT_SORT.NEWEST, label: "Newest" },
+  { value: PRODUCT_SORT.PRICE_ASC, label: "Price ↑" },
+  { value: PRODUCT_SORT.PRICE_DESC, label: "Price ↓" },
+  { value: PRODUCT_SORT.NAME_ASC, label: "Name A–Z" },
+];
+const STORE_PRODUCT_FILTER_DEFAULTS = {
+  search: "",
+  category: "",
+  minPrice: "",
+  maxPrice: "",
+  inStockOnly: false,
+  sort: PRODUCT_SORT.NEWEST,
 };
 
 function Stat({ value, label }) {
@@ -52,6 +70,16 @@ export default function MB_StorePage() {
   const [error, setError] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [confirm, setConfirm] = useState(null);
+
+  const {
+    values,
+    searchInput,
+    setSearchInput,
+    clearSearch,
+    setFilter,
+    setFilters,
+    resetFilters,
+  } = useFilterParams(STORE_PRODUCT_FILTER_DEFAULTS);
 
   const loadStore = useCallback(
     async ({ silent = false, background = false } = {}) => {
@@ -143,10 +171,63 @@ export default function MB_StorePage() {
     .map((w) => w[0])
     .join("")
     .toUpperCase();
-  const rawProducts = Array.isArray(store.products) ? store.products : [];
-  const products = rawProducts.filter(
-    (p) => p.isAvailable !== false && (!p.approvalStatus || p.approvalStatus === "VERIFIED")
+  const rawProducts = Array.isArray(store?.products) ? store.products : [];
+  const allApprovedProducts = useMemo(
+    () =>
+      rawProducts.filter(
+        (p) => p.isAvailable !== false && (!p.approvalStatus || p.approvalStatus === "VERIFIED")
+      ),
+    [rawProducts]
   );
+  const storeCategories = useMemo(() => {
+    const names = new Set();
+    allApprovedProducts.forEach((p) => {
+      const c = resolveProductCategoryName(p, "");
+      if (c) names.add(c);
+    });
+    return Array.from(names);
+  }, [allApprovedProducts]);
+  const products = useMemo(
+    () =>
+      filterAndSortStoreProducts(allApprovedProducts, values, (p) =>
+        resolveProductCategoryName(p, "")
+      ),
+    [allApprovedProducts, values]
+  );
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (values.search) {
+      list.push({ key: "search", label: `Search: "${values.search}"`, onRemove: clearSearch });
+    }
+    if (values.category) {
+      list.push({
+        key: "category",
+        label: `Category: ${values.category}`,
+        onRemove: () => setFilter("category", ""),
+      });
+    }
+    if (values.minPrice !== "" || values.maxPrice !== "") {
+      const priceLabel =
+        values.minPrice !== "" && values.maxPrice !== ""
+          ? `₱${values.minPrice} – ₱${values.maxPrice}`
+          : values.minPrice !== ""
+            ? `₱${values.minPrice}+`
+            : `Up to ₱${values.maxPrice}`;
+      list.push({
+        key: "price",
+        label: `Price: ${priceLabel}`,
+        onRemove: () => setFilters({ minPrice: "", maxPrice: "" }),
+      });
+    }
+    if (values.inStockOnly) {
+      list.push({
+        key: "inStockOnly",
+        label: "In Stock",
+        onRemove: () => setFilter("inStockOnly", false),
+      });
+    }
+    return list;
+  }, [values, clearSearch, setFilter, setFilters]);
   const selected = products.find((p) => p.id === selectedId) ?? products[0];
   const bannerSrc = store.bannerUrl ? resolveMediaUrl(store.bannerUrl) : null;
   const logoSrc = store.logoUrl ? resolveMediaUrl(store.logoUrl) : null;
@@ -367,10 +448,120 @@ export default function MB_StorePage() {
         <div className="mt-6 flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Products</h2>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            {products.length} {products.length === 1 ? "item" : "items"}
+            {products.length} of {allApprovedProducts.length} {allApprovedProducts.length === 1 ? "item" : "items"}
           </span>
         </div>
 
+        {allApprovedProducts.length > 0 && (
+          <div className="mt-3 space-y-2.5">
+            <FilterBar
+              searchValue={searchInput}
+              onSearchChange={setSearchInput}
+              onClearSearch={clearSearch}
+              searchPlaceholder="Search store products..."
+              searchLabel="Search store products"
+              sortControl={
+                <FilterMenu
+                  prefix="Sort:"
+                  label="Sort"
+                  ariaLabel="Sort store products"
+                  value={values.sort}
+                  options={STORE_PRODUCT_SORT_OPTIONS}
+                  onChange={(nextSort) => setFilter("sort", nextSort)}
+                  align="right"
+                />
+              }
+            >
+              <PriceRangeControl
+                minPrice={values.minPrice}
+                maxPrice={values.maxPrice}
+                onApply={({ minPrice, maxPrice }) => setFilters({ minPrice, maxPrice })}
+              />
+
+              <button
+                type="button"
+                aria-pressed={Boolean(values.inStockOnly)}
+                onClick={() => setFilter("inStockOnly", !values.inStockOnly)}
+                className={`h-10 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+                  values.inStockOnly
+                    ? "bg-sky-50 border-[#0284C7]/50 text-[#0369A1] dark:bg-amber-400/15 dark:border-amber-400/40 dark:text-amber-300"
+                    : "bg-white border-slate-200 text-slate-700 dark:bg-slate-950/80 dark:border-slate-700 dark:text-slate-200"
+                }`}
+              >
+                In Stock
+              </button>
+            </FilterBar>
+
+            {storeCategories.length > 1 && (
+              <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar" role="group" aria-label="Store categories">
+                <button
+                  type="button"
+                  aria-pressed={!values.category}
+                  onClick={() => setFilter("category", "")}
+                  className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                    !values.category
+                      ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                      : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  All ({allApprovedProducts.length})
+                </button>
+                {storeCategories.map((catName) => {
+                  const isCatSelected = values.category.toLowerCase() === catName.toLowerCase();
+                  return (
+                    <button
+                      key={catName}
+                      type="button"
+                      aria-pressed={isCatSelected}
+                      onClick={() => setFilter("category", isCatSelected ? "" : catName)}
+                      className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                        isCatSelected
+                          ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                          : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      {catName}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <ActiveFilterChips
+              chips={activeChips}
+              totalCount={products.length}
+              resultLabel={products.length === 1 ? "item" : "items"}
+              onClearAll={resetFilters}
+            />
+          </div>
+        )}
+
+        {allApprovedProducts.length === 0 ? (
+          <div className="mt-3">
+            <EmptyState
+              variant="products"
+              title="No products listed yet"
+              description="Check back soon or message the seller for custom campus orders."
+            />
+          </div>
+        ) : products.length === 0 ? (
+          <div className="mt-3">
+            <EmptyState
+              variant="search"
+              title="No store products match your filters"
+              description="Try clearing your search or resetting price and stock filters."
+              action={
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-4 py-1.5 text-xs font-bold text-white dark:text-slate-950"
+                >
+                  Reset Filters
+                </button>
+              }
+            />
+          </div>
+        ) : (
         <ul className="mt-3 space-y-3">
           {products.map((p) => {
             const active = p.id === selected?.id;
@@ -410,6 +601,7 @@ export default function MB_StorePage() {
             );
           })}
         </ul>
+        )}
 
         <div className="mt-6">
           <ReviewsSection storeName={store.name} />

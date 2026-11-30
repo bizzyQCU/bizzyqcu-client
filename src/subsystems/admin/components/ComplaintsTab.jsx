@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import {
   CheckCircle2,
   Clock,
@@ -18,6 +18,13 @@ import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import { resolveMediaUrl } from "../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import AdminModal from "./AdminModal.jsx";
+import {
+  ActiveFilterChips,
+  DateRangeSelect,
+  FilterBar,
+  FilterMenu,
+} from "../../../components/filters";
 
 const STATUS_CONFIG = {
   OPEN: {
@@ -53,6 +60,8 @@ export default function ComplaintsTab() {
   const [sectionTab, setSectionTab] = useState("tickets");
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [dateRange, setDateRange] = useState({ preset: "all", from: "", to: "" });
+  const [sortOrder, setSortOrder] = useState("newest");
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [resolvingComplaint, setResolvingComplaint] = useState(null);
 
@@ -95,6 +104,9 @@ export default function ComplaintsTab() {
           limit: 10,
           status: statusFilter || undefined,
           search: debouncedSearch || undefined,
+          from: dateRange.from || undefined,
+          to: dateRange.to || undefined,
+          sort: sortOrder || undefined,
         });
         const rows = res.items || res.data || [];
         setComplaints(Array.isArray(rows) ? rows : []);
@@ -109,8 +121,45 @@ export default function ComplaintsTab() {
         if (!background) setLoading(false);
       }
     },
-    [statusFilter, debouncedSearch, toast]
+    [statusFilter, debouncedSearch, dateRange.from, dateRange.to, sortOrder, toast]
   );
+
+  const resetComplaintFilters = useCallback(() => {
+    setStatusFilter("");
+    setSearchTerm("");
+    setDebouncedSearch("");
+    setDateRange({ preset: "all", from: "", to: "" });
+    setSortOrder("newest");
+  }, []);
+
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (statusFilter) {
+      list.push({
+        key: "status",
+        label: `Status: ${statusFilter.replace("_", " ")}`,
+        onRemove: () => setStatusFilter(""),
+      });
+    }
+    if (debouncedSearch) {
+      list.push({
+        key: "search",
+        label: `Search: "${debouncedSearch}"`,
+        onRemove: () => {
+          setSearchTerm("");
+          setDebouncedSearch("");
+        },
+      });
+    }
+    if (dateRange.from || dateRange.to) {
+      list.push({
+        key: "date",
+        label: `Date: ${dateRange.from || "…"} → ${dateRange.to || "…"}`,
+        onRemove: () => setDateRange({ preset: "all", from: "", to: "" }),
+      });
+    }
+    return list;
+  }, [statusFilter, debouncedSearch, dateRange]);
 
   useEffect(() => {
     fetchComplaintsList(1);
@@ -127,20 +176,6 @@ export default function ComplaintsTab() {
     },
     { topics: ["complaints"], intervalMs: 8000 }
   );
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        if (resolvingComplaint) setResolvingComplaint(null);
-        else if (selectedComplaint) setSelectedComplaint(null);
-      }
-    };
-    if (resolvingComplaint || selectedComplaint) {
-      window.addEventListener("keydown", onKey);
-      return () => window.removeEventListener("keydown", onKey);
-    }
-    return undefined;
-  }, [resolvingComplaint, selectedComplaint]);
 
   const handleOpenResolveModal = (complaint) => {
     setResolvingComplaint(complaint);
@@ -285,40 +320,56 @@ export default function ComplaintsTab() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="relative flex-1 lg:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-            <input
-              type="text"
-              aria-label="Search complaints by subject, complainant, or order number"
-              placeholder="Search tickets, names, order #…"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-950/80 text-sm text-slate-900 dark:text-white placeholder-slate-400 pl-9 pr-9 py-2 rounded-full border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400 focus:ring-2 focus:ring-[#0284C7]/20 dark:focus:ring-amber-400/20"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchTerm("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            <span>Refresh</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleRefresh}
+          disabled={loading}
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          <span>Refresh</span>
+        </button>
       </div>
+
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        onClearSearch={() => {
+          setSearchTerm("");
+          setDebouncedSearch("");
+        }}
+        searchPlaceholder="Search tickets, complainant name, QCU ID, or order #..."
+        searchLabel="Search complaints by subject, complainant, or order number"
+        sortControl={
+          <FilterMenu
+            prefix="Sort:"
+            label="Sort"
+            ariaLabel="Sort complaints"
+            value={sortOrder}
+            options={[
+              { value: "newest", label: "Newest First" },
+              { value: "oldest", label: "Oldest First" },
+            ]}
+            onChange={setSortOrder}
+            align="right"
+          />
+        }
+      >
+        <DateRangeSelect
+          preset={dateRange.preset}
+          from={dateRange.from}
+          to={dateRange.to}
+          onChange={setDateRange}
+          align="left"
+        />
+      </FilterBar>
+
+      <ActiveFilterChips
+        chips={activeChips}
+        totalCount={loading ? undefined : pagination.total}
+        resultLabel={pagination.total === 1 ? "complaint ticket" : "complaint tickets"}
+        onClearAll={resetComplaintFilters}
+      />
 
       {/* Complaints List */}
       {loading ? (
@@ -328,18 +379,15 @@ export default function ComplaintsTab() {
           variant="complaints"
           title="No complaints match your view"
           description={
-            searchTerm || statusFilter
-              ? "Try clearing your search term or switching the status filter."
+            activeChips.length > 0
+              ? "Try clearing your search term, date range, or switching the status filter."
               : "No customer dispute tickets are currently open."
           }
           action={
-            (searchTerm || statusFilter) && (
+            activeChips.length > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearchTerm("");
-                  setStatusFilter("");
-                }}
+                onClick={resetComplaintFilters}
                 className="px-5 py-2 rounded-full bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold"
               >
                 Reset Filters
@@ -448,17 +496,15 @@ export default function ComplaintsTab() {
       />
 
       {/* Detail Modal */}
-      {selectedComplaint && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="complaint-detail-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelectedComplaint(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
+      <AdminModal
+        open={Boolean(selectedComplaint)}
+        onClose={() => setSelectedComplaint(null)}
+        labelledBy="complaint-detail-title"
+        size="2xl"
+        panelClassName="p-6 space-y-5"
+      >
+        {selectedComplaint && (
+          <>
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <span className="text-xs font-mono text-[#0284C7] dark:text-amber-400 uppercase tracking-wider font-bold">
@@ -603,22 +649,20 @@ export default function ComplaintsTab() {
                 Update Resolution Status
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
 
       {/* Resolution Modal */}
-      {resolvingComplaint && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="resolve-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setResolvingComplaint(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
+      <AdminModal
+        open={Boolean(resolvingComplaint)}
+        onClose={() => setResolvingComplaint(null)}
+        labelledBy="resolve-modal-title"
+        size="lg"
+        panelClassName="p-6 space-y-4"
+      >
+        {resolvingComplaint && (
+          <>
             <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <h3 id="resolve-modal-title" className="text-lg font-black text-slate-900 dark:text-white">
@@ -722,9 +766,9 @@ export default function ComplaintsTab() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
         </>
       )}
     </div>

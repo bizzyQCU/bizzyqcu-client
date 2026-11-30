@@ -1,7 +1,7 @@
 import useIsMobile from "../../../../hooks/useIsMobile.js";
 import MB_MarketPage from "../MobileUI/MB_MarketPage.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import Icon from "../../../../components/Icon.jsx";
 import VerifiedSeal from "../../../../components/VerifiedSeal.jsx";
 import { SkeletonGrid } from "../../../../components/Skeleton.jsx";
@@ -11,12 +11,15 @@ import { useToast } from "../../../../components/toast";
 import { useAuth } from "../../../../hooks/useAuth";
 import { useCart } from "../../../../lib/CartContext.jsx";
 import { flyToCart } from "../../../../lib/flyToCart.js";
+import { PRODUCT_SORT } from "../../../../lib/constants.js";
 import { getProducts } from "../../../marketplace/api.js";
 import apiClient, { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
+import { useFilterParams } from "../../../../hooks/useFilterParams.js";
 import { buildMarketplaceCategoryOptions, resolveProductCategoryName } from "../../../../lib/categories.js";
+import { ActiveFilterChips, FilterBar, FilterMenu, PriceRangeControl } from "../../../../components/filters";
 import Lightbox from "../../components/MarketPage/Lightbox.jsx";
 import { galleryFor } from "../../components/MarketPage/ProductArt.jsx";
 
@@ -26,6 +29,23 @@ const SELLER_TYPE_LABELS = {
   INDEPENDENT_SELLER: "Independent Seller",
 };
 const SELLER_TYPE_ENUMS = ["STUDENT_ENTERPRISE", "RECOGNIZED_ORGANIZATION", "INDEPENDENT_SELLER"];
+const SORT_OPTIONS = [
+  { value: PRODUCT_SORT.NEWEST, label: "Newest" },
+  { value: PRODUCT_SORT.PRICE_ASC, label: "Price: Low to High" },
+  { value: PRODUCT_SORT.PRICE_DESC, label: "Price: High to Low" },
+  { value: PRODUCT_SORT.NAME_ASC, label: "Name A–Z" },
+];
+const MARKET_FILTER_DEFAULTS = {
+  search: "",
+  category: "",
+  sellerType: "",
+  minPrice: "",
+  maxPrice: "",
+  openOnly: false,
+  paymongoVerified: false,
+  sort: PRODUCT_SORT.NEWEST,
+  page: 1,
+};
 const PAGE_SIZE = 12;
 
 function ProductImage({ product, onOpenGallery }) {
@@ -148,28 +168,27 @@ async function fetchCategories() {
 function MarketDesktop() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const { isAuthenticated } = useAuth();
   const { add } = useCart();
 
-  const urlQuery = searchParams.get("search") || "";
-  const urlCategory = searchParams.get("category") || "";
+  const {
+    values,
+    searchInput,
+    setSearchInput,
+    clearSearch,
+    setFilter,
+    setFilters,
+    resetFilters,
+  } = useFilterParams(MARKET_FILTER_DEFAULTS);
 
   const [products, setProducts] = useState([]);
   const [paginationMeta, setPaginationMeta] = useState({ total: 0, totalPages: 1 });
   const [categories, setCategories] = useState(() => buildMarketplaceCategoryOptions());
-  const [selectedCategoryName, setSelectedCategoryName] = useState(urlCategory);
-  const [sellerType, setSellerType] = useState(null);
-  const [page, setPage] = useState(1);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [addingId, setAddingId] = useState(null);
   const [zoomState, setZoomState] = useState(null);
-
-  useEffect(() => {
-    setSelectedCategoryName(urlCategory);
-    setPage(1);
-  }, [urlCategory, urlQuery]);
 
   useEffect(() => {
     fetchCategories()
@@ -177,36 +196,43 @@ function MarketDesktop() {
         const list = data?.data ?? [];
         setCategories(buildMarketplaceCategoryOptions(list));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setCategoriesLoaded(true));
   }, []);
 
   const activeCategoryObj = useMemo(() => {
-    if (!selectedCategoryName) return null;
-    const lower = selectedCategoryName.toLowerCase();
+    if (!values.category) return null;
+    const lower = values.category.toLowerCase();
     return (
       categories.find(
         (c) => !c.isAll && c.id && (c.name.toLowerCase() === lower || c.slug?.toLowerCase() === lower)
       ) || null
     );
-  }, [categories, selectedCategoryName]);
+  }, [categories, values.category]);
 
   const loadProducts = useCallback(
     async ({ silent = false, background = false } = {}) => {
+      if (values.category && !categoriesLoaded) return;
       if (!silent && !background) setLoading(true);
 
-      const filters = { page, limit: PAGE_SIZE };
-      if (urlQuery) filters.search = urlQuery;
-      if (activeCategoryObj?.id) {
-        filters.categoryId = activeCategoryObj.id;
-      }
-      if (sellerType) filters.sellerType = sellerType;
+      const filters = {
+        page: values.page,
+        limit: PAGE_SIZE,
+        sort: values.sort,
+      };
+      if (values.search) filters.search = values.search;
+      if (activeCategoryObj?.id) filters.categoryId = activeCategoryObj.id;
+      if (values.sellerType) filters.sellerType = values.sellerType;
+      if (values.minPrice !== "") filters.minPrice = values.minPrice;
+      if (values.maxPrice !== "") filters.maxPrice = values.maxPrice;
+      if (values.openOnly) filters.openOnly = "true";
+      if (values.paymongoVerified) filters.paymongoVerified = "true";
 
       try {
         const data = await getProducts(filters);
         const rawItems = Array.isArray(data?.items) ? data.items : [];
         const serverPag = data?.pagination || {};
 
-        // Keep only admin-approved, available, in-stock products
         let approved = rawItems.filter((p) => {
           if (p.approvalStatus && p.approvalStatus !== "VERIFIED") return false;
           if (p.isAvailable === false) return false;
@@ -214,8 +240,8 @@ function MarketDesktop() {
           return true;
         });
 
-        if (selectedCategoryName && !activeCategoryObj?.id) {
-          const catLower = selectedCategoryName.toLowerCase();
+        if (values.category && !activeCategoryObj?.id) {
+          const catLower = values.category.toLowerCase();
           approved = approved.filter((p) => {
             const name = resolveProductCategoryName(p, "");
             return name.toLowerCase().includes(catLower);
@@ -244,7 +270,20 @@ function MarketDesktop() {
         }
       }
     },
-    [page, urlQuery, activeCategoryObj, selectedCategoryName, sellerType, toast]
+    [
+      values.page,
+      values.sort,
+      values.search,
+      values.category,
+      values.sellerType,
+      values.minPrice,
+      values.maxPrice,
+      values.openOnly,
+      values.paymongoVerified,
+      categoriesLoaded,
+      activeCategoryObj,
+      toast,
+    ]
   );
 
   useEffect(() => {
@@ -257,21 +296,57 @@ function MarketDesktop() {
   );
 
   const handleCategoryClick = (cat) => {
-    const next = new URLSearchParams(searchParams);
-    if (cat.isAll) {
-      next.delete("category");
-    } else {
-      next.set("category", cat.name);
-    }
-    setSearchParams(next, { replace: true });
-    setPage(1);
+    setFilter("category", cat.isAll ? "" : cat.name);
   };
 
-  const clearAllFilters = () => {
-    setSellerType(null);
-    setPage(1);
-    setSearchParams({}, { replace: true });
-  };
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (values.search) {
+      list.push({ key: "search", label: `Search: "${values.search}"`, onRemove: clearSearch });
+    }
+    if (values.category) {
+      list.push({
+        key: "category",
+        label: `Category: ${values.category}`,
+        onRemove: () => setFilter("category", ""),
+      });
+    }
+    if (values.sellerType) {
+      list.push({
+        key: "sellerType",
+        label: `Seller: ${SELLER_TYPE_LABELS[values.sellerType] || values.sellerType}`,
+        onRemove: () => setFilter("sellerType", ""),
+      });
+    }
+    if (values.minPrice !== "" || values.maxPrice !== "") {
+      const priceLabel =
+        values.minPrice !== "" && values.maxPrice !== ""
+          ? `Price: ₱${values.minPrice} – ₱${values.maxPrice}`
+          : values.minPrice !== ""
+            ? `Price: ₱${values.minPrice}+`
+            : `Price: Up to ₱${values.maxPrice}`;
+      list.push({
+        key: "price",
+        label: priceLabel,
+        onRemove: () => setFilters({ minPrice: "", maxPrice: "" }),
+      });
+    }
+    if (values.openOnly) {
+      list.push({
+        key: "openOnly",
+        label: "Open Stores Only",
+        onRemove: () => setFilter("openOnly", false),
+      });
+    }
+    if (values.paymongoVerified) {
+      list.push({
+        key: "paymongoVerified",
+        label: "GCash Verified",
+        onRemove: () => setFilter("paymongoVerified", false),
+      });
+    }
+    return list;
+  }, [values, clearSearch, setFilter, setFilters]);
 
   const handleAddToCart = async (product, event) => {
     if (!isAuthenticated) {
@@ -363,7 +438,7 @@ function MarketDesktop() {
   const paginatedProducts = products;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
@@ -373,93 +448,119 @@ function MarketDesktop() {
             Browse admin-approved products from verified QCU campus sellers
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {urlQuery && (
-            <span className="inline-flex items-center gap-2 rounded-full border border-sky-200 dark:border-amber-500/40 bg-sky-50 dark:bg-amber-500/10 px-3.5 py-1.5 text-xs font-semibold text-sky-800 dark:text-amber-300">
-              <span>Search: &ldquo;{urlQuery}&rdquo;</span>
-              <button
-                type="button"
-                aria-label="Clear search filter"
-                onClick={() => {
-                  const next = new URLSearchParams(searchParams);
-                  next.delete("search");
-                  setSearchParams(next, { replace: true });
-                }}
-                className="rounded-full p-0.5 hover:bg-sky-200/70 dark:hover:bg-amber-400/20"
-              >
-                <Icon name="x" className="h-3.5 w-3.5" />
-              </button>
-            </span>
-          )}
-        </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-5">
-        {/* Category pills */}
-        <div className="flex flex-wrap gap-2">
-          {categories.map((c) => {
-            const lowerSelected = selectedCategoryName.toLowerCase();
-            const selected = c.isAll
-              ? !selectedCategoryName
-              : lowerSelected === c.name.toLowerCase() ||
-                Boolean(c.slug && lowerSelected === c.slug.toLowerCase());
-            return (
-              <button
-                key={c.id || c.slug || c.name}
-                type="button"
-                aria-pressed={Boolean(selected)}
-                onClick={() => handleCategoryClick(c)}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                  selected
-                    ? "bg-slate-900 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950"
-                    : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-sky-200 dark:hover:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-800"
-                }`}
-              >
-                {c.name}
-              </button>
-            );
-          })}
-        </div>
+      <FilterBar
+        searchValue={searchInput}
+        onSearchChange={setSearchInput}
+        onClearSearch={clearSearch}
+        searchPlaceholder="Search approved products, categories, or stores..."
+        searchLabel="Search marketplace products"
+        sortControl={
+          <FilterMenu
+            prefix="Sort:"
+            label="Sort"
+            ariaLabel="Sort marketplace products"
+            value={values.sort}
+            options={SORT_OPTIONS}
+            onChange={(nextSort) => setFilter("sort", nextSort)}
+            align="right"
+          />
+        }
+      >
+        <FilterMenu
+          label="Seller Type"
+          ariaLabel="Filter by seller type"
+          value={values.sellerType}
+          options={[
+            { value: "", label: "All Seller Types" },
+            ...SELLER_TYPE_ENUMS.map((enumVal) => ({
+              value: enumVal,
+              label: SELLER_TYPE_LABELS[enumVal],
+            })),
+          ]}
+          onChange={(val) => setFilter("sellerType", val)}
+        />
 
-        {/* Seller-type dropdown */}
-        <select
-          aria-label="Filter by seller type"
-          value={sellerType || ""}
-          onChange={(e) => {
-            setSellerType(e.target.value || null);
-            setPage(1);
-          }}
-          className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm focus:border-[#0369A1] focus:outline-none"
+        <PriceRangeControl
+          minPrice={values.minPrice}
+          maxPrice={values.maxPrice}
+          onApply={({ minPrice, maxPrice }) => setFilters({ minPrice, maxPrice })}
+        />
+
+        <button
+          type="button"
+          aria-pressed={Boolean(values.openOnly)}
+          onClick={() => setFilter("openOnly", !values.openOnly)}
+          className={`h-10 inline-flex items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400 ${
+            values.openOnly
+              ? "bg-sky-50 border-[#0284C7]/50 text-[#0369A1] dark:bg-amber-400/15 dark:border-amber-400/40 dark:text-amber-300"
+              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-slate-950/80 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          }`}
         >
-          <option value="">All Seller Types</option>
-          {SELLER_TYPE_ENUMS.map((enumVal) => (
-            <option key={enumVal} value={enumVal}>
-              {SELLER_TYPE_LABELS[enumVal]}
-            </option>
-          ))}
-        </select>
+          Open Stores Only
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={Boolean(values.paymongoVerified)}
+          onClick={() => setFilter("paymongoVerified", !values.paymongoVerified)}
+          className={`h-10 inline-flex items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400 ${
+            values.paymongoVerified
+              ? "bg-sky-50 border-[#0284C7]/50 text-[#0369A1] dark:bg-amber-400/15 dark:border-amber-400/40 dark:text-amber-300"
+              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-slate-950/80 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          }`}
+        >
+          GCash Verified
+        </button>
+      </FilterBar>
+
+      {/* Category pills */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-4" role="group" aria-label="Product categories">
+        {categories.map((c) => {
+          const lowerSelected = String(values.category || "").toLowerCase();
+          const selected = c.isAll
+            ? !values.category
+            : lowerSelected === c.name.toLowerCase() ||
+              Boolean(c.slug && lowerSelected === c.slug.toLowerCase());
+          return (
+            <button
+              key={c.id || c.slug || c.name}
+              type="button"
+              aria-pressed={Boolean(selected)}
+              onClick={() => handleCategoryClick(c)}
+              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                selected
+                  ? "bg-slate-900 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950"
+                  : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-sky-200 dark:hover:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-800"
+              }`}
+            >
+              {c.name}
+            </button>
+          );
+        })}
       </div>
 
       {loading ? (
         <SkeletonGrid count={8} columns="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
       ) : (
         <>
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              {totalItems} approved campus {totalItems === 1 ? "product" : "products"} available
-            </span>
-          </div>
+          <ActiveFilterChips
+            chips={activeChips}
+            totalCount={totalItems}
+            resultLabel={totalItems === 1 ? "approved campus product" : "approved campus products"}
+            onClearAll={resetFilters}
+          />
 
           {products.length === 0 ? (
             <EmptyState
               variant="search"
               title="No approved products match those filters"
-              description="Try clearing your search term or selecting a different category or seller type."
+              description="Try clearing your search term or adjusting category, price, or store filters."
               action={
                 <button
                   type="button"
-                  onClick={clearAllFilters}
+                  onClick={resetFilters}
                   className="rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-5 py-2 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition"
                 >
                   Reset Filters
@@ -576,9 +677,9 @@ function MarketDesktop() {
               </div>
 
               <Pagination
-                page={page}
+                page={values.page}
                 totalPages={totalPages}
-                onPageChange={setPage}
+                onPageChange={(nextPage) => setFilter("page", nextPage)}
                 totalItems={totalItems}
                 pageSize={PAGE_SIZE}
               />

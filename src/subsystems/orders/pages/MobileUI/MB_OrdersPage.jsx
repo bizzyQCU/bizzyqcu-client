@@ -13,9 +13,43 @@ import { getMyOrders } from "../../api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../../../lib/constants.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
+import { useFilterParams } from "../../../../hooks/useFilterParams.js";
+import { filterAndSortOrders } from "../../../../lib/filterUtils.js";
+import { ActiveFilterChips, DateRangeSelect, FilterBar, FilterMenu } from "../../../../components/filters";
 
 const RATED_STORAGE_KEY = "bizzyqcu_rated_orders_v1";
 const PAGE_SIZE = 6;
+
+const ORDER_SORT_OPTIONS = [
+  { value: "newest", label: "Newest First" },
+  { value: "oldest", label: "Oldest First" },
+  { value: "amount_desc", label: "Total ↓" },
+  { value: "amount_asc", label: "Total ↑" },
+];
+
+const PAYMENT_METHOD_OPTIONS = [
+  { value: "", label: "All Payments" },
+  { value: "ONLINE", label: "GCash / PayMongo" },
+  { value: "CASH", label: "Cash" },
+];
+
+const DELIVERY_METHOD_OPTIONS = [
+  { value: "", label: "All Fulfillment" },
+  { value: "PICKUP", label: "Campus Pickup" },
+  { value: "ROOM_TO_ROOM", label: "Room-to-Room" },
+];
+
+const ORDER_FILTER_DEFAULTS = {
+  tab: "all",
+  search: "",
+  paymentMethod: "",
+  deliveryMethod: "",
+  datePreset: "all",
+  from: "",
+  to: "",
+  sort: "newest",
+  page: 1,
+};
 
 const tiles = categories.filter((c) => c.id !== "all");
 
@@ -53,6 +87,7 @@ function mapOrders(list) {
       itemNames: itemNames.join(" "),
       tone: getOrderTone(order.orderStatus),
       total: Number(order.totalAmount || 0),
+      deliveryMethod: order.deliveryMethod || "PICKUP",
       fulfillment: order.deliveryMethod === "ROOM_TO_ROOM" ? "Room-to-room delivery" : "Pickup",
       createdAt: order.createdAt,
     };
@@ -62,9 +97,18 @@ function mapOrders(list) {
 export default function MB_OrdersPage() {
   const { addRating } = useRatings();
   const toast = useToast();
-  const [active, setActive] = useState("all");
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const {
+    values,
+    searchInput,
+    setSearchInput,
+    clearSearch,
+    setFilter,
+    setFilters,
+    resetFilters,
+  } = useFilterParams(ORDER_FILTER_DEFAULTS, {
+    ignoreCountKeys: ["page", "sort", "tab", "datePreset"],
+  });
+
   const [ratingFor, setRatingFor] = useState(null);
   const [rated, setRated] = useState(() => {
     try {
@@ -116,27 +160,59 @@ export default function MB_OrdersPage() {
     { topics: ["orders", "messages"], intervalMs: 5000 }
   );
 
-  const current = categories.find((c) => c.id === active) || categories[0];
+  const current = categories.find((c) => c.id === values.tab) || categories[0];
   const visible = useMemo(
     () =>
-      orders
-        .filter(current.match)
-        .filter((o) =>
-          `${o.orderNumber} ${o.seller} ${o.status} ${o.itemNames || ""}`
-            .toLowerCase()
-            .includes(query.toLowerCase())
-        ),
-    [current, orders, query]
+      filterAndSortOrders(
+        orders,
+        {
+          search: values.search,
+          paymentMethod: values.paymentMethod,
+          deliveryMethod: values.deliveryMethod,
+          from: values.from,
+          to: values.to,
+          sort: values.sort,
+        },
+        current.match
+      ),
+    [current, orders, values]
   );
 
-  useEffect(() => {
-    setPage(1);
-  }, [active, query]);
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (values.search) {
+      list.push({ key: "search", label: `Search: "${values.search}"`, onRemove: clearSearch });
+    }
+    if (values.paymentMethod) {
+      const pmLabel = PAYMENT_METHOD_OPTIONS.find((o) => o.value === values.paymentMethod)?.label || values.paymentMethod;
+      list.push({
+        key: "paymentMethod",
+        label: `Payment: ${pmLabel}`,
+        onRemove: () => setFilter("paymentMethod", ""),
+      });
+    }
+    if (values.deliveryMethod) {
+      const dmLabel = DELIVERY_METHOD_OPTIONS.find((o) => o.value === values.deliveryMethod)?.label || values.deliveryMethod;
+      list.push({
+        key: "deliveryMethod",
+        label: `Fulfillment: ${dmLabel}`,
+        onRemove: () => setFilter("deliveryMethod", ""),
+      });
+    }
+    if (values.from || values.to) {
+      list.push({
+        key: "date",
+        label: `Date: ${values.from || "…"} → ${values.to || "…"}`,
+        onRemove: () => setFilters({ datePreset: "all", from: "", to: "" }),
+      });
+    }
+    return list;
+  }, [values, clearSearch, setFilter, setFilters]);
 
   const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const paginated = useMemo(
-    () => visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-    [visible, page]
+    () => visible.slice((values.page - 1) * PAGE_SIZE, values.page * PAGE_SIZE),
+    [visible, values.page]
   );
 
   return (
@@ -159,7 +235,7 @@ export default function MB_OrdersPage() {
           <p className="text-sm font-bold text-slate-900 dark:text-slate-100">My Purchases</p>
           <button
             type="button"
-            onClick={() => setActive("all")}
+            onClick={() => setFilter("tab", "all")}
             className="flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-amber-400"
           >
             View all
@@ -169,13 +245,13 @@ export default function MB_OrdersPage() {
         <div className="grid grid-cols-4 gap-2">
           {tiles.map((t) => {
             const count = orders.filter(t.match).length;
-            const selected = active === t.id;
+            const selected = values.tab === t.id;
             return (
               <button
                 key={t.id}
                 type="button"
                 aria-pressed={selected}
-                onClick={() => setActive(selected ? "all" : t.id)}
+                onClick={() => setFilter("tab", selected ? "all" : t.id)}
                 className="flex flex-col items-center gap-2 text-center transition active:scale-95"
               >
                 <span
@@ -205,17 +281,50 @@ export default function MB_OrdersPage() {
         </div>
       </section>
 
-      <div className="relative">
-        <Icon name="search" className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search orders, sellers, or products"
-          placeholder="Search order #, seller, or item..."
-          className="w-full rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-2 pl-9 pr-4 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+      <FilterBar
+        searchValue={searchInput}
+        onSearchChange={setSearchInput}
+        onClearSearch={clearSearch}
+        searchPlaceholder="Search order #, seller, or item..."
+        searchLabel="Search orders, sellers, or products"
+        sortControl={
+          <FilterMenu
+            prefix="Sort:"
+            label="Sort"
+            ariaLabel="Sort orders"
+            value={values.sort}
+            options={ORDER_SORT_OPTIONS}
+            onChange={(nextSort) => setFilter("sort", nextSort)}
+            align="right"
+          />
+        }
+      >
+        <FilterMenu
+          label="Payment"
+          ariaLabel="Filter by payment method"
+          value={values.paymentMethod}
+          options={PAYMENT_METHOD_OPTIONS}
+          onChange={(val) => setFilter("paymentMethod", val)}
         />
-      </div>
+
+        <FilterMenu
+          label="Fulfillment"
+          ariaLabel="Filter by fulfillment method"
+          value={values.deliveryMethod}
+          options={DELIVERY_METHOD_OPTIONS}
+          onChange={(val) => setFilter("deliveryMethod", val)}
+        />
+
+        <DateRangeSelect
+          preset={values.datePreset}
+          from={values.from}
+          to={values.to}
+          onChange={({ preset, from, to }) =>
+            setFilters({ datePreset: preset, from, to })
+          }
+          align="left"
+        />
+      </FilterBar>
 
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">{current.label}</h2>
@@ -223,6 +332,13 @@ export default function MB_OrdersPage() {
           {visible.length} {visible.length === 1 ? "order" : "orders"}
         </span>
       </div>
+
+      <ActiveFilterChips
+        chips={activeChips}
+        totalCount={loading ? undefined : visible.length}
+        resultLabel={visible.length === 1 ? "order" : "orders"}
+        onClearAll={resetFilters}
+      />
 
       {loading ? (
         <SkeletonOrderList count={3} />
@@ -244,15 +360,25 @@ export default function MB_OrdersPage() {
       ) : visible.length === 0 ? (
         <EmptyState
           variant="orders"
-          title="No orders in this category yet"
+          title={activeChips.length > 0 ? "No orders match your filters" : "No orders in this category yet"}
           description="Purchases you place on BizzyQCU appear here."
           action={
-            <Link
-              to="/marketplace"
-              className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
-            >
-              Browse Marketplace
-            </Link>
+            activeChips.length > 0 ? (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
+              >
+                Reset Filters
+              </button>
+            ) : (
+              <Link
+                to="/marketplace"
+                className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
+              >
+                Browse Marketplace
+              </Link>
+            )
           }
         />
       ) : (
@@ -269,9 +395,9 @@ export default function MB_OrdersPage() {
             ))}
           </div>
           <Pagination
-            page={page}
+            page={values.page}
             totalPages={totalPages}
-            onPageChange={setPage}
+            onPageChange={(nextPage) => setFilter("page", nextPage)}
             totalItems={visible.length}
             pageSize={PAGE_SIZE}
           />

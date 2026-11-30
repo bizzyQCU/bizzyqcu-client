@@ -91,8 +91,14 @@ export default function Inventory() {
             categories={inv.categories}
             stockStatus={inv.stockStatus}
             onStockStatusChange={inv.setStockStatus}
+            verification={inv.verification}
+            onVerificationChange={inv.setVerification}
+            availability={inv.availability}
+            onAvailabilityChange={inv.setAvailability}
             sortKey={inv.sortKey}
             onSortChange={inv.setSortKey}
+            totalResults={inv.loading ? undefined : inv.totalResults}
+            onResetFilters={inv.resetFilters}
           />
 
           <InventoryTable

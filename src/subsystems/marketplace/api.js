@@ -307,20 +307,30 @@ export const getSellerAnalytics = async (dateRange) => {
 
 /**
  * GET /orders/seller
- * Returns all incoming orders for the authenticated seller's store.
+ * Returns incoming orders for the authenticated seller's store.
  * Requires SELLER role.
  */
-export const getSellerOrders = async () => {
-  const response = await apiClient.get("/orders/seller");
+export const getSellerOrders = async (filters = {}) => {
+  const params = Object.fromEntries(
+    Object.entries(filters).filter(
+      ([, v]) => v !== "" && v !== null && v !== undefined,
+    ),
+  );
+  const response = await apiClient.get("/orders/seller", { params });
   return response.data;
 };
 
 /**
  * GET /orders/my-orders
- * Returns all orders placed by the authenticated buyer.
+ * Returns orders placed by the authenticated buyer.
  */
-export const getMyOrders = async () => {
-  const response = await apiClient.get("/orders/my-orders");
+export const getMyOrders = async (filters = {}) => {
+  const params = Object.fromEntries(
+    Object.entries(filters).filter(
+      ([, v]) => v !== "" && v !== null && v !== undefined,
+    ),
+  );
+  const response = await apiClient.get("/orders/my-orders", { params });
   return response.data;
 };
 

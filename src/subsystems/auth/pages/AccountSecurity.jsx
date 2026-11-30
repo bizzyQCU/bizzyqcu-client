@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  applyForSeller,
   changePassword,
   deleteDevice,
   getAccountStatus,
@@ -33,7 +32,7 @@ import { useAuth } from '../../../hooks/useAuth'
 import { useToast } from '../../../components/toast'
 import ConfirmDialog from '../../orders/components/Dialogs/ConfirmDialog.jsx'
 import { getErrorMessage } from '../../../lib/api-client'
-import { MEMBER_TYPES, MIN_PASSWORD_LENGTH, SELLER_TYPES } from '../../../lib/constants'
+import { MIN_PASSWORD_LENGTH, SELLER_TYPES } from '../../../lib/constants'
 import { destinationFor as sellerDestinationFor } from '../utils/sellerRedirect.js'
 
 const SELLER_TYPE_LABELS = {
@@ -382,8 +381,8 @@ export default function AccountSecurity() {
     }
   }
 
-  // POST /auth/seller-application OR POST /auth/seller/resubmit
-  const handleSellerSubmit = async (e, isResubmit = false) => {
+  // POST /auth/seller/resubmit
+  const handleSellerSubmit = async (e) => {
     e.preventDefault()
     setSellerErr(null)
     setSellerMsg(null)
@@ -398,9 +397,7 @@ export default function AccountSecurity() {
         documentType: 'SELLER_ENDORSEMENT',
         qcuIdNumber: profile.qcuIdNumber,
       })
-      const res = isResubmit
-        ? await resubmitSellerVerification({ sellerType: sellerTypeInput, supportingDocumentUrl })
-        : await applyForSeller({ sellerType: sellerTypeInput, supportingDocumentUrl })
+      const res = await resubmitSellerVerification({ sellerType: sellerTypeInput, supportingDocumentUrl })
       const msg = res.message || 'Seller endorsement submitted for administrator review.'
       setSellerMsg(msg)
       toast.success(msg)
@@ -597,7 +594,9 @@ export default function AccountSecurity() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">Account &amp; Security</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Manage your QCU identity verification, seller endorsement, and registered passkey devices.
+            {sellerRole || seller
+              ? 'Manage your QCU identity verification, seller endorsement, and registered passkey devices.'
+              : 'Manage your QCU identity verification, email, password, and registered passkey devices.'}
           </p>
         </div>
         <button
@@ -705,13 +704,13 @@ export default function AccountSecurity() {
         )}
       </AuthCard>
 
-      {/* 2. Seller Profile & Endorsement Status / Application */}
-      <AuthCard fixedHeight={false}>
-        <SectionTitle icon="storefront" title="Campus Seller Status">
-          {seller && <VerificationBadge status={seller.verificationStatus} />}
-        </SectionTitle>
+      {/* 2. Seller Profile & Endorsement Status */}
+      {Boolean(seller) && (
+        <AuthCard fixedHeight={false}>
+          <SectionTitle icon="storefront" title="Campus Seller Status">
+            <VerificationBadge status={seller.verificationStatus} />
+          </SectionTitle>
 
-        {seller ? (
           <div className="space-y-3.5">
             <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 dark:bg-white/[0.03] dark:border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
               <div>
@@ -746,7 +745,7 @@ export default function AccountSecurity() {
 
             {/* Resubmit Seller Endorsement (POST /auth/seller/resubmit) */}
             {seller.verificationStatus !== 'VERIFIED' && (
-              <form onSubmit={(e) => handleSellerSubmit(e, true)} className="pt-3 border-t border-slate-200 dark:border-white/10 space-y-3">
+              <form onSubmit={handleSellerSubmit} className="pt-3 border-t border-slate-200 dark:border-white/10 space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#0369A1] dark:text-amber-300">
                   Update / Resubmit Seller Endorsement Document
                 </h3>
@@ -788,54 +787,8 @@ export default function AccountSecurity() {
               </form>
             )}
           </div>
-        ) : profile.memberType === MEMBER_TYPES.STUDENT ? (
-          /* Apply for Seller Verification (POST /auth/seller-application) */
-          <form onSubmit={(e) => handleSellerSubmit(e, false)} className="space-y-3.5">
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Want to open a store on BizzyQCU? Select your seller category and upload your required endorsement document.
-            </p>
-            {sellerErr && <Alert tone="error">{sellerErr}</Alert>}
-            {sellerMsg && <Alert tone="success">{sellerMsg}</Alert>}
-            <Field id="apply-seller-type" label="Seller Category" icon="storefront">
-              <select
-                id="apply-seller-type"
-                value={sellerTypeInput}
-                onChange={(e) => setSellerTypeInput(e.target.value)}
-                disabled={submittingSeller}
-                className={`${inputBase} border-slate-200 dark:border-white/10 pl-10 pr-8 bg-white dark:bg-slate-900/90`}
-              >
-                {Object.entries(SELLER_TYPE_LABELS).map(([val, label]) => (
-                  <option key={val} value={val} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <ImageDropzone
-              id="apply-seller-doc"
-              label="Supporting Endorsement Document"
-              hint={SELLER_DOC_HINTS[sellerTypeInput]}
-              allowPdf
-              file={sellerDocFile}
-              disabled={submittingSeller}
-              onChange={setSellerDocFile}
-              onError={setSellerErr}
-            />
-            <button
-              type="submit"
-              disabled={submittingSeller || !sellerDocFile}
-              className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center gap-2 disabled:opacity-60"
-            >
-              {submittingSeller && <Spinner className="text-[16px]" />}
-              <span>{submittingSeller ? 'Submitting application…' : 'Submit Seller Application'}</span>
-            </button>
-          </form>
-        ) : (
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Faculty and Staff accounts are eligible for campus shopping (<code className="text-[#0369A1] dark:text-amber-300 font-semibold dark:font-normal">BUYER</code>). Only enrolled QCU students may register as sellers.
-          </p>
-        )}
-      </AuthCard>
+        </AuthCard>
+      )}
 
       {/* 3. Registered Devices & Passkey Management (GET/PATCH/DELETE /auth/devices/:id) */}
       <AuthCard fixedHeight={false}>

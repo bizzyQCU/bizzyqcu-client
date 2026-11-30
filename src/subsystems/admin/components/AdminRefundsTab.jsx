@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, ExternalLink, RefreshCw } from "lucide-react";
 import { getAdminRefunds, resolveAdminRefund } from "../api";
 import { useToast } from "../../../components/toast";
@@ -9,6 +9,13 @@ import { REFUND_STATUS_LABELS } from "../../../lib/constants.js";
 import { resolveMediaUrl } from "../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import AdminModal from "./AdminModal.jsx";
+import {
+  ActiveFilterChips,
+  DateRangeSelect,
+  FilterBar,
+  FilterMenu,
+} from "../../../components/filters";
 
 const STATUS_BADGE = {
   REQUESTED: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
@@ -26,6 +33,10 @@ export default function AdminRefundsTab() {
   const [refunds, setRefunds] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [statusFilter, setStatusFilter] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [dateRange, setDateRange] = useState({ preset: "all", from: "", to: "" });
+  const [sortOrder, setSortOrder] = useState("newest");
   const [loading, setLoading] = useState(true);
   const [resolving, setResolving] = useState(null);
 
@@ -36,6 +47,11 @@ export default function AdminRefundsTab() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+
   const fetchRefunds = useCallback(
     async (page = 1, { background = false } = {}) => {
       if (!background) setLoading(true);
@@ -44,6 +60,10 @@ export default function AdminRefundsTab() {
           page,
           limit: 10,
           status: statusFilter || undefined,
+          search: debouncedSearch || undefined,
+          from: dateRange.from || undefined,
+          to: dateRange.to || undefined,
+          sort: sortOrder || undefined,
         });
         const rows = res?.items || res?.data || [];
         setRefunds(Array.isArray(rows) ? rows : []);
@@ -56,8 +76,45 @@ export default function AdminRefundsTab() {
         if (!background) setLoading(false);
       }
     },
-    [statusFilter, toast]
+    [statusFilter, debouncedSearch, dateRange.from, dateRange.to, sortOrder, toast]
   );
+
+  const resetRefundFilters = useCallback(() => {
+    setStatusFilter("");
+    setSearchTerm("");
+    setDebouncedSearch("");
+    setDateRange({ preset: "all", from: "", to: "" });
+    setSortOrder("newest");
+  }, []);
+
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (statusFilter) {
+      list.push({
+        key: "status",
+        label: `Status: ${REFUND_STATUS_LABELS[statusFilter] || statusFilter}`,
+        onRemove: () => setStatusFilter(""),
+      });
+    }
+    if (debouncedSearch) {
+      list.push({
+        key: "search",
+        label: `Search: "${debouncedSearch}"`,
+        onRemove: () => {
+          setSearchTerm("");
+          setDebouncedSearch("");
+        },
+      });
+    }
+    if (dateRange.from || dateRange.to) {
+      list.push({
+        key: "date",
+        label: `Date: ${dateRange.from || "…"} → ${dateRange.to || "…"}`,
+        onRemove: () => setDateRange({ preset: "all", from: "", to: "" }),
+      });
+    }
+    return list;
+  }, [statusFilter, debouncedSearch, dateRange]);
 
   useEffect(() => {
     fetchRefunds(1);
@@ -146,13 +203,66 @@ export default function AdminRefundsTab() {
         </button>
       </div>
 
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        onClearSearch={() => {
+          setSearchTerm("");
+          setDebouncedSearch("");
+        }}
+        searchPlaceholder="Search order #, buyer name, QCU ID, store, or refund reason..."
+        searchLabel="Search refund requests"
+        sortControl={
+          <FilterMenu
+            prefix="Sort:"
+            label="Sort"
+            ariaLabel="Sort refund requests"
+            value={sortOrder}
+            options={[
+              { value: "newest", label: "Newest First" },
+              { value: "oldest", label: "Oldest First" },
+              { value: "amount_desc", label: "Amount: High to Low" },
+              { value: "amount_asc", label: "Amount: Low to High" },
+            ]}
+            onChange={setSortOrder}
+            align="right"
+          />
+        }
+      >
+        <DateRangeSelect
+          preset={dateRange.preset}
+          from={dateRange.from}
+          to={dateRange.to}
+          onChange={setDateRange}
+          align="left"
+        />
+      </FilterBar>
+
+      <ActiveFilterChips
+        chips={activeChips}
+        totalCount={loading ? undefined : pagination.total}
+        resultLabel={pagination.total === 1 ? "refund request" : "refund requests"}
+        onClearAll={resetRefundFilters}
+      />
+
       {loading ? (
         <SkeletonTableRows rows={4} />
       ) : refunds.length === 0 ? (
         <EmptyState
           variant="complaints"
-          title="No refund requests in queue"
+          title={activeChips.length > 0 ? "No refund requests match your filters" : "No refund requests in queue"}
           description="Buyer full or partial refund requests appear here for Admin verification and processing."
+          action={
+            activeChips.length > 0 && (
+              <button
+                type="button"
+                onClick={resetRefundFilters}
+                className="px-5 py-2 rounded-full bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold"
+              >
+                Reset Filters
+              </button>
+            )
+          }
         />
       ) : (
         <div className="space-y-3.5">
@@ -257,16 +367,15 @@ export default function AdminRefundsTab() {
         onPageChange={(nextPage) => fetchRefunds(nextPage)}
       />
 
-      {resolving && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setResolving(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-lg shadow-2xl p-6 space-y-4">
+      <AdminModal
+        open={Boolean(resolving)}
+        onClose={() => setResolving(null)}
+        label="Resolve Refund Request"
+        size="lg"
+        panelClassName="p-6 space-y-4"
+      >
+        {resolving && (
+          <>
             <h3 className="text-lg font-black text-slate-900 dark:text-white">
               Resolve Refund — Order #{resolving.order?.orderNumber}
             </h3>
@@ -363,9 +472,9 @@ export default function AdminRefundsTab() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
     </div>
   );
 }

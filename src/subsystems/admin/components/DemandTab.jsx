@@ -6,16 +6,21 @@ import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonCard } from "../../../components/Skeleton.jsx";
 import useLiveSync from "../../../hooks/useLiveSync.js";
 import { getDisplayCategoryName } from "../../../lib/categories.js";
+import { ActiveFilterChips, DateRangeSelect } from "../../../components/filters";
 
 export default function DemandTab() {
   const toast = useToast();
   const [data, setData] = useState({ topCategories: [], ordersByCampusBuilding: [] });
   const [loading, setLoading] = useState(true);
+  const [dateRange, setDateRange] = useState({ preset: "all", from: "", to: "" });
 
   const loadDemand = useCallback(async ({ background = false } = {}) => {
     if (!background) setLoading(true);
     try {
-      const res = await getDemandAnalytics();
+      const res = await getDemandAnalytics({
+        from: dateRange.from || undefined,
+        to: dateRange.to || undefined,
+      });
       const payload = res?.data || res;
       const topCategories = payload?.topCategories || [];
       const ordersByCampusBuilding = payload?.ordersByCampusBuilding || [];
@@ -28,7 +33,7 @@ export default function DemandTab() {
     } finally {
       if (!background) setLoading(false);
     }
-  }, [toast]);
+  }, [dateRange.from, dateRange.to, toast]);
 
   useEffect(() => {
     loadDemand();
@@ -42,13 +47,30 @@ export default function DemandTab() {
   const categories = data?.topCategories || [];
   const buildings = data?.ordersByCampusBuilding || [];
   const maxUnits = Math.max(1, ...categories.map((c) => Number(c.unitsSold || 0)));
+  const activeChips =
+    dateRange.from || dateRange.to
+      ? [
+          {
+            key: "date",
+            label: `Date: ${dateRange.from || "…"} → ${dateRange.to || "…"}`,
+            onRemove: () => setDateRange({ preset: "all", from: "", to: "" }),
+          },
+        ]
+      : [];
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <DateRangeSelect
+          preset={dateRange.preset}
+          from={dateRange.from}
+          to={dateRange.to}
+          onChange={setDateRange}
+          align="left"
+        />
         <button
           type="button"
-          onClick={loadDemand}
+          onClick={() => loadDemand()}
           disabled={loading}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 shadow-sm disabled:opacity-50 shrink-0"
         >
@@ -56,6 +78,11 @@ export default function DemandTab() {
           <span>Refresh</span>
         </button>
       </div>
+
+      <ActiveFilterChips
+        chips={activeChips}
+        onClearAll={() => setDateRange({ preset: "all", from: "", to: "" })}
+      />
 
       {loading ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

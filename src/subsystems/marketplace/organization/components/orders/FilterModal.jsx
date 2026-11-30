@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, SlidersHorizontal } from 'lucide-react';
 import { getCategories } from '../../../api';
 import { MARKETPLACE_CATEGORIES, buildMarketplaceCategories } from '../../../../../lib/categories.js';
+import ModalShell from '../../../../orders/components/Dialogs/ModalShell.jsx';
 
 const DEFAULT_CATEGORIES = MARKETPLACE_CATEGORIES.map((c) => c.name);
 
@@ -55,17 +56,6 @@ export default function FilterModal({ isOpen, onClose, onApply, initialFilters }
     }
   }, [isOpen, initialFilters]);
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
   function toggle(key, value) {
     setLocalFilters((prev) => {
       const list = prev[key];
@@ -93,17 +83,14 @@ export default function FilterModal({ isOpen, onClose, onApply, initialFilters }
     localFilters.selectedPaymentStatuses.length;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Filter Orders"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <ModalShell
+      open={Boolean(isOpen)}
+      onClose={onClose}
+      label="Filter Orders"
+      overlayClassName="bg-slate-900/50 backdrop-blur-sm"
+      panelClassName="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 w-full max-w-md rounded-2xl shadow-2xl flex flex-col max-h-[90vh]"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 w-full max-w-md rounded-2xl shadow-2xl flex flex-col max-h-[90vh]">
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+      <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <SlidersHorizontal className="w-4 h-4 text-slate-500 dark:text-amber-400" />
             <h2 className="font-bold text-slate-900 dark:text-white text-base">Filter Orders</h2>
@@ -217,7 +204,6 @@ export default function FilterModal({ isOpen, onClose, onApply, initialFilters }
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

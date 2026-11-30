@@ -82,6 +82,27 @@ html.dark ::selection {
 .modal-spring { animation: modal-in 0.59s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .modal-shake { animation: modal-shk 0.52s ease-in-out; }
 
+dialog:modal.top-layer-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+dialog.top-layer-dialog::backdrop {
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }

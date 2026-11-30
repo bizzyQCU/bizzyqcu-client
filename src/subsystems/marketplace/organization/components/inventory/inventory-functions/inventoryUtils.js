@@ -18,11 +18,25 @@ export const STOCK_STATUS_OPTIONS = [
   { value: STOCK_STATUS.OUT, label: 'Out of Stock (0)', dot: 'bg-red-500'   },
 ];
 
+export const VERIFICATION_OPTIONS = [
+  { value: 'all',      label: 'All Approval Status' },
+  { value: 'approved', label: 'Approved / Verified' },
+  { value: 'pending',  label: 'Pending Approval' },
+  { value: 'rejected', label: 'Rejected' },
+];
+
+export const AVAILABILITY_OPTIONS = [
+  { value: 'all',         label: 'All Availability' },
+  { value: 'available',   label: 'Available' },
+  { value: 'unavailable', label: 'Unavailable / Paused' },
+];
+
 export const SORT_OPTIONS = [
   { value: 'newest',     label: 'Newest First'  },
   { value: 'name-asc',   label: 'Name A–Z'       },
   { value: 'stock-asc',  label: 'Stock Low–High' },
   { value: 'stock-desc', label: 'Stock High–Low' },
+  { value: 'price-asc',  label: 'Price Low–High' },
   { value: 'price-desc', label: 'Price High–Low' },
 ];
 
@@ -53,16 +67,22 @@ export function clampStock(value) {
   return Math.min(MAX_STOCK, Math.max(0, n));
 }
 
-/** Search + category + stock-status filtering. */
-export function filterProducts(products, { search, category, stockStatus }) {
-  const q = search.trim().toLowerCase();
+/** Search + category + stock-status + verification + availability filtering. */
+export function filterProducts(
+  products,
+  { search = '', category = 'all', stockStatus = STOCK_STATUS.ALL, verification = 'all', availability = 'all' }
+) {
+  const q = String(search || '').trim().toLowerCase();
   return products.filter((p) => {
-    if (category !== 'all' && p.category !== category)                               return false;
+    if (category !== 'all' && p.category !== category) return false;
     if (stockStatus !== STOCK_STATUS.ALL && getStockStatus(p.stock) !== stockStatus) return false;
+    if (verification !== 'all' && p.verification !== verification) return false;
+    if (availability === 'available' && !p.isAvailable) return false;
+    if (availability === 'unavailable' && p.isAvailable) return false;
     if (!q) return true;
     return (
-      (p.name || '').toLowerCase().includes(q)     ||
-      (p.sku || '').toLowerCase().includes(q)      ||
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.sku || '').toLowerCase().includes(q) ||
       (p.category || '').toLowerCase().includes(q)
     );
   });
@@ -74,6 +94,7 @@ export function sortProducts(products, sortKey) {
     case 'name-asc':   return list.sort((a, b) => a.name.localeCompare(b.name));
     case 'stock-asc':  return list.sort((a, b) => a.stock - b.stock  || a.name.localeCompare(b.name));
     case 'stock-desc': return list.sort((a, b) => b.stock - a.stock  || a.name.localeCompare(b.name));
+    case 'price-asc':  return list.sort((a, b) => a.price - b.price  || a.name.localeCompare(b.name));
     case 'price-desc': return list.sort((a, b) => b.price - a.price  || a.name.localeCompare(b.name));
     case 'newest':
     default:           return list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));

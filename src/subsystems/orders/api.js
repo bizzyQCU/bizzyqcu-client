@@ -7,10 +7,14 @@ import apiClient from '../../lib/api-client';
 
 /**
  * GET /orders/my-orders
- * @returns {Promise<{success: boolean, count: number, data: object[]}>}
+ * @param {object} [params]
+ * @returns {Promise<{success: boolean, count: number, data: object[], pagination?: object}>}
  */
-export const getMyOrders = async () => {
-  const response = await apiClient.get('/orders/my-orders');
+export const getMyOrders = async (params = {}) => {
+  const cleanParams = Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v !== '' && v !== undefined && v !== null)
+  );
+  const response = await apiClient.get('/orders/my-orders', { params: cleanParams });
   return response.data;
 };
 
