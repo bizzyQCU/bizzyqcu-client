@@ -116,7 +116,10 @@ export default function PaymentConfirmedPage() {
             <button
               type="button"
               aria-label="Message seller"
-              onClick={() => openSeller({ key: order?.storeId ? `store-${order.storeId}` : storeName, name: storeName, initials: storeInitials })}
+              onClick={() => {
+                const storeId = order?.storeId || order?.store?.id;
+                openSeller({ key: storeId ? `store-${storeId}` : undefined, storeId, orderId: order?.id, name: storeName, initials: storeInitials });
+              }}
               className="rounded-lg p-2 text-slate-500 dark:text-slate-400 transition hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 print:hidden"
             >
               <Icon name="chat" className="h-5 w-5" strokeWidth={1.8} />

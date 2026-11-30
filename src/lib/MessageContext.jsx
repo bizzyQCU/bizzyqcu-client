@@ -83,13 +83,20 @@ export function MessageProvider({ children }) {
 
   const openSeller = useCallback(async (seller) => {
     if (!isAuthenticated) return false;
-    const storeId = String(seller?.key || "").replace(/^store-/, "");
-    const existing = contacts.find((c) => c.storeId === storeId);
+    const rawKey = String(seller?.key || "");
+    const storeId = seller?.storeId || (rawKey.startsWith("store-") ? rawKey.slice("store-".length) : "");
+    const existing = contacts.find(
+      (c) => (storeId && c.storeId === storeId) || (seller?.orderId && c.orders?.some((o) => o.id === seller.orderId))
+    );
+    if (!existing && !storeId) {
+      toast.error("Unable to open this seller conversation.");
+      return false;
+    }
     try {
       const res = existing ? { data: { id: existing.conversationId } } : await openConversation(storeId);
       const conversation = res?.data || res;
       const id = `conversation-${conversation.id}`;
-      setContacts((prev) => prev.some((c) => c.id === id) ? prev : [{ id, conversationId: conversation.id, storeId, name: seller.name, initials: seller.initials || initialsFrom(seller.name), orders: [] }, ...prev]);
+      setContacts((prev) => prev.some((c) => c.id === id) ? prev : [{ id, conversationId: conversation.id, storeId: storeId || conversation.seller?.sellerProfile?.store?.id, name: seller.name, initials: seller.initials || initialsFrom(seller.name), orders: [] }, ...prev]);
       openChat(id);
       return true;
     } catch (err) {

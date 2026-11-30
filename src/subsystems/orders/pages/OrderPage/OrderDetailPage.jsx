@@ -336,6 +336,7 @@ export default function OrderDetailPage() {
     );
   }
 
+  const storeId = order.storeId || order.store?.id;
   const seller = order.store?.name || "Campus Store";
   const initials = seller
     .split(" ")
@@ -739,7 +740,7 @@ export default function OrderDetailPage() {
               <button
                 type="button"
                 className="flex w-full items-center justify-center space-x-2 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-bold text-[#0369A1] dark:text-sky-300 transition-colors hover:bg-sky-50 dark:hover:bg-sky-950/40"
-                onClick={() => openSeller({ key: `order-${order.id}`, name: seller, initials })}
+                onClick={() => openSeller({ key: storeId ? `store-${storeId}` : undefined, storeId, orderId: order.id, name: seller, initials })}
               >
                 <Icon name="chat" className="h-4 w-4 text-[#0369A1] dark:text-sky-300" />
                 <span>Message seller</span>
