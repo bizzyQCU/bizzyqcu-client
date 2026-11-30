@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import Icon from '../../../../../components/Icon.jsx'
 import { useAuth } from '../../../../../hooks/useAuth.jsx'
 import useLiveSync from '../../../../../hooks/useLiveSync.js'
 import { useSellerBrand } from '../../../shared/SellerBrandContext.jsx'
-import { ORDER_STATUS, ORDER_STATUS_LABELS } from '../../../../../lib/constants.js'
+import { ORDER_STATUS_LABELS } from '../../../../../lib/constants.js'
 import { emitLiveSync } from '../../../../../lib/liveSync.js'
 import { SkeletonMessages } from '../../../../../components/Skeleton.jsx'
 import { useToast } from '../../../../../components/toast'
@@ -14,14 +15,6 @@ import {
   getErrorMessage,
 } from '../../../api'
 import './SellerMessages.css'
-
-const ACTIVE_ORDER_STATUSES = new Set([
-  ORDER_STATUS.PENDING_PAYMENT,
-  ORDER_STATUS.PENDING_CONFIRMATION,
-  ORDER_STATUS.PREPARING,
-  ORDER_STATUS.READY_FOR_PICKUP,
-  ORDER_STATUS.OUT_FOR_DELIVERY,
-])
 
 function statusLabel(status) {
   return ORDER_STATUS_LABELS[status] || status || 'Status unavailable'
@@ -41,148 +34,64 @@ function formatMessageTime(value) {
   if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date)
-}
-
-function formatShortDate(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-  }).format(date)
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
 function mapOrderToConversation(order) {
   const buyerName = order.buyer?.fullName || 'QCU Buyer'
+  const displayName = order.orderNumber
+    ? `${buyerName} (#${order.orderNumber})`
+    : buyerName
   const msgCount = order._count?.messages ?? 0
   const itemSummary =
-    order.items?.map((i) => i.productNameSnapshot || i.product?.name || 'Item').join(' + ') || 'Store Order'
+    order.items
+      ?.map((i) => i.productNameSnapshot || i.product?.name || 'Item')
+      .join(' + ') || ''
+
+  const inlineMessages = Array.isArray(order.messages) ? order.messages : []
+  const lastInline = inlineMessages[inlineMessages.length - 1]
+  const inlineText = lastInline?.message || lastInline?.text || ''
+  const inlineTime = lastInline?.createdAt
+    ? formatMessageTime(lastInline.createdAt)
+    : ''
+  const inlineTs = lastInline?.createdAt
+    ? new Date(lastInline.createdAt).getTime() || 0
+    : 0
+  const orderTs = new Date(order.updatedAt || order.createdAt || 0).getTime() || 0
 
   return {
     id: order.id,
     realOrderId: order.id,
     orderId: order.orderNumber,
-    name: buyerName,
+    buyerName,
+    displayName,
     initials: initialsFromName(buyerName),
-    unread: false,
     orderStatus: order.orderStatus,
-    time: formatShortDate(order.updatedAt || order.createdAt),
     product: itemSummary,
-    subtotal: Number(order.totalAmount || 0),
-    deliveryFee: 0,
-    delivery:
-      order.deliveryMethod === 'ROOM_TO_ROOM'
-        ? 'Room-to-room Delivery'
-        : 'Campus Pickup',
-    location:
-      order.deliveryMethod === 'ROOM_TO_ROOM'
-        ? [order.campusBuilding, order.campusRoomNumber]
-            .filter(Boolean)
-            .join(' · ') || 'Campus Building & Room'
-        : order.pickupInstructions || 'Campus Store Pickup',
-    items: (order.items || []).map((item) => {
-      const name = item.productNameSnapshot || item.product?.name || 'Item'
-      const price = Number(item.unitPriceSnapshot ?? item.priceAtPurchase ?? item.product?.price ?? 0)
-      return {
-        name,
-        detail: `Qty ${item.quantity || 1} · ₱${price.toFixed(2)}`,
-        price,
-        quantity: item.quantity || 1,
-      }
-    }),
-    last:
-      msgCount > 0
-        ? `${msgCount} message${msgCount === 1 ? '' : 's'} on this order`
-        : `${order.items?.length || 0} item(s) · ${statusLabel(order.orderStatus)}`,
+    updatedTs: Math.max(orderTs, inlineTs),
+    time: inlineTime,
+    last: inlineText
+      ? inlineText
+      : msgCount > 0
+        ? `${msgCount} message${msgCount === 1 ? '' : 's'}`
+        : 'Start a conversation',
     messages: [],
     messagesLoaded: false,
   }
 }
 
-function Icon({ name, size = 18 }) {
-  const paths = {
-    search: (
-      <>
-        <circle cx="11" cy="11" r="7" />
-        <path d="m16 16 4 4" />
-      </>
-    ),
-    send: (
-      <>
-        <path d="m22 2-7 20-4-9-9-4Z" />
-        <path d="M22 2 11 13" />
-      </>
-    ),
-    order: (
-      <>
-        <rect x="4" y="3" width="16" height="18" rx="2" />
-        <path d="M8 8h8M8 12h8M8 16h4" />
-      </>
-    ),
-    back: (
-      <>
-        <path d="m15 18-6-6 6-6" />
-      </>
-    ),
-    close: (
-      <>
-        <path d="m18 6-12 12M6 6l12 12" />
-      </>
-    ),
-  }
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths[name]}
-    </svg>
-  )
-}
-
-function Avatar({ person, small = false }) {
-  return (
-    <span
-      className={`sm-avatar ${small ? 'sm-avatar-small' : ''}`}
-      aria-label={person.name}
-    >
-      {person.initials}
-    </span>
-  )
-}
-
-function money(value) {
-  return `₱${Number(value || 0).toLocaleString('en-PH', {
-    minimumFractionDigits: 2,
-  })}`
-}
-
 export default function SellerMessages() {
-  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const orderIdParam = searchParams.get('orderId')
   const toast = useToast()
   const { basePrefix } = useSellerBrand()
   const { user } = useAuth()
+
   const [conversations, setConversations] = useState([])
   const [activeId, setActiveId] = useState(null)
-  const [filter, setFilter] = useState('All Messages')
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState('')
   const [mobileChat, setMobileChat] = useState(Boolean(orderIdParam))
-  const [orderOpen, setOrderOpen] = useState(false)
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [loadingThread, setLoadingThread] = useState(false)
   const [sending, setSending] = useState(false)
@@ -197,21 +106,37 @@ export default function SellerMessages() {
       }
       try {
         const res = await getSellerOrders()
-        const rawOrders = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
+        const rawOrders = Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res)
+            ? res
+            : []
         const mapped = rawOrders.map(mapOrderToConversation)
+
         setConversations((prev) =>
           mapped.map((nextItem) => {
             const existing = prev.find((c) => c.id === nextItem.id)
-            return existing?.messagesLoaded
+            if (existing?.messagesLoaded) {
+              const lastMsg = existing.messages[existing.messages.length - 1]
+              return {
+                ...nextItem,
+                messages: existing.messages,
+                messagesLoaded: true,
+                last: lastMsg ? lastMsg.text : 'Start a conversation',
+                time: lastMsg ? lastMsg.time : '',
+                updatedTs: Math.max(existing.updatedTs || 0, nextItem.updatedTs || 0),
+              }
+            }
+            return existing
               ? {
                   ...nextItem,
-                  messages: existing.messages,
-                  messagesLoaded: true,
-                  last: existing.messages.length ? existing.messages[existing.messages.length - 1].text : nextItem.last,
+                  updatedTs: Math.max(existing.updatedTs || 0, nextItem.updatedTs || 0),
                 }
               : nextItem
           }),
         )
+
+        const sortedInitial = [...mapped].sort((a, b) => b.updatedTs - a.updatedTs)
         setActiveId((prev) => {
           if (orderIdParam) {
             const matched = mapped.find(
@@ -220,7 +145,7 @@ export default function SellerMessages() {
             if (matched) return matched.id
           }
           if (prev && mapped.some((c) => c.id === prev)) return prev
-          return mapped[0]?.id ?? null
+          return sortedInitial[0]?.id ?? null
         })
       } catch (err) {
         if (!background) {
@@ -241,7 +166,13 @@ export default function SellerMessages() {
     loadConversations()
   }, [loadConversations])
 
-  const active = conversations.find((c) => c.id === activeId) || null
+  const sortedConversations = useMemo(
+    () => [...conversations].sort((a, b) => (b.updatedTs || 0) - (a.updatedTs || 0)),
+    [conversations],
+  )
+
+  const active =
+    sortedConversations.find((c) => c.id === activeId) ?? sortedConversations[0] ?? null
 
   const loadThread = useCallback(
     async (orderId, { background = false } = {}) => {
@@ -252,28 +183,43 @@ export default function SellerMessages() {
       }
       try {
         const res = await getOrderMessages(orderId)
-        const rawMessages = Array.isArray(res?.data) ? res.data : []
+        const rawMessages = Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res)
+            ? res
+            : []
         const formatted = rawMessages.map((msg) => ({
           id: msg.id,
           from:
-            (user?.id && msg.senderId === user.id) ||
-            msg.sender?.role === 'SELLER'
-              ? 'seller'
-              : 'buyer',
+            user?.id && msg.senderId
+              ? msg.senderId === user.id
+                ? 'seller'
+                : 'buyer'
+              : msg.sender?.role === 'SELLER'
+                ? 'seller'
+                : 'buyer',
           text: msg.message,
           time: formatMessageTime(msg.createdAt),
+          createdAt: msg.createdAt,
         }))
 
         setConversations((items) =>
           items.map((item) => {
             if (item.id !== orderId) return item
             const lastMsg = formatted[formatted.length - 1]
+            const latestTs = lastMsg?.createdAt
+              ? new Date(lastMsg.createdAt).getTime() || 0
+              : 0
             return {
               ...item,
               messages: formatted,
               messagesLoaded: true,
-              last: lastMsg ? lastMsg.text : item.last,
-              time: lastMsg?.time || item.time,
+              last: lastMsg ? lastMsg.text : 'Start a conversation',
+              time: lastMsg ? lastMsg.time : '',
+              updatedTs:
+                latestTs > 0
+                  ? Math.max(item.updatedTs || 0, latestTs)
+                  : item.updatedTs,
             }
           }),
         )
@@ -291,55 +237,44 @@ export default function SellerMessages() {
   )
 
   useEffect(() => {
-    if (activeId) {
-      loadThread(activeId)
+    if (active?.id) {
+      loadThread(active.id)
     }
-  }, [activeId, loadThread])
+  }, [active?.id, loadThread])
 
   const syncMessages = useCallback(() => {
     loadConversations({ silent: true, background: true })
-    if (activeId) {
-      loadThread(activeId, { background: true })
+    if (active?.id) {
+      loadThread(active.id, { background: true })
     }
-  }, [loadConversations, loadThread, activeId])
+  }, [loadConversations, loadThread, active?.id])
 
   useLiveSync(syncMessages, {
     topics: ['messages', 'orders'],
     intervalMs: 5000,
   })
 
-  const visible = useMemo(
-    () =>
-      conversations.filter((conversation) => {
-        const textMatch = `${conversation.name} ${conversation.product} ${conversation.last} ${conversation.orderId}`
-          .toLowerCase()
-          .includes(query.toLowerCase())
-        const filterMatch =
-          filter === 'Unread'
-            ? conversation.unread
-            : filter === 'Active Orders'
-              ? ACTIVE_ORDER_STATUSES.has(conversation.orderStatus)
-              : true
-        return textMatch && filterMatch
-      }),
-    [conversations, filter, query],
-  )
+  const list = useMemo(() => {
+    const q = query.toLowerCase()
+    if (!q) return sortedConversations
+    return sortedConversations.filter((c) =>
+      `${c.displayName} ${c.buyerName} ${c.orderId || ''} ${c.product} ${c.last}`
+        .toLowerCase()
+        .includes(q),
+    )
+  }, [sortedConversations, query])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [activeId, active?.messages?.length])
+  }, [active?.id, active?.messages?.length])
 
   function chooseConversation(id) {
     setActiveId(id)
     setMobileChat(true)
-    setOrderOpen(false)
-    setConversations((items) =>
-      items.map((item) => (item.id === id ? { ...item, unread: false } : item)),
-    )
   }
 
-  async function sendMessage(event) {
-    event?.preventDefault()
+  async function sendMessage(e) {
+    e.preventDefault()
     const text = draft.trim()
     if (!text || !active || sending) return
 
@@ -348,12 +283,14 @@ export default function SellerMessages() {
     try {
       const res = await createOrderMessage(active.realOrderId, text)
       const created = res?.data || res
-      const time = formatMessageTime(created?.createdAt || new Date())
+      const createdAt = created?.createdAt || new Date().toISOString()
+      const time = formatMessageTime(createdAt)
       const msgObj = {
         id: created?.id || `${Date.now()}`,
         from: 'seller',
         text: created?.message || text,
         time,
+        createdAt,
       }
 
       setConversations((items) =>
@@ -363,6 +300,7 @@ export default function SellerMessages() {
                 ...item,
                 last: msgObj.text,
                 time: msgObj.time || item.time,
+                updatedTs: Math.max(item.updatedTs || 0, Date.now()),
                 messages: [...item.messages, msgObj],
                 messagesLoaded: true,
               }
@@ -381,311 +319,253 @@ export default function SellerMessages() {
   }
 
   return (
-    <main className="seller-messages">
-      <div className={`sm-dashboard ${mobileChat ? 'mobile-chat-open' : ''}`}>
-        <aside
-          className="sm-panel sm-conversation-panel"
+    <main className="seller-messages p-4 sm:p-6">
+      <div className="sm-shell flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border shadow-sm md:flex-row">
+        {/* Conversation list */}
+        <section
           aria-label="Conversations"
+          className={`${
+            mobileChat && active ? 'hidden md:flex' : 'flex'
+          } sm-sidebar min-h-0 w-full flex-shrink-0 flex-col border-b md:w-[320px] md:border-b-0 md:border-r lg:w-[330px]`}
         >
-          <div className="sm-convo-heading">
-            <h1>Order Messages</h1>
-            <span className="sm-unread-count">{conversations.length} orders</span>
-            <button
-              type="button"
-              className="sm-refresh-btn"
-              onClick={() => loadConversations({ silent: true })}
-              disabled={loadingOrders}
+          <div className="sm-divider-bottom flex items-center justify-between p-4">
+            <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              Messages
+            </h1>
+            <Link
+              to={`${basePrefix}/orders`}
+              className="sm-link text-xs font-semibold"
             >
-              Refresh
-            </button>
+              View orders
+            </Link>
           </div>
-          <label className="sm-search">
-            <Icon name="search" size={16} />
-            <input
-              aria-label="Search conversations"
-              placeholder="Search buyers or orders..."
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+
+          <div className="px-3 pb-2 pt-3">
+            <div className="relative">
+              <Icon
+                name="search"
+                className="pointer-events-none absolute inset-y-0 left-3 my-auto h-4 w-4 text-slate-400 dark:text-slate-500"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search chats..."
+                aria-label="Search conversations"
+                className="sm-input w-full rounded-lg border py-2 pl-9 pr-3 text-xs focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="sm-safe-banner mx-3 my-1.5 flex items-start gap-2 rounded-xl border p-2.5">
+            <Icon
+              name="shield"
+              className="sm-safe-icon mt-0.5 h-4 w-4 shrink-0"
             />
-          </label>
-          <div
-            className="sm-filters"
-            role="group"
-            aria-label="Filter conversations"
-          >
-            {['All Messages', 'Active Orders'].map((label) => (
-              <button
-                key={label}
-                type="button"
-                className={filter === label ? 'selected' : ''}
-                onClick={() => setFilter(label)}
-              >
-                {label}
-              </button>
-            ))}
+            <div className="text-[11px] leading-tight text-slate-600 dark:text-slate-300">
+              <strong className="font-semibold text-slate-800 dark:text-slate-100">
+                Campus Safe Exchange:
+              </strong>{' '}
+              Designated meetup benches: Tech Lobby &amp; Library Plaza.
+            </div>
           </div>
-          <div className="sm-convo-list">
+
+          <div className="flex-1 space-y-1 overflow-y-auto px-2 py-1">
             {loadingOrders ? (
               <div className="p-2">
                 <SkeletonMessages />
               </div>
-            ) : visible.length ? (
-              visible.map((conversation) => (
-                <button
-                  key={conversation.id}
-                  type="button"
-                  className={`sm-conversation ${
-                    activeId === conversation.id ? 'active' : ''
-                  }`}
-                  onClick={() => chooseConversation(conversation.id)}
-                >
-                  <Avatar person={conversation} />
-                  <span className="sm-convo-copy">
-                    <span className="sm-convo-name">{conversation.name}</span>
-                    <span className="sm-convo-preview">
-                      {conversation.last}
-                    </span>
-                    {conversation.orderId && (
-                      <span className="sm-order-id">
-                        #{conversation.orderId} ·{' '}
-                        {statusLabel(conversation.orderStatus)}
-                      </span>
-                    )}
-                  </span>
-                  <span className="sm-convo-meta">
-                    <time>{conversation.time}</time>
-                    {conversation.unread && <i className="sm-dot" />}
-                  </span>
-                </button>
-              ))
-            ) : (
-              <div className="sm-empty">
+            ) : list.length === 0 ? (
+              <p className="p-4 text-center text-xs text-slate-500 dark:text-slate-400">
                 {conversations.length === 0
-                  ? 'No store orders yet. Buyer order threads will appear here.'
-                  : 'No conversations match your search.'}
-              </div>
+                  ? 'No order conversations yet.'
+                  : 'No chats match.'}
+              </p>
+            ) : (
+              list.map((c) => {
+                const isActive = c.id === active?.id
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => chooseConversation(c.id)}
+                    className={`sm-convo-item ${
+                      isActive ? 'is-active' : ''
+                    } w-full rounded-xl border p-3 text-left transition-all`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div
+                        className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                          isActive
+                            ? 'sm-avatar-active shadow-sm'
+                            : 'sm-avatar-idle'
+                        }`}
+                      >
+                        {c.initials}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-0.5 flex items-center justify-between gap-2">
+                          <h2 className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+                            {c.displayName}
+                          </h2>
+                          <span
+                            className={`shrink-0 text-[10px] font-medium ${
+                              isActive
+                                ? 'sm-time-active'
+                                : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {c.time}
+                          </span>
+                        </div>
+                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {c.last}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                )
+              })
             )}
           </div>
-        </aside>
+        </section>
 
+        {/* Thread */}
         <section
-          className="sm-panel sm-chat-panel"
           aria-label="Conversation with buyer"
+          className={`${
+            mobileChat && active ? 'flex' : 'hidden md:flex'
+          } sm-thread-surface min-h-0 min-w-0 flex-1 flex-col`}
         >
           {active ? (
             <>
-              <header className="sm-chat-header">
-                <button
-                  className="sm-back mobile-only"
-                  type="button"
-                  aria-label="Back to conversations"
-                  onClick={() => setMobileChat(false)}
-                >
-                  <Icon name="back" />
-                </button>
-                <Avatar person={active} />
-                <div className="sm-contact">
-                  <strong>
-                    {active.name}
-                    <span className="sm-student-badge">Buyer</span>
-                  </strong>
-                  <span>Order #{active.orderId} communication thread</span>
-                </div>
-                {active.orderId && (
+              <div className="sm-header-surface flex items-center justify-between gap-3 border-b px-4 py-3.5 md:px-5">
+                <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"
-                    className="sm-view-order"
-                    onClick={() =>
-                      navigate(`${basePrefix}/orders?orderId=${encodeURIComponent(active.realOrderId)}`)
-                    }
+                    aria-label="Back to conversations"
+                    onClick={() => setMobileChat(false)}
+                    className="rounded-lg p-1.5 text-slate-600 dark:text-slate-300 md:hidden"
                   >
-                    View order <span>→</span>
+                    <Icon name="arrowLeft" className="h-4 w-4" />
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="sm-order-mobile mobile-only"
-                  onClick={() => setOrderOpen(true)}
-                  aria-label="Open order details"
+                  <div className="sm-avatar-active flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold shadow-sm">
+                    {active.initials}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-bold leading-none text-slate-900 dark:text-slate-100">
+                        {active.displayName}
+                      </span>
+                      <span className="sm-badge shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                        Buyer
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      Campus order chat
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to={`${basePrefix}/orders?orderId=${encodeURIComponent(active.realOrderId)}`}
+                  className="sm-link flex shrink-0 items-center gap-1 text-xs font-semibold"
                 >
-                  <Icon name="order" />
-                </button>
-              </header>
-
-              <div className="sm-order-banner">
-                <span className="sm-order-icon">
-                  <Icon name="order" size={18} />
-                </span>
-                <span className="sm-order-summary">
-                  <strong>
-                    Order #{active.orderId}{' '}
-                    <span className="sm-status-badge">
-                      {statusLabel(active.orderStatus)}
-                    </span>
-                  </strong>
-                  <small>{active.product}</small>
-                </span>
-                <span className="sm-banner-total">
-                  <small>Total</small>
-                  <strong>{money(active.subtotal + active.deliveryFee)}</strong>
-                </span>
+                  View order
+                  <Icon name="chevronDown" className="h-3.5 w-3.5 -rotate-90" />
+                </Link>
               </div>
 
               {error && (
-                <div className="mx-3 mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                <div className="sm-error-banner mx-4 mt-3 rounded-lg border px-3 py-2 text-xs">
                   {error}
                 </div>
               )}
 
-              <div className="sm-message-list" aria-live="polite">
+              <div
+                className="flex-1 space-y-4 overflow-y-auto p-5 text-xs"
+                aria-live="polite"
+              >
+                <div className="flex justify-center">
+                  <span className="sm-system-pill rounded-full border px-3 py-1 text-[10px] font-medium">
+                    Order #{active.orderId || active.realOrderId} ·{' '}
+                    {statusLabel(active.orderStatus)}
+                  </span>
+                </div>
+
                 {loadingThread && !active.messagesLoaded ? (
                   <SkeletonMessages />
-                ) : active.messages.length === 0 ? (
-                  <div className="sm-empty">
-                    No messages on this order yet. Send a message below to
-                    coordinate pickup or delivery.
-                  </div>
                 ) : (
-                  active.messages.map((message, index) => (
-                    <div
-                      key={message.id || `${message.time}-${index}`}
-                      className={`sm-message-row ${
-                        message.from === 'seller' ? 'outgoing' : ''
-                      }`}
-                    >
-                      {message.from !== 'seller' && (
-                        <Avatar person={active} small />
-                      )}
-                      <div className="sm-message-content">
-                        <div className="sm-bubble">{message.text}</div>
-                        <div className="sm-message-time">{message.time}</div>
+                  active.messages.map((m, index) =>
+                    m.from === 'seller' ? (
+                      <div
+                        key={m.id || `${m.time}-${index}`}
+                        className="ml-auto flex max-w-[80%] items-end justify-end gap-2"
+                      >
+                        <div className="flex flex-col items-end">
+                          <div className="sm-bubble-out break-words rounded-2xl rounded-br-sm p-3.5 leading-relaxed shadow-sm">
+                            {m.text}
+                          </div>
+                          <span className="mr-1 mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+                            {m.time}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    ) : (
+                      <div
+                        key={m.id || `${m.time}-${index}`}
+                        className="flex max-w-[80%] items-end gap-2"
+                      >
+                        <div className="sm-avatar-active flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-bold">
+                          {active.initials}
+                        </div>
+                        <div>
+                          <div className="sm-bubble-in break-words rounded-2xl rounded-bl-sm border p-3.5 leading-relaxed shadow-sm">
+                            {m.text}
+                          </div>
+                          <span className="ml-1 mt-1 block text-[10px] text-slate-400 dark:text-slate-500">
+                            {m.time}
+                          </span>
+                        </div>
+                      </div>
+                    ),
+                  )
                 )}
                 <div ref={endRef} />
               </div>
 
-              <form className="sm-composer" onSubmit={sendMessage}>
-                <textarea
-                  aria-label="Type a message"
-                  placeholder="Reply to buyer..."
+              <form
+                onSubmit={sendMessage}
+                className="sm-header-surface flex items-center gap-2 border-t p-3"
+              >
+                <input
+                  id="seller-chat-input"
                   value={draft}
-                  rows={1}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder={`Message ${active.displayName}...`}
+                  aria-label={`Message ${active.displayName}`}
                   disabled={sending}
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault()
-                      sendMessage(event)
-                    }
-                  }}
+                  className="sm-input flex-1 rounded-full border px-4 py-2.5 text-xs focus:outline-none disabled:opacity-60"
                 />
                 <button
                   type="submit"
-                  className="sm-send"
-                  disabled={!draft.trim() || sending}
-                  aria-label="Send message"
+                  aria-label="Send Message"
+                  disabled={sending || !draft.trim()}
+                  className="sm-send-btn flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full shadow-sm active:scale-95"
                 >
-                  <Icon name="send" size={19} />
+                  <Icon name="send" className="h-4 w-4" fill />
                 </button>
               </form>
             </>
           ) : (
-            <div className="sm-no-order">
+            <div className="flex flex-1 items-center justify-center p-8 text-xs text-slate-500 dark:text-slate-400">
               {loadingOrders
-                ? 'Loading store order conversations…'
+                ? 'Loading order conversations...'
                 : error
                   ? error
-                  : 'Select an order conversation to get started.'}
+                  : 'Select a conversation to view buyer messages.'}
             </div>
           )}
         </section>
-
-        <aside
-          className={`sm-panel sm-order-panel ${
-            orderOpen ? 'order-mobile-open' : ''
-          }`}
-          aria-label="Order details"
-        >
-          {active?.orderId ? (
-            <>
-              <div className="sm-order-panel-heading">
-                <div>
-                  <small>ORDER DETAILS</small>
-                  <strong>#{active.orderId}</strong>
-                </div>
-                <span className="sm-status-badge">
-                  {statusLabel(active.orderStatus)}
-                </span>
-                <button
-                  type="button"
-                  className="sm-close-order mobile-only"
-                  aria-label="Close order details"
-                  onClick={() => setOrderOpen(false)}
-                >
-                  <Icon name="close" />
-                </button>
-              </div>
-              <div className="sm-divider" />
-              <div className="sm-section-label">Buyer Information</div>
-              <div className="sm-seller">
-                <Avatar person={active} />
-                <div>
-                  <strong>{active.name}</strong>
-                  <small>Order customer</small>
-                </div>
-              </div>
-              <div className="sm-divider" />
-              <div className="sm-items-title">
-                Items ({active.items.length})
-              </div>
-              <div className="sm-items">
-                {active.items.map((item, idx) => (
-                  <div className="sm-item" key={`${item.name}-${idx}`}>
-                    <span>
-                      <strong>{item.name}</strong>
-                      <small>{item.detail}</small>
-                    </span>
-                    <b>{money(item.price * (item.quantity || 1))}</b>
-                  </div>
-                ))}
-              </div>
-              <div className="sm-divider" />
-              <div className="sm-price-row">
-                <span>Order total</span>
-                <span>{money(active.subtotal)}</span>
-              </div>
-              <div className="sm-total-row">
-                <strong>Total</strong>
-                <strong>{money(active.subtotal + active.deliveryFee)}</strong>
-              </div>
-              <div className="sm-divider" />
-              <div className="sm-delivery">
-                <span className="sm-location-pin">
-                  <Icon name="order" size={16} />
-                </span>
-                <div>
-                  <strong>{active.delivery}</strong>
-                  <small>{active.location}</small>
-                </div>
-              </div>
-              <button
-                className="sm-open-order"
-                type="button"
-                onClick={() =>
-                  navigate(`${basePrefix}/orders?orderId=${encodeURIComponent(active.realOrderId)}`)
-                }
-              >
-                <Icon name="order" size={15} /> Manage in Orders
-              </button>
-            </>
-          ) : (
-            <div className="sm-no-order">
-              Select an order to view fulfillment details.
-            </div>
-          )}
-        </aside>
       </div>
     </main>
   )

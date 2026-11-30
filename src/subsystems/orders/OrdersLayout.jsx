@@ -16,18 +16,10 @@ import { useAuth } from '../../hooks/useAuth'
 import { destinationFor as sellerDestinationFor } from '../auth/utils/sellerRedirect.js'
 import useIsMobile from '../../hooks/useIsMobile.js'
 import useLiveSync from '../../hooks/useLiveSync.js'
-import { getMyOrders } from './api.js'
+import { getNotifications } from './api.js'
 import darkLogoImage from '../auth/assets/bizzyqcu-logo.png'
 
 const logo = '/logo-clear.png'
-
-const BUYER_CATEGORIES = [
-  { label: 'All Categories', to: '/marketplace' },
-  { label: 'Food & Beverages', to: '/marketplace?category=Food%20%26%20Beverages' },
-  { label: 'Apparel & Uniforms', to: '/marketplace?category=Apparel%20%26%20Uniforms' },
-  { label: 'Academic & Stationery', to: '/marketplace?category=Academic%20%26%20Stationery' },
-  { label: 'Tech & Accessories', to: '/marketplace?category=Tech%20%26%20Accessories' },
-]
 
 const READ_NOTIFS_KEY = 'bizzyqcu_buyer_notifs_read_v1'
 
@@ -48,12 +40,12 @@ export default function OrdersLayout() {
   const { count } = useCart()
   useTheme()
   const mobile = useIsMobile()
-  const { open: chatOpen } = useMessages()
+  const { open: chatOpen, setOpen: setChatOpen } = useMessages()
   const covered = /^\/(cart|messages)/.test(pathname)
   const fullScreen = /^\/(stores\/|cart|checkout|payment|orders\/|messages)/.test(pathname)
+  const onMessagesPage = /^\/messages(\/|$)/.test(pathname)
 
   const [menuOpen, setMenuOpen] = useState(false)
-  const [categoriesOpen, setCategoriesOpen] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [navSearch, setNavSearch] = useState(() => searchParams.get('search') || '')
   const [unreadCount, setUnreadCount] = useState(0)
@@ -66,7 +58,6 @@ export default function OrdersLayout() {
 
   useEffect(() => {
     setMenuOpen(false)
-    setCategoriesOpen(false)
   }, [pathname, urlSearch])
 
   const computeUnread = useCallback(async () => {
@@ -75,12 +66,8 @@ export default function OrdersLayout() {
       return
     }
     try {
-      const readRaw = localStorage.getItem(READ_NOTIFS_KEY)
-      const readIds = new Set(readRaw ? JSON.parse(readRaw) : [])
-      const res = await getMyOrders()
-      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
-      const unread = list.filter((o) => !readIds.has(`${o.id}:${o.orderStatus}`)).length
-      setUnreadCount(unread)
+      const res = await getNotifications({ limit: 1 })
+      setUnreadCount(Number(res?.unreadCount ?? 0))
     } catch {
       // keep existing count on transient fetch error
     }
@@ -94,7 +81,7 @@ export default function OrdersLayout() {
   }, [computeUnread, pathname])
 
   useLiveSync(computeUnread, {
-    topics: ['orders'],
+    topics: ['orders', 'messages'],
     intervalMs: 6000,
     enabled: isAuthenticated && !isAdmin,
   })
@@ -127,6 +114,10 @@ export default function OrdersLayout() {
   useEffect(() => {
     if (mobile && isAuthenticated && chatOpen && pathname !== '/messages') navigate('/messages')
   }, [mobile, isAuthenticated, chatOpen, pathname, navigate])
+
+  useEffect(() => {
+    if (!mobile && onMessagesPage && chatOpen) setChatOpen(false)
+  }, [mobile, onMessagesPage, chatOpen, setChatOpen])
 
   // Wait for auth check so seller accounts never flash buyer marketplace routes.
   if (authLoading) {
@@ -339,43 +330,6 @@ export default function OrdersLayout() {
             <nav aria-label="Marketplace navigation" className="flex items-center gap-5 lg:gap-6 text-xs font-bold uppercase tracking-wider">
               <NavLink to="/marketplace" end className={navClass}>Marketplace</NavLink>
               <NavLink to="/stores" className={navClass}>Sellers</NavLink>
-
-              <div className="relative">
-                <button
-                  type="button"
-                  data-popover-trigger
-                  aria-haspopup="menu"
-                  aria-expanded={categoriesOpen}
-                  onClick={() => setCategoriesOpen((o) => !o)}
-                  className="inline-flex items-center gap-1 pb-1 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-200 transition-colors hover:text-[#0284C7] dark:hover:text-amber-300"
-                >
-                  <span>Categories</span>
-                  <Icon name={categoriesOpen ? 'chevronUp' : 'chevronDown'} className="h-3.5 w-3.5" />
-                </button>
-                <Popover
-                  open={categoriesOpen}
-                  onClose={() => setCategoriesOpen(false)}
-                  className="left-0 z-50 mt-2 w-56 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 shadow-xl"
-                >
-                  <div role="menu" aria-label="Product categories">
-                    {BUYER_CATEGORIES.map((cat) => (
-                      <button
-                        key={cat.label}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setCategoriesOpen(false)
-                          navigate(cat.to)
-                        }}
-                        className="w-full rounded-xl px-3 py-2 text-left text-xs font-semibold normal-case tracking-normal text-slate-700 dark:text-slate-200 transition hover:bg-sky-50 dark:hover:bg-slate-800 hover:text-[#0284C7] dark:hover:text-amber-300"
-                      >
-                        {cat.label}
-                      </button>
-                    ))}
-                  </div>
-                </Popover>
-              </div>
-
               {isAuthenticated && <NavLink to="/orders" className={navClass}>Orders</NavLink>}
               <NavLink to="/marketplace/support" className={navClass}>Support</NavLink>
               {isAdmin && (
@@ -405,12 +359,13 @@ export default function OrdersLayout() {
               )}
             </form>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-2.5">
               {isAuthenticated ? (
                 <>
                   <button
                     type="button"
                     aria-label="Messages"
+                    title="Messages"
                     onClick={() => navigate('/messages')}
                     className={`rounded-full p-2 transition hover:bg-slate-100 dark:hover:bg-slate-800 ${
                       pathname.startsWith('/messages')
@@ -418,12 +373,13 @@ export default function OrdersLayout() {
                         : 'text-slate-500 dark:text-slate-300'
                     }`}
                   >
-                    <Icon name="chat" className="h-4.5 w-4.5" strokeWidth={1.8} />
+                    <Icon name="chat" className="h-5 w-5" strokeWidth={1.8} />
                   </button>
 
                   <button
                     type="button"
                     aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+                    title="Notifications"
                     onClick={() => navigate('/notifications')}
                     className={`relative rounded-full p-2 transition hover:bg-slate-100 dark:hover:bg-slate-800 ${
                       pathname.startsWith('/notifications')
@@ -431,9 +387,9 @@ export default function OrdersLayout() {
                         : 'text-slate-500 dark:text-slate-300'
                     }`}
                   >
-                    <Icon name="bell" className="h-4.5 w-4.5" strokeWidth={1.8} />
+                    <Icon name="bell" className="h-5 w-5" strokeWidth={1.8} />
                     {unreadCount > 0 && (
-                      <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-white dark:ring-slate-900">
+                      <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-white dark:ring-slate-900">
                         {unreadCount > 9 ? '9+' : unreadCount}
                       </span>
                     )}
@@ -491,7 +447,7 @@ export default function OrdersLayout() {
       </main>
 
       {mobile && !fullScreen && isAuthenticated && <MobileTabBar unread={unreadCount} />}
-      {!mobile && isAuthenticated && <MessageWidget />}
+      {!mobile && isAuthenticated && !onMessagesPage && <MessageWidget />}
     </div>
   )
 }

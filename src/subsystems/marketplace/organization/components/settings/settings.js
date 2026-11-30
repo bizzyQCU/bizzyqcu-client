@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { toast } from '../../../../../components/toast';
+import { useAuth } from '../../../../../hooks/useAuth';
+import { emitLiveSync } from '../../../../../lib/liveSync.js';
 import { useSellerBrand } from '../../../shared/SellerBrandContext.jsx';
 import {
   getSettingsData,
@@ -7,6 +9,7 @@ import {
   updateSettingField,
   updatePassword,
   uploadLogo,
+  uploadFile,
   getErrorMessage,
 } from '../../../api';
 
@@ -21,9 +24,12 @@ const DEFAULT_COOLDOWNS = {
   password: 0,
 };
 
-const getStoredCooldowns = () => {
+const cooldownStorageKey = (userId) =>
+  `bizzy_settings_field_cooldowns_${userId || 'anon'}`;
+
+const getStoredCooldowns = (userId) => {
   try {
-    const saved = localStorage.getItem('bizzy_settings_field_cooldowns');
+    const saved = localStorage.getItem(cooldownStorageKey(userId));
     if (!saved) return { ...DEFAULT_COOLDOWNS };
     const parsed = JSON.parse(saved);
     const now = Date.now();
@@ -54,6 +60,8 @@ const calculateInitialTimeLefts = (cds) => {
 };
 
 export function useAccountSettings() {
+  const { user } = useAuth();
+  const userId = user?.id || null;
   const brand = useSellerBrand();
   const [isVerifying, setIsVerifying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -61,10 +69,10 @@ export function useAccountSettings() {
   const [statusMessage, setStatusMessage] = useState('');
   const [modalError, setModalError] = useState('');
 
-  // Per-field cooldown state (persisted in localStorage)
-  const [cooldowns, setCooldowns] = useState(getStoredCooldowns);
+  // Per-field cooldown state (persisted in localStorage, scoped by userId)
+  const [cooldowns, setCooldowns] = useState(() => getStoredCooldowns(userId));
   const [timeLefts, setTimeLefts] = useState(() =>
-    calculateInitialTimeLefts(getStoredCooldowns())
+    calculateInitialTimeLefts(getStoredCooldowns(userId))
   );
 
   // Form States - cleanly initialized without mock data
@@ -73,6 +81,11 @@ export function useAccountSettings() {
     location: '',
     bio: '',
   });
+  const [storeStatus, setStoreStatus] = useState({
+    approvalStatus: null,
+    rejectionReason: null,
+  });
+  const [isStoreOpen, setIsStoreOpen] = useState(true);
 
   const [credentials, setCredentials] = useState({
     email: '',
@@ -88,6 +101,13 @@ export function useAccountSettings() {
   const [activeModal, setActiveModal] = useState(null);
   const [modalInput, setModalInput] = useState('');
   const [avatarPreview, setAvatarPreview] = useState(null);
+  const [bannerPreview, setBannerPreview] = useState(null);
+
+  useEffect(() => {
+    const next = getStoredCooldowns(userId);
+    setCooldowns(next);
+    setTimeLefts(calculateInitialTimeLefts(next));
+  }, [userId]);
 
   // Per-Field Cooldown Timer Interval Effect
   useEffect(() => {
@@ -132,12 +152,20 @@ export function useAccountSettings() {
         const realEmail = settingsData.credentials.email;
         const realContact = settingsData.credentials.contact;
         const realLogo = settingsData.avatarPreview;
+        const realBanner = settingsData.bannerPreview;
+        const realStoreStatus = settingsData.storeStatus || {};
 
         setOrgInfo({
           name: realName,
           location: realLocation,
           bio: realBio,
         });
+
+        setStoreStatus({
+          approvalStatus: realStoreStatus.approvalStatus || null,
+          rejectionReason: realStoreStatus.rejectionReason || null,
+        });
+        setIsStoreOpen(realStoreStatus.isOpen !== false);
 
         setCredentials({
           email: realEmail,
@@ -146,6 +174,9 @@ export function useAccountSettings() {
 
         if (realLogo) {
           setAvatarPreview(realLogo);
+        }
+        if (realBanner) {
+          setBannerPreview(realBanner);
         }
 
         // Synchronize server-side cooldown timestamps if returned
@@ -165,7 +196,7 @@ export function useAccountSettings() {
             setCooldowns((prev) => {
               const merged = { ...prev, ...serverCooldowns };
               try {
-                localStorage.setItem('bizzy_settings_field_cooldowns', JSON.stringify(merged));
+                localStorage.setItem(cooldownStorageKey(userId), JSON.stringify(merged));
               } catch (e) {
                 console.error('Failed to save cooldowns:', e);
               }
@@ -210,7 +241,7 @@ export function useAccountSettings() {
     setCooldowns((prev) => {
       const updated = { ...prev, [field]: end };
       try {
-        localStorage.setItem('bizzy_settings_field_cooldowns', JSON.stringify(updated));
+        localStorage.setItem(cooldownStorageKey(userId), JSON.stringify(updated));
       } catch (e) {
         console.error('Failed to save field cooldowns:', e);
       }
@@ -395,6 +426,10 @@ export function useAccountSettings() {
       if (uploadedUrl) {
         await updateStoreSettings({ logoUrl: uploadedUrl });
         setAvatarPreview(uploadedUrl);
+        if (storeStatus.approvalStatus === 'REJECTED') {
+          setStoreStatus({ approvalStatus: 'PENDING', rejectionReason: null });
+        }
+        emitLiveSync('products', { reason: 'store_logo_updated' });
         setStatusMessage(brand.logoUploadedMsg);
         toast.success(brand.logoUploadedToast);
       }
@@ -403,6 +438,62 @@ export function useAccountSettings() {
       const msg = getErrorMessage(err);
       setErrorMessage(msg);
       toast.error(`Logo upload failed: ${msg}`);
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  // Upload Store Banner Handler
+  const handleBannerChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const localPreview = URL.createObjectURL(file);
+    setBannerPreview(localPreview);
+    setIsVerifying(true);
+    setErrorMessage('');
+    setStatusMessage('');
+
+    try {
+      const uploadRes = await uploadFile(file, 'stores/banners');
+      const uploadedUrl = uploadRes?.url;
+      if (uploadedUrl) {
+        await updateStoreSettings({ bannerUrl: uploadedUrl });
+        setBannerPreview(uploadedUrl);
+        if (storeStatus.approvalStatus === 'REJECTED') {
+          setStoreStatus({ approvalStatus: 'PENDING', rejectionReason: null });
+        }
+        emitLiveSync('products', { reason: 'store_banner_updated' });
+        setStatusMessage('Store banner uploaded successfully.');
+        toast.success('Store banner updated.');
+      }
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setErrorMessage(msg);
+      toast.error(`Banner upload failed: ${msg}`);
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  // Toggle Store Open / Closed Status
+  const handleToggleStoreOpen = async () => {
+    const nextOpen = !isStoreOpen;
+    setIsVerifying(true);
+    setErrorMessage('');
+    try {
+      await updateStoreSettings({ isOpen: nextOpen });
+      setIsStoreOpen(nextOpen);
+      emitLiveSync('products', { reason: 'store_open_toggled', isOpen: nextOpen });
+      toast.success(
+        nextOpen
+          ? 'Your store is now Open and accepting orders.'
+          : 'Your store is temporarily Closed for new orders.'
+      );
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setIsVerifying(false);
     }
@@ -418,6 +509,8 @@ export function useAccountSettings() {
     timeLefts,
     formatTime,
     orgInfo,
+    storeStatus,
+    isStoreOpen,
     credentials,
     currentPassword,
     setCurrentPassword,
@@ -429,6 +522,7 @@ export function useAccountSettings() {
     modalInput,
     setModalInput,
     avatarPreview,
+    bannerPreview,
     strengthScore,
     passLength,
     passSymbol,
@@ -443,5 +537,7 @@ export function useAccountSettings() {
     handleCloseModal,
     handleConfirmChange,
     handleFileChange,
+    handleBannerChange,
+    handleToggleStoreOpen,
   };
 }

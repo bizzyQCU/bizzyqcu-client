@@ -4,8 +4,10 @@ import ProductArt from "./ProductArt.jsx";
 const GAP = 6;
 const EASE = "cubic-bezier(0.22,1,0.36,1)";
 
-export default function ProductGallery({ images, zoomable = true }) {
-  const [index, setIndex] = useState(0);
+export default function ProductGallery({ images, initialIndex = 0, zoomable = true }) {
+  const [index, setIndex] = useState(() =>
+    Math.min(Math.max(0, initialIndex), Math.max(0, images.length - 1))
+  );
   const [zoomed, setZoomed] = useState(false);
   const drag = useRef(null);
   const n = images.length;

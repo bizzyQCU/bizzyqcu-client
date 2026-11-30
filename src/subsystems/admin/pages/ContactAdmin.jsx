@@ -15,6 +15,7 @@ import {
   Pin,
   RefreshCw,
   Send,
+  ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "../../../hooks";
 import { useToast } from "../../../components/toast";
@@ -22,6 +23,7 @@ import Pagination from "../../../components/Pagination.jsx";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import { getCustomerComplaints, submitCustomerComplaint } from "../api";
+import { uploadMultipleFiles } from "../../marketplace/api";
 import { getMyOrders } from "../../orders/api";
 import { getErrorMessage } from "../../../lib/api-client";
 import { emitLiveSync } from "../../../lib/liveSync.js";
@@ -70,6 +72,7 @@ export default function ContactAdmin({ embedded = false }) {
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
   const [evidenceUrlsText, setEvidenceUrlsText] = useState("");
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -412,15 +415,47 @@ export default function ContactAdmin({ embedded = false }) {
 
                 <div className="space-y-1.5">
                   <label htmlFor="contact-evidence" className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center justify-between">
-                    <span>Evidence Image URLs (Optional)</span>
-                    <span className="text-slate-400 text-[11px] normal-case">One link per line</span>
+                    <span>Evidence Photos or URLs (Optional)</span>
+                    <span className="text-slate-400 text-[11px] normal-case">Upload images or paste links</span>
                   </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploadingEvidence || !isAuthenticated}
+                    onChange={async (e) => {
+                      const files = Array.from(e.target.files || []).slice(0, 5);
+                      if (!files.length) return;
+                      setUploadingEvidence(true);
+                      try {
+                        const uploaded = await uploadMultipleFiles(files, "complaints");
+                        const urls = (Array.isArray(uploaded) ? uploaded : [])
+                          .map((u) => (typeof u === "string" ? u : u?.url || u?.secure_url))
+                          .filter(Boolean);
+                        if (urls.length > 0) {
+                          setEvidenceUrlsText((prev) =>
+                            [prev.trim(), ...urls].filter(Boolean).join("\n")
+                          );
+                          toast.success(`Uploaded ${urls.length} evidence photo(s).`);
+                        }
+                      } catch (err) {
+                        toast.error(getErrorMessage(err, "Could not upload evidence photo(s)."));
+                      } finally {
+                        setUploadingEvidence(false);
+                        e.target.value = "";
+                      }
+                    }}
+                    className="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-sky-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#0369A1] hover:file:bg-sky-100"
+                  />
+                  {uploadingEvidence && (
+                    <p className="text-[11px] text-sky-600 dark:text-amber-300">Uploading evidence photos…</p>
+                  )}
                   <textarea
                     id="contact-evidence"
                     rows={2}
                     value={evidenceUrlsText}
                     onChange={(e) => setEvidenceUrlsText(e.target.value)}
-                    placeholder="Paste screenshot or photo URLs…"
+                    placeholder="Screenshot or photo URLs (one link per line)…"
                     className="w-full bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400 font-mono"
                   />
                 </div>

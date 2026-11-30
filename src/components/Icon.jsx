@@ -6,6 +6,7 @@ const paths = {
   chevronUp: "M5 15l7-7 7 7",
   arrowLeft: "M10 19l-7-7m0 0l7-7m-7 7h18",
   chevronLeft: "M15 19l-7-7 7-7",
+  chevronRight: "M9 5l7 7-7 7",
   check: "M5 13l4 4L19 7",
   clock: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z",
   bolt: "M13 10V3L4 14h7v7l9-11h-7z",

@@ -5,6 +5,8 @@ import {
   ORDER_STATUS_LABELS,
   PAYMENT_STATUS,
   PAYMENT_STATUS_LABELS,
+  REFUND_STATUS,
+  REFUND_STATUS_LABELS,
 } from '../src/lib/constants.js';
 import {
   canCancel,
@@ -32,11 +34,23 @@ describe('Order Integration Rules & Constants', () => {
       assert.strictEqual(ORDER_STATUS_LABELS.OUT_FOR_DELIVERY, 'Out for Delivery');
       assert.strictEqual(ORDER_STATUS_LABELS.COMPLETED, 'Completed');
       assert.strictEqual(ORDER_STATUS_LABELS.CANCELLED, 'Cancelled');
+      assert.strictEqual(ORDER_STATUS_LABELS.REJECTED, 'Rejected');
+      assert.strictEqual(ORDER_STATUS_LABELS.EXPIRED, 'Expired');
+      assert.strictEqual(ORDER_STATUS_LABELS.FAILED, 'Failed');
     });
 
     it('provides display labels for every server PaymentStatus', () => {
       for (const paymentStatus of Object.values(PAYMENT_STATUS)) {
         assert.ok(PAYMENT_STATUS_LABELS[paymentStatus], `Missing label for ${paymentStatus}`);
+      }
+      assert.strictEqual(PAYMENT_STATUS_LABELS.EXPIRED, 'Expired');
+      assert.strictEqual(PAYMENT_STATUS_LABELS.PARTIALLY_REFUNDED, 'Partially Refunded');
+      assert.strictEqual(PAYMENT_STATUS_LABELS.REFUNDED, 'Refunded');
+    });
+
+    it('provides display labels for every server RefundStatus', () => {
+      for (const refundStatus of Object.values(REFUND_STATUS)) {
+        assert.ok(REFUND_STATUS_LABELS[refundStatus], `Missing label for ${refundStatus}`);
       }
     });
   });
@@ -96,6 +110,20 @@ describe('Order Integration Rules & Constants', () => {
         canRequestRefund({ orderStatus: 'COMPLETED', refundRequested: true }),
         false
       );
+      assert.strictEqual(
+        canRequestRefund({
+          orderStatus: 'COMPLETED',
+          refundRequests: [{ id: 'r1', status: 'REQUESTED' }],
+        }),
+        false
+      );
+      assert.strictEqual(
+        canRequestRefund({
+          orderStatus: 'COMPLETED',
+          payment: { status: 'REFUNDED' },
+        }),
+        false
+      );
     });
   });
 
@@ -103,13 +131,32 @@ describe('Order Integration Rules & Constants', () => {
     const byId = (id) => categories.find((c) => c.id === id);
 
     it('groups canonical server statuses into the expected buyer tabs', () => {
-      assert.strictEqual(byId('topay').match({ rawStatus: 'PENDING_PAYMENT' }), true);
-      assert.strictEqual(byId('topay').match({ rawStatus: 'PENDING_CONFIRMATION' }), true);
+      assert.strictEqual(
+        byId('topay').match({ rawStatus: 'PENDING_PAYMENT', paymentStatusRaw: 'PENDING' }),
+        true
+      );
+      assert.strictEqual(
+        byId('topay').match({ rawStatus: 'FAILED', paymentStatusRaw: 'FAILED' }),
+        true
+      );
+      assert.strictEqual(
+        byId('topay').match({ rawStatus: 'PENDING_CONFIRMATION', paymentStatusRaw: 'PAID' }),
+        false
+      );
+      assert.strictEqual(
+        byId('preparing').match({ rawStatus: 'PENDING_CONFIRMATION', paymentStatusRaw: 'PAID' }),
+        true
+      );
       assert.strictEqual(byId('preparing').match({ rawStatus: 'PREPARING' }), true);
       assert.strictEqual(byId('delivery').match({ rawStatus: 'READY_FOR_PICKUP' }), true);
       assert.strictEqual(byId('delivery').match({ rawStatus: 'OUT_FOR_DELIVERY' }), true);
       assert.strictEqual(byId('completed').match({ rawStatus: 'COMPLETED' }), true);
       assert.strictEqual(byId('cancelled').match({ rawStatus: 'CANCELLED' }), true);
+      assert.strictEqual(byId('cancelled').match({ rawStatus: 'REJECTED' }), true);
+      assert.strictEqual(byId('cancelled').match({ rawStatus: 'EXPIRED' }), true);
+      assert.strictEqual(byId('return').match({ paymentStatusRaw: 'REFUNDED' }), true);
+      assert.strictEqual(byId('return').match({ paymentStatusRaw: 'PARTIALLY_REFUNDED' }), true);
+      assert.strictEqual(byId('return').match({ hasRefundRequest: true }), true);
     });
   });
 

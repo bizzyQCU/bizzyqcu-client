@@ -28,7 +28,7 @@ export default function PaymentPendingPage() {
         const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
         const found = targetOrderNumber
           ? list.find((o) => o.orderNumber === targetOrderNumber || o.id === targetOrderNumber)
-          : list[0];
+          : null;
         if (
           found &&
           (found.payment?.status === "PAID" ||

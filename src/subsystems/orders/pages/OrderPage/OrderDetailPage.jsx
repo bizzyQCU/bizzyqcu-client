@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import Icon from "../../../../components/Icon.jsx";
 import RatingModal from "../../components/OrderPage/RatingModal.jsx";
-import ConfirmDialog from "../../components/Dialogs/ConfirmDialog.jsx";
+import RefundRequestModal from "../../components/OrderPage/RefundRequestModal.jsx";
+import OrderReceiptModal from "../../components/OrderPage/OrderReceiptModal.jsx";
+import OrderReasonDialog, { BUYER_CANCEL_REASONS } from "../../components/Dialogs/OrderReasonDialog.jsx";
 import Lightbox from "../../components/MarketPage/Lightbox.jsx";
 import { SkeletonDetail } from "../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../components/EmptyState.jsx";
@@ -10,11 +12,11 @@ import { useToast } from "../../../../components/toast";
 import { useMessages } from "../../../../lib/MessageContext.jsx";
 import { useRatings } from "../../../../lib/RatingContext.jsx";
 import ProductArt, { galleryFor } from "../../components/MarketPage/ProductArt.jsx";
-import { canCancel, canReportIssue } from "../../../../lib/orderRules.js";
-import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../../../lib/constants.js";
+import { canCancel, canReportIssue, canRequestRefund } from "../../../../lib/orderRules.js";
+import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS, REFUND_STATUS_LABELS } from "../../../../lib/constants.js";
 import { emitLiveSync } from "../../../../lib/liveSync.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
-import { getOrderById, cancelOrder } from "../../api.js";
+import { getOrderById, cancelOrder, requestOrderRefund } from "../../api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 
 const RATED_STORAGE_KEY = "bizzyqcu_rated_orders_v1";
@@ -29,11 +31,76 @@ function readRatedMap() {
   }
 }
 
-function getTimelineSteps(orderStatus, deliveryMethod) {
-  if (orderStatus === "CANCELLED") {
+function formatDateTime(ts) {
+  if (!ts) return null;
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function getHeaderStatusPillClass(orderStatus) {
+  if (orderStatus === "COMPLETED") {
+    return "border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300";
+  }
+  if (orderStatus === "CANCELLED" || orderStatus === "REJECTED" || orderStatus === "FAILED") {
+    return "border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300";
+  }
+  if (orderStatus === "EXPIRED") {
+    return "border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300";
+  }
+  if (["PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"].includes(orderStatus)) {
+    return "border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300";
+  }
+  return "border-[#FFD444]/60 dark:border-amber-500/40 bg-[#FFD444]/20 dark:bg-amber-500/15 text-[#854D0E] dark:text-amber-300";
+}
+
+function getHeaderDotClass(orderStatus) {
+  if (orderStatus === "COMPLETED") return "bg-emerald-500";
+  if (orderStatus === "CANCELLED" || orderStatus === "REJECTED" || orderStatus === "FAILED") return "bg-rose-500";
+  if (orderStatus === "EXPIRED") return "bg-slate-500";
+  if (["PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"].includes(orderStatus)) return "bg-sky-500";
+  return "bg-[#EAB308] dark:bg-amber-400";
+}
+
+function getPaymentStatusTextClass(paymentStatus) {
+  if (paymentStatus === "PAID") return "text-emerald-600 dark:text-emerald-400";
+  if (paymentStatus === "REFUNDED" || paymentStatus === "PARTIALLY_REFUNDED") {
+    return "text-purple-600 dark:text-purple-400";
+  }
+  if (paymentStatus === "FAILED" || paymentStatus === "CANCELLED") {
+    return "text-rose-600 dark:text-rose-400";
+  }
+  if (paymentStatus === "EXPIRED") return "text-slate-500 dark:text-slate-400";
+  return "text-amber-600 dark:text-amber-400";
+}
+
+function getTimelineSteps(order) {
+  const orderStatus = order?.orderStatus;
+  const deliveryMethod = order?.deliveryMethod;
+  const history = Array.isArray(order?.statusHistory) ? order.statusHistory : [];
+  const historyTime = (statuses) => {
+    const match = history.find((h) => statuses.includes(h.toStatus));
+    return formatDateTime(match?.createdAt);
+  };
+
+  if (["CANCELLED", "REJECTED", "EXPIRED", "FAILED"].includes(orderStatus)) {
     return [
-      { label: "Order Placed", state: "done" },
-      { label: "Cancelled", state: "current" },
+      { label: "Order Placed", state: "done", timestamp: formatDateTime(order?.createdAt) },
+      {
+        label: ORDER_STATUS_LABELS[orderStatus] || orderStatus,
+        state: "current",
+        timestamp:
+          formatDateTime(order?.cancelledAt) ||
+          historyTime([orderStatus]) ||
+          formatDateTime(order?.updatedAt),
+      },
     ];
   }
 
@@ -41,10 +108,27 @@ function getTimelineSteps(orderStatus, deliveryMethod) {
   const initialLabel = orderStatus === "PENDING_PAYMENT" ? "Pending Payment" : "Pending Confirmation";
 
   const stages = [
-    { label: initialLabel },
-    { label: "Preparing" },
-    { label: fulfillmentLabel },
-    { label: "Completed" },
+    {
+      label: initialLabel,
+      timestamp:
+        historyTime(["PENDING_PAYMENT", "PENDING_CONFIRMATION"]) ||
+        formatDateTime(order?.confirmedAt || order?.createdAt),
+    },
+    {
+      label: "Preparing",
+      timestamp: formatDateTime(order?.preparingAt) || historyTime(["PREPARING"]),
+    },
+    {
+      label: fulfillmentLabel,
+      timestamp:
+        formatDateTime(
+          deliveryMethod === "ROOM_TO_ROOM" ? order?.outForDeliveryAt : order?.readyAt
+        ) || historyTime(["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"]),
+    },
+    {
+      label: "Completed",
+      timestamp: formatDateTime(order?.completedAt) || historyTime(["COMPLETED"]),
+    },
   ];
 
   const rankMap = {
@@ -60,6 +144,7 @@ function getTimelineSteps(orderStatus, deliveryMethod) {
 
   return stages.map((stage, idx) => ({
     label: stage.label,
+    timestamp: idx <= currentRank ? stage.timestamp : null,
     state: idx < currentRank ? "done" : idx === currentRank ? "current" : "todo",
   }));
 }
@@ -79,6 +164,9 @@ export default function OrderDetailPage() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState(null);
   const [showRating, setShowRating] = useState(false);
+  const [showRefundModal, setShowRefundModal] = useState(false);
+  const [submittingRefund, setSubmittingRefund] = useState(false);
+  const [showReceipt, setShowReceipt] = useState(false);
   const [zoom, setZoom] = useState(null);
 
   useEffect(() => {
@@ -122,18 +210,20 @@ export default function OrderDetailPage() {
     { topics: ["orders", "messages"], intervalMs: 5000 }
   );
 
-  const handleCancel = async () => {
+  const handleCancel = async (reason) => {
     setConfirmCancel(false);
     setCancelling(true);
     setCancelError(null);
     try {
-      const res = await cancelOrder(order.id);
+      const res = await cancelOrder(order.id, reason);
+      const updated = res.data || {};
       setOrder((prev) => ({
         ...prev,
-        orderStatus: res.data.orderStatus,
-        updatedAt: res.data.updatedAt,
+        ...updated,
+        orderStatus: updated.orderStatus || "CANCELLED",
+        updatedAt: updated.updatedAt || prev.updatedAt,
       }));
-      setStatus(ORDER_STATUS_LABELS[res.data.orderStatus] ?? res.data.orderStatus);
+      setStatus(ORDER_STATUS_LABELS[updated.orderStatus] ?? updated.orderStatus ?? "Cancelled");
       emitLiveSync("orders", { orderId: order.id, action: "cancelled" });
       emitLiveSync("products", { reason: "order_cancelled" });
       window.dispatchEvent(new Event("bizzyqcu:notifs-updated"));
@@ -144,6 +234,21 @@ export default function OrderDetailPage() {
       toast.error(msg);
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const handleRefundSubmit = async (payload) => {
+    setSubmittingRefund(true);
+    try {
+      await requestOrderRefund(order.id, payload);
+      setShowRefundModal(false);
+      await loadOrder({ silent: true, background: true });
+      emitLiveSync("orders", { orderId: order.id, action: "refund_requested" });
+      toast.success("Refund request submitted for seller & admin review.");
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to submit refund request."));
+    } finally {
+      setSubmittingRefund(false);
     }
   };
 
@@ -188,17 +293,37 @@ export default function OrderDetailPage() {
     0
   );
   const total = Number(order.totalAmount || subtotal);
+  const refundedAmount = Number(order.payment?.refundedAmount || 0);
   const canCancelOrder = canCancel(order);
-  const paymentStatusLabel = PAYMENT_STATUS_LABELS[order.payment?.status] || order.payment?.status || "Pending";
+  const paymentStatusRaw = order.payment?.status || "PENDING";
+  const paymentStatusLabel = PAYMENT_STATUS_LABELS[paymentStatusRaw] || paymentStatusRaw;
+  const paymentMethodLabel =
+    order.paymentMethod === "GCASH_PAYMONGO" ? "GCash (PayMongo)" : "Cash on Handover";
+  const paymentRef =
+    order.payment?.paymongoPaymentIntentId ||
+    order.payment?.paymongoCheckoutId ||
+    order.payment?.id;
+  const timelineSteps = getTimelineSteps(order);
+  const isTerminalNegative = ["CANCELLED", "REJECTED", "EXPIRED", "FAILED"].includes(order.orderStatus);
+  const cancelledByLabel =
+    order.cancelledByRole === "BUYER"
+      ? "Buyer"
+      : order.cancelledByRole === "SELLER"
+        ? "Seller"
+        : order.cancelledByRole === "ADMIN"
+          ? "Admin"
+          : "System";
 
   return (
     <div className="mx-auto max-w-[1440px]">
-      <ConfirmDialog
+      <OrderReasonDialog
         open={confirmCancel}
-        title="Cancel this order?"
-        message="The seller will be notified. Cancelled orders can't be restored."
+        title={`Cancel order #${order.orderNumber}?`}
+        subtitle="Select a cancellation reason. Reserved items will be returned to stock and the seller will be notified."
+        reasons={BUYER_CANCEL_REASONS}
         confirmLabel="Cancel order"
         tone="danger"
+        loading={cancelling}
         onCancel={() => setConfirmCancel(false)}
         onConfirm={handleCancel}
       />
@@ -216,15 +341,41 @@ export default function OrderDetailPage() {
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
             Order #{order.orderNumber}
           </h1>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FFD444]/60 dark:border-amber-500/40 bg-[#FFD444]/20 dark:bg-amber-500/15 px-3 py-1 text-xs font-bold text-[#854D0E] dark:text-amber-300">
-            <span className="h-2 w-2 rounded-full bg-[#EAB308] dark:bg-amber-400" />
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${getHeaderStatusPillClass(order.orderStatus)}`}>
+            <span className={`h-2 w-2 rounded-full ${getHeaderDotClass(order.orderStatus)}`} />
             {status}
           </span>
         </div>
         <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-          {new Date(order.createdAt).toLocaleDateString()}
+          Placed {formatDateTime(order.createdAt)}
         </p>
       </div>
+
+      {isTerminalNegative && (
+        <div className="mb-6 rounded-2xl border border-rose-200 dark:border-rose-900/70 bg-rose-50/80 dark:bg-rose-950/30 p-4 text-xs text-rose-900 dark:text-rose-200">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-bold">
+              Order {ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus}
+              {order.cancelledByRole ? ` by ${cancelledByLabel}` : ""}
+            </p>
+            {(order.cancelledAt || order.updatedAt) && (
+              <span className="text-[11px] opacity-80">
+                {formatDateTime(order.cancelledAt || order.updatedAt)}
+              </span>
+            )}
+          </div>
+          {order.cancellationReason && (
+            <p className="mt-1">
+              <span className="font-semibold">Reason:</span> {order.cancellationReason}
+            </p>
+          )}
+          {paymentStatusRaw === "REFUNDED" && (
+            <p className="mt-1 font-semibold text-purple-700 dark:text-purple-300">
+              Full refund recorded (₱{(refundedAmount || total).toFixed(2)}).
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <div className="flex flex-col space-y-6 lg:col-span-8">
@@ -255,7 +406,7 @@ export default function OrderDetailPage() {
 
             <div className="space-y-8">
               <div className="relative flex items-center gap-0">
-                {getTimelineSteps(order.orderStatus, order.deliveryMethod).map((step, idx, arr) => {
+                {timelineSteps.map((step, idx, arr) => {
                   const isDone = step.state === "done";
                   const isCurrent = step.state === "current";
                   const isLast = idx === arr.length - 1;
@@ -277,7 +428,9 @@ export default function OrderDetailPage() {
                           isDone
                             ? "bg-emerald-500 text-white shadow-sm ring-4 ring-white dark:ring-slate-900"
                             : isCurrent
-                              ? "bg-sky-500 dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm ring-4 ring-sky-100 dark:ring-amber-500/20"
+                              ? isTerminalNegative
+                                ? "bg-rose-500 text-white shadow-sm ring-4 ring-rose-100 dark:ring-rose-500/20"
+                                : "bg-sky-500 dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm ring-4 ring-sky-100 dark:ring-amber-500/20"
                               : "border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900"
                         }`}
                       >
@@ -290,16 +443,18 @@ export default function OrderDetailPage() {
               </div>
 
               <div className="flex items-start justify-between">
-                {getTimelineSteps(order.orderStatus, order.deliveryMethod).map((step) => {
+                {timelineSteps.map((step) => {
                   const isDone = step.state === "done";
                   const isCurrent = step.state === "current";
 
                   return (
-                    <div key={step.label} className="flex flex-1 flex-col items-center">
+                    <div key={step.label} className="flex flex-1 flex-col items-center px-1">
                       <p
                         className={`text-center text-xs font-semibold ${
                           isCurrent
-                            ? "font-bold text-sky-600 dark:text-amber-300"
+                            ? isTerminalNegative
+                              ? "font-bold text-rose-600 dark:text-rose-400"
+                              : "font-bold text-sky-600 dark:text-amber-300"
                             : isDone
                               ? "text-slate-700 dark:text-slate-200"
                               : "text-slate-500 dark:text-slate-400"
@@ -307,7 +462,12 @@ export default function OrderDetailPage() {
                       >
                         {step.label}
                       </p>
-                      {isCurrent && (
+                      {step.timestamp && (
+                        <span className="mt-0.5 text-center text-[10px] text-slate-400 dark:text-slate-500">
+                          {step.timestamp}
+                        </span>
+                      )}
+                      {isCurrent && !isTerminalNegative && (
                         <span className="mt-1 text-[9px] font-bold text-amber-600 dark:text-amber-400">● NOW</span>
                       )}
                     </div>
@@ -329,6 +489,8 @@ export default function OrderDetailPage() {
               {items.map((i) => {
                 const name = i.productNameSnapshot ?? i.product?.name ?? "Campus Product";
                 const price = Number(i.unitPriceSnapshot ?? i.priceAtPurchase ?? i.product?.price ?? 0);
+                const qty = Number(i.quantity || 1);
+                const lineSubtotal = Number(i.subtotal ?? price * qty);
                 const images = i.product?.imageUrls ?? (i.imageUrl ? [i.imageUrl] : []);
                 return (
                   <li key={i.id} className="flex items-center justify-between py-4">
@@ -345,12 +507,17 @@ export default function OrderDetailPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">{name}</h4>
                           <span className="rounded border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
-                            Qty: {i.quantity}
+                            Qty: {qty}
                           </span>
                         </div>
+                        <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          ₱{price.toFixed(2)} each
+                        </p>
                       </div>
                     </div>
-                    <span className="text-sm font-bold text-slate-900 dark:text-amber-300">₱{price.toFixed(2)}</span>
+                    <span className="text-sm font-bold text-slate-900 dark:text-amber-300">
+                      ₱{lineSubtotal.toFixed(2)}
+                    </span>
                   </li>
                 );
               })}
@@ -364,6 +531,12 @@ export default function OrderDetailPage() {
                 <span>Campus Delivery Fee</span>
                 <span className="font-semibold text-emerald-600 dark:text-emerald-400">Free</span>
               </div>
+              {refundedAmount > 0 && (
+                <div className="flex justify-between text-xs text-purple-600 dark:text-purple-400">
+                  <span>Refunded Amount</span>
+                  <span className="font-semibold">-₱{refundedAmount.toFixed(2)}</span>
+                </div>
+              )}
               <div className="flex items-baseline justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
                 <span className="text-sm font-bold text-slate-900 dark:text-slate-100">Total Amount</span>
                 <span className="text-xl font-extrabold text-[#0284C7] dark:text-amber-300">₱{total.toFixed(2)}</span>
@@ -416,10 +589,70 @@ export default function OrderDetailPage() {
                   {order.buyer?.qcuIdNumber && (
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{order.buyer?.qcuIdNumber}</p>
                   )}
+                  {(order.buyerContactNumber || order.buyer?.contactNumber) && (
+                    <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+                      Contact: {order.buyerContactNumber || order.buyer?.contactNumber}
+                    </p>
+                  )}
                 </div>
+                {(order.pickupInstructions || order.deliveryNotes) && (
+                  <div className="mt-3 space-y-1 border-t border-slate-200 dark:border-slate-800 pt-2.5 text-xs text-slate-600 dark:text-slate-300">
+                    {order.pickupInstructions && (
+                      <p>
+                        <span className="font-semibold">Pickup Note:</span> {order.pickupInstructions}
+                      </p>
+                    )}
+                    {order.deliveryNotes && (
+                      <p>
+                        <span className="font-semibold">Notes:</span> {order.deliveryNotes}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </section>
+
+          {Array.isArray(order.refundRequests) && order.refundRequests.length > 0 && (
+            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Refund Requests
+                </h2>
+                <span className="text-xs font-semibold text-slate-500">
+                  {order.refundRequests.length}
+                </span>
+              </div>
+              <div className="space-y-3">
+                {order.refundRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 text-xs space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-slate-100">
+                        {req.type} Refund · ₱{Number(req.approvedAmount ?? req.requestedAmount ?? 0).toFixed(2)}
+                      </span>
+                      <span className="rounded-full border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/40 px-2.5 py-0.5 text-[11px] font-bold text-purple-700 dark:text-purple-300">
+                        {REFUND_STATUS_LABELS[req.status] || req.status}
+                      </span>
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-300">{req.description}</p>
+                    {req.sellerNote && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="font-semibold">Seller note:</span> {req.sellerNote}
+                      </p>
+                    )}
+                    {req.adminNote && (
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                        <span className="font-semibold">Admin resolution:</span> {req.adminNote}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
 
         <aside className="flex flex-col space-y-6 lg:col-span-4">
@@ -478,25 +711,57 @@ export default function OrderDetailPage() {
               </button>
             </div>
 
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => setShowReceipt(true)}
+                className="flex w-full items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-700"
+              >
+                View / Print Receipt
+              </button>
+            </div>
+
+            {canRequestRefund(order) && (
+              <button
+                type="button"
+                onClick={() => setShowRefundModal(true)}
+                className="mt-3 flex w-full items-center justify-center rounded-full border border-rose-300 dark:border-rose-800 px-4 py-2.5 text-sm font-bold text-rose-600 dark:text-rose-400 transition hover:bg-rose-50 dark:hover:bg-rose-950/40"
+              >
+                Request Refund
+              </button>
+            )}
+
             {canReportIssue(order) && (
               <Link
                 to={`/marketplace/support?orderId=${encodeURIComponent(order.id)}`}
-                className="mt-3 flex w-full items-center justify-center rounded-full border border-rose-300 dark:border-rose-800 px-4 py-2.5 text-sm font-bold text-rose-600 dark:text-rose-400 transition hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                className="mt-2.5 flex w-full items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-800"
               >
-                Report Issue / Request Refund
+                Open Support Ticket
               </Link>
             )}
 
             <div className="mt-6 space-y-3.5 border-t border-slate-100 dark:border-slate-800 pt-5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-slate-500 dark:text-slate-400">Payment Status</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-100">{paymentStatusLabel}</span>
+                <span className="text-slate-500 dark:text-slate-400">Payment Method</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-100">{paymentMethodLabel}</span>
               </div>
-              {order.payment?.id && (
-                <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 dark:text-slate-400">Payment Status</span>
+                <span className={`font-bold ${getPaymentStatusTextClass(paymentStatusRaw)}`}>{paymentStatusLabel}</span>
+              </div>
+              {order.payment?.paidAt && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">Paid At</span>
+                  <span className="font-medium text-right text-slate-800 dark:text-slate-100">
+                    {formatDateTime(order.payment.paidAt)}
+                  </span>
+                </div>
+              )}
+              {paymentRef && (
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-500 dark:text-slate-400">Payment Reference</span>
-                  <span className="font-mono font-bold tracking-wider text-slate-800 dark:text-slate-100">
-                    {order.payment.id}
+                  <span className="truncate max-w-[180px] font-mono font-bold tracking-wider text-slate-800 dark:text-slate-100" title={paymentRef}>
+                    {paymentRef}
                   </span>
                 </div>
               )}
@@ -531,6 +796,20 @@ export default function OrderDetailPage() {
         onClose={() => setZoom(null)}
         title={zoom?.name}
         images={zoom ? galleryFor(zoom.id, zoom.imageUrls, zoom.name) : []}
+      />
+
+      <RefundRequestModal
+        open={showRefundModal}
+        order={order}
+        submitting={submittingRefund}
+        onCancel={() => setShowRefundModal(false)}
+        onSubmit={handleRefundSubmit}
+      />
+
+      <OrderReceiptModal
+        open={showReceipt}
+        order={order}
+        onClose={() => setShowReceipt(false)}
       />
 
       {showRating && (

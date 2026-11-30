@@ -5,6 +5,12 @@ import { toast } from "../components/toast";
 import { getErrorMessage } from "../lib/api-client.js";
 import { emitLiveSync } from "./liveSync.js";
 import {
+  computeMaxCartQty,
+  detectCartPriceChanges,
+  isCartItemSelectable,
+  mapServerCartItems,
+} from "./cartHelpers.js";
+import {
   getServerCart,
   addServerCartItem,
   updateServerCartItem,
@@ -14,40 +20,26 @@ import {
 
 const CartContext = createContext(null);
 
-const isChecked = (i) => i.checked !== false;
+const isChecked = (i) => isCartItemSelectable(i) && i.checked !== false;
 
-function mapServerCartItems(serverItems = [], checkedMap = {}) {
-  if (!Array.isArray(serverItems)) return [];
-  return serverItems.map((ci) => {
-    const product = ci.product || {};
-    const store = product.store || {};
-    const available =
-      product.isAvailable !== false &&
-      product.approvalStatus === "VERIFIED" &&
-      store.approvalStatus === "VERIFIED" &&
-      store.isOpen !== false;
-    const stockQty = available ? Number(product.stockQuantity ?? 0) : 0;
+function readCheckedMap(userId) {
+  if (!userId) return {};
+  try {
+    const raw = sessionStorage.getItem(`bizzyqcu_cart_checked_${userId}`);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
-    return {
-      id: ci.productId,
-      cartItemId: ci.id,
-      productId: ci.productId,
-      storeId: store.id || product.storeId,
-      storeName: store.name || "Campus Store",
-      pickupLocation: store.pickupLocation || "Campus Pickup Counter",
-      storeOpen: store.isOpen !== false,
-      title: product.name || "Campus Product",
-      name: product.name || "Campus Product",
-      meta: "",
-      price: Number(product.price || 0),
-      qty: Number(ci.quantity || 1),
-      quantity: Number(ci.quantity || 1),
-      stockQuantity: stockQty,
-      isAvailable: available,
-      imageUrl: product.imageUrls?.[0] || null,
-      checked: checkedMap[ci.productId] !== undefined ? checkedMap[ci.productId] : true,
-    };
-  });
+function writeCheckedMap(userId, map) {
+  if (!userId) return;
+  try {
+    sessionStorage.setItem(`bizzyqcu_cart_checked_${userId}`, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function CartProvider({ children }) {
@@ -58,12 +50,26 @@ export function CartProvider({ children }) {
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [priceChanges, setPriceChanges] = useState([]);
   const checkedMapRef = useRef({});
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  const persistCheckedMap = useCallback(
+    (nextMap) => {
+      checkedMapRef.current = nextMap;
+      writeCheckedMap(user?.id, nextMap);
+    },
+    [user?.id]
+  );
+
+  const dismissPriceChanges = useCallback(() => setPriceChanges([]), []);
 
   const refreshCart = useCallback(
     async ({ silent = false, background = false } = {}) => {
       if (!canUseCart) {
         setItems([]);
+        setPriceChanges([]);
         setLoading(false);
         return [];
       }
@@ -72,6 +78,10 @@ export function CartProvider({ children }) {
         const res = await getServerCart();
         const serverCart = res?.data || res;
         const mapped = mapServerCartItems(serverCart?.items || [], checkedMapRef.current);
+        const detected = detectCartPriceChanges(itemsRef.current, mapped);
+        if (detected.length > 0) {
+          setPriceChanges(detected);
+        }
         setItems(mapped);
         return mapped;
       } catch (err) {
@@ -90,18 +100,17 @@ export function CartProvider({ children }) {
     if (!canUseCart) {
       checkedMapRef.current = {};
       setItems([]);
+      setPriceChanges([]);
       return;
     }
+    checkedMapRef.current = readCheckedMap(user?.id);
     refreshCart({ silent: true });
-  }, [canUseCart, refreshCart]);
+  }, [canUseCart, user?.id, refreshCart]);
 
   useLiveSync(
     () => refreshCart({ silent: true, background: true }),
     { topics: ["cart", "products", "orders"], intervalMs: 12000, enabled: canUseCart }
   );
-
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
 
   const add = useCallback(
     async (item) => {
@@ -113,23 +122,30 @@ export function CartProvider({ children }) {
       const addQty = Math.max(1, Number(item.qty ?? item.quantity ?? 1));
       if (!productId) return false;
 
-      if (typeof item.stockQuantity === "number" && item.stockQuantity <= 0) {
+      if (item.storeOpen === false) {
+        toast.warning(`${item.storeName || "This store"} is currently closed.`);
+        return false;
+      }
+      if (item.isAvailable === false || item.storeVerified === false) {
+        toast.warning(`${item.name || "This product"} is currently unavailable.`);
+        return false;
+      }
+
+      const maxStock = computeMaxCartQty(item);
+      if (maxStock <= 0) {
         toast.warning(`${item.name || "This product"} is currently out of stock.`);
         return false;
       }
 
       const existing = itemsRef.current.find((i) => i.productId === productId);
-      const maxStock =
-        typeof item.stockQuantity === "number" && item.stockQuantity > 0
-          ? Math.min(99, item.stockQuantity)
-          : 99;
-      if (existing && existing.qty + addQty > maxStock) {
+      const nextTotalQty = (existing ? existing.qty : 0) + addQty;
+      if (nextTotalQty > maxStock) {
         toast.warning(`Only ${maxStock} available in stock.`);
         return false;
       }
 
       try {
-        checkedMapRef.current[productId] = true;
+        persistCheckedMap({ ...checkedMapRef.current, [productId]: true });
         await addServerCartItem(productId, addQty);
         await refreshCart({ silent: true, background: true });
         emitLiveSync("cart", { productId });
@@ -139,7 +155,7 @@ export function CartProvider({ children }) {
         return false;
       }
     },
-    [canUseCart, refreshCart]
+    [canUseCart, persistCheckedMap, refreshCart]
   );
 
   const setQty = useCallback(
@@ -147,10 +163,12 @@ export function CartProvider({ children }) {
       const target = itemsRef.current.find((i) => i.id === id || i.productId === id);
       if (!target) return;
 
-      const maxStock =
-        typeof target.stockQuantity === "number" && target.stockQuantity > 0
-          ? Math.min(99, target.stockQuantity)
-          : 99;
+      const maxStock = computeMaxCartQty(target);
+      if (maxStock <= 0) {
+        toast.warning(`${target.name || "This item"} is currently unavailable or out of stock.`);
+        return;
+      }
+
       const clamped = Math.max(1, Math.min(maxStock, Number(qty) || 1));
       if (qty > maxStock) {
         toast.warning(`Maximum available quantity is ${maxStock}.`);
@@ -178,27 +196,45 @@ export function CartProvider({ children }) {
     [refreshCart]
   );
 
-  const toggleSelected = useCallback((id) => {
-    setItems((prev) =>
-      prev.map((i) => {
-        if (i.id === id || i.productId === id) {
-          const next = !isChecked(i);
-          checkedMapRef.current[i.productId] = next;
-          return { ...i, checked: next };
-        }
-        return i;
-      })
-    );
-  }, []);
+  const toggleSelected = useCallback(
+    (id) => {
+      setItems((prev) => {
+        const nextCheckedMap = { ...checkedMapRef.current };
+        const updated = prev.map((i) => {
+          if (i.id === id || i.productId === id) {
+            if (!isCartItemSelectable(i)) {
+              nextCheckedMap[i.productId] = false;
+              return { ...i, checked: false };
+            }
+            const next = !isChecked(i);
+            nextCheckedMap[i.productId] = next;
+            return { ...i, checked: next };
+          }
+          return i;
+        });
+        persistCheckedMap(nextCheckedMap);
+        return updated;
+      });
+    },
+    [persistCheckedMap]
+  );
 
-  const setAllSelected = useCallback((on) => {
-    setItems((prev) =>
-      prev.map((i) => {
-        checkedMapRef.current[i.productId] = Boolean(on);
-        return { ...i, checked: Boolean(on) };
-      })
-    );
-  }, []);
+  const setAllSelected = useCallback(
+    (on) => {
+      setItems((prev) => {
+        const nextCheckedMap = { ...checkedMapRef.current };
+        const updated = prev.map((i) => {
+          const selectable = isCartItemSelectable(i);
+          const next = selectable ? Boolean(on) : false;
+          nextCheckedMap[i.productId] = next;
+          return { ...i, checked: next };
+        });
+        persistCheckedMap(nextCheckedMap);
+        return updated;
+      });
+    },
+    [persistCheckedMap]
+  );
 
   const remove = useCallback(
     async (id) => {
@@ -274,7 +310,7 @@ export function CartProvider({ children }) {
   const clear = useCallback(async () => {
     const previousItems = itemsRef.current;
     setItems([]);
-    checkedMapRef.current = {};
+    persistCheckedMap({});
     try {
       await clearServerCart();
       emitLiveSync("cart");
@@ -282,10 +318,11 @@ export function CartProvider({ children }) {
       setItems(previousItems);
       toast.error(getErrorMessage(err, "Could not clear cart."));
     }
-  }, []);
+  }, [persistCheckedMap]);
 
   const value = useMemo(() => {
-    const selected = items.filter(isChecked);
+    const selectableItems = items.filter(isCartItemSelectable);
+    const selected = selectableItems.filter(isChecked);
     const getItemQty = (i) => i.qty ?? i.quantity ?? 1;
     const count = items.reduce((s, i) => s + getItemQty(i), 0);
     const selectedCount = selected.reduce((s, i) => s + getItemQty(i), 0);
@@ -293,11 +330,14 @@ export function CartProvider({ children }) {
       (s, i) => s + (Number(i.price) || 0) * getItemQty(i),
       0
     );
-    const allSelected = items.length > 0 && items.every(isChecked);
+    const allSelected =
+      selectableItems.length > 0 && selectableItems.every((i) => i.checked !== false);
 
     return {
       items,
       loading,
+      priceChanges,
+      dismissPriceChanges,
       count,
       allSelected,
       selected,
@@ -317,6 +357,8 @@ export function CartProvider({ children }) {
   }, [
     items,
     loading,
+    priceChanges,
+    dismissPriceChanges,
     refreshCart,
     add,
     setQty,

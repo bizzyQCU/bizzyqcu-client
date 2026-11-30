@@ -40,7 +40,7 @@ export default function ConfirmDialog({
       open={open}
       onClose={loading ? undefined : onCancel}
       label={title}
-      panelClassName="w-full max-w-[380px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center shadow-xl"
+      panelClassName="w-full max-w-[400px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 text-center shadow-xl"
     >
       <div className={`mx-auto mb-3.5 flex h-11 w-11 items-center justify-center rounded-xl border ${style.badge}`}>
         <Icon name={resolvedIcon} className="h-5 w-5" strokeWidth={2} />
@@ -53,12 +53,12 @@ export default function ConfirmDialog({
         </p>
       )}
 
-      <div className="mt-5 grid grid-cols-2 gap-3">
+      <div className="mt-5 flex items-stretch gap-2.5 sm:gap-3">
         <button
           type="button"
           disabled={loading}
           onClick={onCancel}
-          className="whitespace-nowrap rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 py-2.5 px-4 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-[0.98] disabled:opacity-60"
+          className="flex-auto min-w-0 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-semibold leading-snug text-center text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-[0.98] disabled:opacity-60"
         >
           {cancelLabel}
         </button>
@@ -67,7 +67,7 @@ export default function ConfirmDialog({
           autoFocus
           disabled={loading}
           onClick={onConfirm}
-          className={`whitespace-nowrap rounded-xl py-2.5 px-4 text-xs sm:text-sm font-semibold transition active:scale-[0.98] disabled:opacity-60 ${style.button}`}
+          className={`flex-auto min-w-0 inline-flex items-center justify-center rounded-xl py-2.5 px-3 sm:px-4 text-xs sm:text-sm font-semibold leading-snug text-center transition active:scale-[0.98] disabled:opacity-60 ${style.button}`}
         >
           {confirmLabel}
         </button>

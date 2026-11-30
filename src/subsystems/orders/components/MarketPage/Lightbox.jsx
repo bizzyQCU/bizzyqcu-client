@@ -3,7 +3,7 @@ import ModalShell from "../Dialogs/ModalShell.jsx";
 import ProductGallery from "./ProductGallery.jsx";
 
 // Photo viewer: same modal behaviour as every other dialog, with a frosted backdrop.
-export default function Lightbox({ open, onClose, title, images }) {
+export default function Lightbox({ open, onClose, title, images, initialIndex = 0 }) {
   return (
     <ModalShell
       open={open}
@@ -19,7 +19,7 @@ export default function Lightbox({ open, onClose, title, images }) {
         </button>
       </div>
       <div className="cascade" style={{ "--d": "90ms" }}>
-        <ProductGallery images={images} />
+        <ProductGallery images={images} initialIndex={initialIndex} />
       </div>
     </ModalShell>
   );

@@ -150,3 +150,28 @@ html.dark ::-webkit-scrollbar-thumb:hover,
   scrollbar-width: none; /* Firefox */
 }
 
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .receipt-printable,
+  .receipt-printable * {
+    visibility: visible;
+  }
+  .receipt-printable {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: 100% !important;
+    max-height: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+

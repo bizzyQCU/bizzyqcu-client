@@ -1,5 +1,6 @@
 export {
   ToastContext,
+  ToastStateContext,
   ToastProvider,
   useToast,
   toast,

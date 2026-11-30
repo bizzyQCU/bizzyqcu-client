@@ -15,6 +15,8 @@ export function ToastItem({ toast, onDismiss }) {
   const touchStartRef = useRef(null);
   const isHoveredRef = useRef(false);
   const isFocusedRef = useRef(false);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
 
   const isAssertive = toast.type === 'error' || toast.type === 'warning';
 
@@ -51,14 +53,14 @@ export function ToastItem({ toast, onDismiss }) {
     if (!isPaused) {
       startTimeRef.current = Date.now();
       timerId = setTimeout(() => {
-        onDismiss();
+        onDismissRef.current();
       }, remainingTimeRef.current);
     }
 
     return () => {
       if (timerId) clearTimeout(timerId);
     };
-  }, [isPaused, toast.duration, toast.persistent, onDismiss]);
+  }, [isPaused, toast.duration, toast.persistent]);
 
   // Live progress bar
   useEffect(() => {

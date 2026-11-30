@@ -145,10 +145,16 @@ export default function VerificationTab() {
   }, []);
 
   const loadQueue = useCallback(
-    async (queueType = activeQueue, page = 1, { background = false } = {}) => {
+    async (queueType = activeQueue, page = 1, { background = false, search = searchTerm } = {}) => {
       if (!background) setLoading(true);
       try {
-        const res = await getPendingVerifications({ type: queueType, page, limit: 12 });
+        const q = String(search || "").trim();
+        const res = await getPendingVerifications({
+          type: queueType,
+          page,
+          limit: 12,
+          ...(q ? { search: q } : {}),
+        });
         const rows = res.items || res.data || [];
         const safeRows = Array.isArray(rows) ? rows : [];
         const nextPagination = res.pagination || {
@@ -161,7 +167,7 @@ export default function VerificationTab() {
         setPagination(nextPagination);
         setQueueCounts((prev) => ({
           ...prev,
-          [queueType]: Number(nextPagination.total ?? safeRows.length),
+          [queueType]: q ? prev[queueType] : Number(nextPagination.total ?? safeRows.length),
         }));
       } catch (err) {
         if (!background) {
@@ -173,7 +179,7 @@ export default function VerificationTab() {
         if (!background) setLoading(false);
       }
     },
-    [activeQueue, toast]
+    [activeQueue, searchTerm, toast]
   );
 
   useEffect(() => {
@@ -182,8 +188,14 @@ export default function VerificationTab() {
 
   useEffect(() => {
     setSearchTerm("");
-    loadQueue(activeQueue, 1);
-  }, [activeQueue, loadQueue]);
+  }, [activeQueue]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadQueue(activeQueue, 1, { search: searchTerm });
+    }, searchTerm.trim() ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [activeQueue, searchTerm, loadQueue]);
 
   useLiveSync(
     () => {

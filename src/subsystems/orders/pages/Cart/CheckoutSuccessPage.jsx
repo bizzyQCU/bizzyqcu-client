@@ -13,7 +13,9 @@ export default function CheckoutSuccessPage() {
 
   useEffect(() => {
     try {
-      const raw = sessionStorage.getItem(PENDING_PAYMONGO_KEY);
+      const raw =
+        sessionStorage.getItem(PENDING_PAYMONGO_KEY) ||
+        localStorage.getItem(PENDING_PAYMONGO_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -23,15 +25,12 @@ export default function CheckoutSuccessPage() {
               : entry
           );
           clearCheckedOut(normalized);
-        } else {
-          clearCheckedOut();
         }
         sessionStorage.removeItem(PENDING_PAYMONGO_KEY);
-      } else {
-        clearCheckedOut();
+        localStorage.removeItem(PENDING_PAYMONGO_KEY);
       }
     } catch {
-      clearCheckedOut();
+      // Never fall back to wiping all checked cart items on storage errors
     }
     emitLiveSync("orders");
     emitLiveSync("products");

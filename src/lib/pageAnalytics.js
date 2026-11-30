@@ -36,55 +36,15 @@ function getSessionId() {
   return sid;
 }
 
-function createBaselineEvents() {
-  const now = Date.now();
-  const dayMs = 86400000;
-  const distribution = [
-    { path: '/marketplace', label: 'Buyer Marketplace', count: 68 },
-    { path: '/', label: 'Landing Page', count: 54 },
-    { path: '/stores/:id', label: 'Storefront Page', count: 42 },
-    { path: '/cart', label: 'Shopping Cart', count: 29 },
-    { path: '/orders', label: 'Buyer Orders', count: 25 },
-    { path: '/checkout', label: 'Checkout & PayMongo', count: 19 },
-    { path: '/seller', label: 'Seller Portal', count: 31 },
-    { path: '/login', label: 'User Login', count: 24 },
-    { path: '/signup', label: 'Registration', count: 15 },
-    { path: '/contact-admin', label: 'Support & Complaints', count: 9 },
-    { path: '/privacy', label: 'Privacy Policy', count: 7 },
-  ];
-
-  const events = [];
-  let seq = 0;
-  for (const item of distribution) {
-    for (let i = 0; i < item.count; i++) {
-      seq++;
-      const daysAgo = (seq * 7) % 28;
-      const hourOffset = ((seq * 13) % 14) * 3600000;
-      events.push({
-        path: item.path,
-        label: item.label,
-        device: seq % 5 < 2 ? 'mobile' : 'desktop',
-        sessionId: `campus_s_${(seq % 85) + 1}`,
-        timestamp: now - daysAgo * dayMs - hourOffset,
-      });
-    }
-  }
-  return events.sort((a, b) => a.timestamp - b.timestamp);
-}
-
 function readEvents() {
-  if (typeof localStorage === 'undefined') return createBaselineEvents();
+  if (typeof localStorage === 'undefined') return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const seeded = createBaselineEvents();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : createBaselineEvents();
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return createBaselineEvents();
+    return [];
   }
 }
 
@@ -115,7 +75,7 @@ export function getPageAnalyticsSummary(rangeDays = 30) {
   const cutoff = rangeDays > 0 ? Date.now() - rangeDays * 86400000 : 0;
   const filtered = events.filter((e) => e.timestamp >= cutoff);
   const totalViews = filtered.length;
-  const uniqueSessions = new Set(filtered.map((e) => e.sessionId)).size || 1;
+  const uniqueSessions = new Set(filtered.map((e) => e.sessionId)).size;
   const mobileViews = filtered.filter((e) => e.device === 'mobile').length;
   const desktopViews = totalViews - mobileViews;
 
@@ -167,7 +127,8 @@ export function getPageAnalyticsSummary(rangeDays = 30) {
   return {
     totalViews,
     uniqueSessions,
-    avgPagesPerSession: Number((totalViews / uniqueSessions).toFixed(1)),
+    avgPagesPerSession:
+      uniqueSessions > 0 ? Number((totalViews / uniqueSessions).toFixed(1)) : 0,
     mobileSharePct: totalViews > 0 ? Math.round((mobileViews / totalViews) * 100) : 0,
     desktopViews,
     mobileViews,

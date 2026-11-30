@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { getSellerAnalytics } from "../../../api";
 import { exportDatasets } from "../../../shared/data/exportDatasets";
 import { buildExport, downloadText, formatBytes } from "../../../shared/utils/csv";
 import { fmtRange, toISODate } from "../../../shared/utils/dates";
@@ -48,6 +49,47 @@ export default function ExportCsvModal({
     presetId: appliedRange.presetId,
   });
   const [pickingRange, setPickingRange] = useState(false);
+  const [exportData, setExportData] = useState(data);
+  const [loadingRange, setLoadingRange] = useState(false);
+
+  const appliedStartStr = toISODate(appliedRange.start);
+  const appliedEndStr = toISODate(appliedRange.end);
+  const rangeStartStr = toISODate(range.start);
+  const rangeEndStr = toISODate(range.end);
+
+  useEffect(() => {
+    if (rangeStartStr === appliedStartStr && rangeEndStr === appliedEndStr) {
+      setExportData(data);
+      setLoadingRange(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setLoadingRange(true);
+    getSellerAnalytics({ start: rangeStartStr, end: rangeEndStr })
+      .then((res) => {
+        if (cancelled) return;
+        const payload = res?.data || res;
+        if (payload?.kpis) {
+          setExportData({
+            ...payload,
+            topProducts: Array.isArray(payload.topProducts) ? payload.topProducts : [],
+          });
+        } else {
+          setExportData(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          toast.error("Could not load analytics for the chosen date range.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRange(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rangeStartStr, rangeEndStr, appliedStartStr, appliedEndStr, data, toast]);
 
   // Esc closes this modal only when the child date modal isn't open
   useEffect(() => {
@@ -77,7 +119,7 @@ export default function ExportCsvModal({
     () =>
       buildExport({
         datasets: chosen,
-        data,
+        data: exportData,
         delimiter: fmtCfg.delimiter,
         includeHeader,
         includeTotals,
@@ -87,9 +129,9 @@ export default function ExportCsvModal({
         entityLabel: brand.csvEntityLabel,
         signatureLabel: brand.csvSignatureLabel,
       }),
-    [chosen, data, fmtCfg, includeHeader, includeTotals, range, org, user, brand.csvEntityLabel, brand.csvSignatureLabel],
+    [chosen, exportData, fmtCfg, includeHeader, includeTotals, range, org, user, brand.csvEntityLabel, brand.csvSignatureLabel],
   );
-  const rowCount = chosen.reduce((n, d) => n + d.toRows(data).length, 0);
+  const rowCount = chosen.reduce((n, d) => n + d.toRows(exportData).length, 0);
   const size = useMemo(() => new Blob([text]).size, [text]);
 
   const touchedEvents = events.filter(
@@ -338,7 +380,7 @@ export default function ExportCsvModal({
               <button
                 type="button"
                 onClick={download}
-                disabled={!chosen.length}
+                disabled={!chosen.length || loadingRange}
                 className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <svg
@@ -355,8 +397,9 @@ export default function ExportCsvModal({
                   />
                 </svg>
                 <span>
-                  Download {format === "csv" ? "CSV" : "TSV"} Report (.
-                  {fmtCfg.ext})
+                  {loadingRange
+                    ? "Loading range…"
+                    : `Download ${format === "csv" ? "CSV" : "TSV"} Report (.${fmtCfg.ext})`}
                 </span>
               </button>
             </div>

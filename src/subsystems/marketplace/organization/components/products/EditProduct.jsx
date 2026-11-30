@@ -14,6 +14,12 @@ import {
 import ProductCardPreview from "./ProductCardPreview";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
+import ConfirmDialog from "../../../../orders/components/Dialogs/ConfirmDialog.jsx";
+import {
+  buildMarketplaceCategories,
+  getCategoryOptionValue,
+  resolveProductCategoryName,
+} from "../../../../../lib/categories.js";
 
 const MAX_IMAGES = 3;
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -27,11 +33,9 @@ export default function EditProduct({
 }) {
   const brand = useSellerBrand();
   const availableCategories =
-    categories && categories.length > 0
+    Array.isArray(categories) && categories.length > 0
       ? categories
-      : product?.categoryId
-        ? [{ id: product.categoryId, name: product.categoryName || "General" }]
-        : [];
+      : buildMarketplaceCategories();
 
   // Form Fields
   const [name, setName] = useState("");
@@ -47,7 +51,10 @@ export default function EditProduct({
   const [apiError, setApiError] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmResubmit, setConfirmResubmit] = useState(false);
   const fileInputRef = useRef(null);
+  const isCurrentlyVerified =
+    product?.approvalStatus === "VERIFIED" || product?.approvalStatus === "APPROVED";
 
   // Validation States
   const [fieldErrors, setFieldErrors] = useState({});
@@ -65,12 +72,14 @@ export default function EditProduct({
   useEffect(() => {
     if (product) {
       setName(product.name || "");
-      setCategoryId(
-        product.categoryId ||
-          availableCategories.find((c) => c.name === product.categoryName)?.id ||
-          availableCategories[0]?.id ||
-          ""
-      );
+      const cleanName = resolveProductCategoryName(product, "");
+      const matchedCategory =
+        availableCategories.find((c) => c.id && c.id === product.categoryId) ||
+        (cleanName
+          ? availableCategories.find((c) => c.name.toLowerCase() === cleanName.toLowerCase())
+          : null) ||
+        availableCategories[0];
+      setCategoryId(getCategoryOptionValue(matchedCategory));
       setDescription(product.description || "");
       setPrice(
         product.price !== undefined && product.price !== null
@@ -98,6 +107,23 @@ export default function EditProduct({
       setImageError(null);
     }
   }, [product]);
+
+  useEffect(() => {
+    if (availableCategories.length === 0) return;
+    if (availableCategories.some((c) => getCategoryOptionValue(c) === categoryId)) {
+      return;
+    }
+    const matchedBySlugOrName = availableCategories.find(
+      (c) =>
+        (c.slug && c.slug === categoryId) ||
+        (c.name && c.name.toLowerCase() === String(categoryId || "").toLowerCase())
+    );
+    if (matchedBySlugOrName) {
+      setCategoryId(getCategoryOptionValue(matchedBySlugOrName));
+    } else if (!categoryId) {
+      setCategoryId(getCategoryOptionValue(availableCategories[0]));
+    }
+  }, [availableCategories, categoryId]);
 
   // Cleanup local object URLs on unmount
   useEffect(() => {
@@ -208,8 +234,8 @@ export default function EditProduct({
     }
 
     const numStock = parseInt(stockQuantity, 10);
-    if (isNaN(numStock) || numStock < 0) {
-      errors.stockQuantity = "Stock quantity must be a whole number (0 or greater).";
+    if (isNaN(numStock) || numStock < 0 || numStock > 9999) {
+      errors.stockQuantity = "Stock quantity must be a whole number between 0 and 9999.";
     }
 
     if (images.length === 0) {
@@ -220,20 +246,16 @@ export default function EditProduct({
     return Object.keys(errors).length === 0;
   };
 
-  // Submit Handler
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    if (!validateForm() || isSubmitting) {
-      return;
-    }
-
+  const executeUpdate = async () => {
     if (!product?.id) return;
+    setConfirmResubmit(false);
     setIsSubmitting(true);
     setApiError(null);
 
     try {
-      const categoryObj = availableCategories.find((c) => c.id === categoryId);
+      const categoryObj = availableCategories.find(
+        (c) => getCategoryOptionValue(c) === categoryId
+      );
       const imageFiles = images.map((img) => img.file).filter(Boolean);
       const localUrls = images.map((img) => img.url).filter(Boolean);
 
@@ -242,7 +264,7 @@ export default function EditProduct({
         {
           name: name.trim(),
           categoryId,
-          categoryName: categoryObj?.name || product.categoryName,
+          categoryName: categoryObj?.name || resolveProductCategoryName(product, ""),
           description: description.trim(),
           price: parseFloat(price),
           stockQuantity: parseInt(stockQuantity, 10),
@@ -261,8 +283,34 @@ export default function EditProduct({
     }
   };
 
+  // Submit Handler
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (!validateForm() || isSubmitting) {
+      return;
+    }
+
+    if (isCurrentlyVerified) {
+      setConfirmResubmit(true);
+      return;
+    }
+
+    await executeUpdate();
+  };
+
   return (
     <div className="max-w-6xl mx-auto space-y-6">
+      <ConfirmDialog
+        open={confirmResubmit}
+        title="Resubmit product for admin approval?"
+        message="Saving edits to a verified product temporarily hides it from buyers until an administrator re-approves the updated listing. To only change stock or pause sales without re-approval, use Inventory or Pause."
+        confirmLabel="Save & Resubmit"
+        tone="primary"
+        loading={isSubmitting}
+        onCancel={() => setConfirmResubmit(false)}
+        onConfirm={executeUpdate}
+      />
       {/* ================= 1. PAGE HEADER ================= */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
@@ -288,6 +336,19 @@ export default function EditProduct({
         {/* Main Product Entry Form */}
         <div className="lg:col-span-7 xl:col-span-8">
           <form onSubmit={handleSubmit} className="space-y-6">
+            {/* Re-verification Protocol Notice */}
+            {isCurrentlyVerified && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-900 text-xs px-4 py-3 rounded-xl flex items-start space-x-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Re-Approval Notice</p>
+                  <p className="mt-0.5 text-amber-800 leading-relaxed">
+                    Editing product details resets approval status to <strong>PENDING</strong> until reviewed by an administrator. If you only need to adjust stock or pause visibility, use the <strong>Inventory</strong> page or the <strong>Pause</strong> button on your product card.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Backend API Error Banner */}
             {apiError && (
               <div className="bg-rose-50 border border-rose-200 text-rose-800 text-xs px-4 py-3 rounded-xl flex items-center space-x-2 shadow-xs">
@@ -360,11 +421,14 @@ export default function EditProduct({
                       : "border-slate-200"
                   }`}
                 >
-                  {availableCategories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
+                  {availableCategories.map((cat) => {
+                    const val = getCategoryOptionValue(cat);
+                    return (
+                      <option key={val} value={val}>
+                        {cat.name}
+                      </option>
+                    );
+                  })}
                 </select>
                 {fieldErrors.categoryId && (
                   <span className="text-xs text-rose-600 font-medium mt-1 block">
@@ -559,6 +623,7 @@ export default function EditProduct({
                     <input
                       type="number"
                       min="0"
+                      max="9999"
                       step="1"
                       value={stockQuantity}
                       onChange={(e) => {
@@ -699,15 +764,15 @@ export default function EditProduct({
             <ProductCardPreview
               name={name}
               categoryName={
-                availableCategories.find((c) => c.id === categoryId)?.name ||
-                product?.categoryName
+                availableCategories.find((c) => getCategoryOptionValue(c) === categoryId)?.name ||
+                resolveProductCategoryName(product, "")
               }
               description={description}
               price={price}
               stockQuantity={stockQuantity}
               imageUrl={images[0]?.url}
               isAvailable={isAvailable}
-              approvalStatus={product?.approvalStatus || "PENDING"}
+              approvalStatus="PENDING"
               isEdit={true}
             />
 

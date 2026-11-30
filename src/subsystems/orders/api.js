@@ -35,13 +35,18 @@ export const createOrder = async (orderData) => {
 /**
  * PATCH /orders/:id/status
  */
-export const updateOrderStatus = async (orderId, status) => {
-  const response = await apiClient.patch(`/orders/${orderId}/status`, { status });
+export const updateOrderStatus = async (orderId, status, reason) => {
+  const payload = { status };
+  if (reason && String(reason).trim()) {
+    payload.reason = String(reason).trim();
+  }
+  const response = await apiClient.patch(`/orders/${orderId}/status`, payload);
   return response.data;
 };
 
-/** Cancels an order (server restores stock). */
-export const cancelOrder = (orderId) => updateOrderStatus(orderId, 'CANCELLED');
+/** Cancels an order with a required reason (server restores stock). */
+export const cancelOrder = (orderId, reason) =>
+  updateOrderStatus(orderId, 'CANCELLED', reason);
 
 /**
  * GET /orders/:id
@@ -64,6 +69,35 @@ export const getOrderMessages = async (orderId) => {
  */
 export const sendOrderMessage = async (orderId, message) => {
   const response = await apiClient.post(`/orders/${orderId}/messages`, { message });
+  return response.data;
+};
+
+// ============================================================================
+// REFUNDS & NOTIFICATIONS
+// ============================================================================
+
+export const requestOrderRefund = async (orderId, payload) => {
+  const response = await apiClient.post(`/orders/${orderId}/refunds`, payload);
+  return response.data;
+};
+
+export const getMyRefunds = async (params = {}) => {
+  const response = await apiClient.get('/refunds/my', { params });
+  return response.data;
+};
+
+export const getNotifications = async (params = {}) => {
+  const response = await apiClient.get('/notifications', { params });
+  return response.data;
+};
+
+export const markNotificationRead = async (notificationId) => {
+  const response = await apiClient.patch(`/notifications/${notificationId}/read`);
+  return response.data;
+};
+
+export const markAllNotificationsRead = async () => {
+  const response = await apiClient.patch('/notifications/read-all');
   return response.data;
 };
 
@@ -101,7 +135,7 @@ export const clearServerCart = async () => {
  * When all groups share checkout details, sends ONE atomic POST /orders call with
  * combined items so bizzyqcu-server creates per-store orders in a single transaction.
  */
-export const createMultiStoreOrders = async (orderGroups) => {
+export const createMultiStoreOrders = async (orderGroups, options = {}) => {
   const results = {
     orders: [],
     gcashCheckoutUrls: [],
@@ -120,8 +154,15 @@ export const createMultiStoreOrders = async (orderGroups) => {
       g.campusBuilding === first.campusBuilding &&
       g.campusRoomNumber === first.campusRoomNumber &&
       g.pickupInstructions === first.pickupInstructions &&
-      g.deliveryNotes === first.deliveryNotes
+      g.deliveryNotes === first.deliveryNotes &&
+      g.buyerContactNumber === first.buyerContactNumber
   );
+
+  const allCartItemIds = Array.from(
+    new Set(orderGroups.flatMap((g) => g.cartItemIds || []).filter(Boolean))
+  );
+
+  const sharedIdempotencyKey = options.idempotencyKey || first.idempotencyKey;
 
   const payloads = canCombineAtomically
     ? [
@@ -132,14 +173,23 @@ export const createMultiStoreOrders = async (orderGroups) => {
           ...(first.campusRoomNumber ? { campusRoomNumber: first.campusRoomNumber } : {}),
           ...(first.pickupInstructions ? { pickupInstructions: first.pickupInstructions } : {}),
           ...(first.deliveryNotes ? { deliveryNotes: first.deliveryNotes } : {}),
+          ...(first.buyerContactNumber ? { buyerContactNumber: first.buyerContactNumber } : {}),
+          ...(sharedIdempotencyKey ? { idempotencyKey: sharedIdempotencyKey } : {}),
+          ...(allCartItemIds.length > 0 ? { cartItemIds: allCartItemIds } : {}),
           items: orderGroups.flatMap((g) => g.items || []),
         },
       ]
-    : orderGroups;
+    : orderGroups.map((g, idx) => ({
+        ...g,
+        ...(sharedIdempotencyKey ? { idempotencyKey: `${sharedIdempotencyKey}-${idx}` } : {}),
+      }));
 
   for (const orderData of payloads) {
     try {
-      const response = await apiClient.post('/orders', orderData);
+      const headers = orderData.idempotencyKey
+        ? { 'Idempotency-Key': orderData.idempotencyKey }
+        : undefined;
+      const response = await apiClient.post('/orders', orderData, headers ? { headers } : undefined);
       const payload = response.data?.data ?? response.data;
       const createdOrders = Array.isArray(payload?.orders)
         ? payload.orders

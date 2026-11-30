@@ -12,6 +12,7 @@ import ConfirmDialog from '../../../orders/components/Dialogs/ConfirmDialog.jsx'
 
 export default function Settings() {
   const fileInputRef = useRef(null);
+  const bannerInputRef = useRef(null);
   const navigate = useNavigate();
   const toast = useToast();
   const [confirmPasswordUpdate, setConfirmPasswordUpdate] = useState(false);
@@ -35,6 +36,8 @@ export default function Settings() {
     timeLefts,
     formatTime,
     orgInfo,
+    storeStatus,
+    isStoreOpen,
     credentials,
     currentPassword,
     setCurrentPassword,
@@ -46,6 +49,7 @@ export default function Settings() {
     modalInput,
     setModalInput,
     avatarPreview,
+    bannerPreview,
     strengthScore,
     passLength,
     passSymbol,
@@ -60,6 +64,8 @@ export default function Settings() {
     handleCloseModal,
     handleConfirmChange,
     handleFileChange,
+    handleBannerChange,
+    handleToggleStoreOpen,
   } = useAccountSettings();
 
   useEffect(() => {
@@ -149,6 +155,27 @@ export default function Settings() {
             </div>
           )}
 
+          {storeStatus?.approvalStatus === 'REJECTED' && (
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-sm space-y-1">
+              <p className="font-bold">Store Profile Not Approved</p>
+              <p className="text-xs text-rose-800 leading-relaxed">
+                {storeStatus.rejectionReason
+                  ? `Administrator Reason: "${storeStatus.rejectionReason}".`
+                  : 'Your store profile was rejected by an administrator.'}{' '}
+                Update your store name, campus location, bio, logo, or banner below to automatically resubmit for review.
+              </p>
+            </div>
+          )}
+
+          {storeStatus?.approvalStatus === 'PENDING' && (
+            <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm space-y-1">
+              <p className="font-bold">Store Approval Pending</p>
+              <p className="text-xs text-amber-800 leading-relaxed">
+                Your store profile is awaiting administrator verification before it appears in the public buyer marketplace.
+              </p>
+            </div>
+          )}
+
           {isLoading ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
               <SkeletonProfile />
@@ -199,6 +226,65 @@ export default function Settings() {
                   className="text-xs font-semibold text-[#0284C7] hover:text-[#0369A1] disabled:opacity-50"
                 >
                   {isVerifying ? 'Uploading Logo...' : brand.uploadLogoLabel}
+                </button>
+              </div>
+
+              {/* STORE BANNER UPLOAD */}
+              <div className="mb-5 space-y-2">
+                <input
+                  type="file"
+                  ref={bannerInputRef}
+                  onChange={handleBannerChange}
+                  accept="image/*"
+                  className="hidden"
+                />
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Store Banner</span>
+                  <button
+                    type="button"
+                    onClick={() => bannerInputRef.current?.click()}
+                    disabled={isVerifying}
+                    className="text-xs font-semibold text-[#0284C7] hover:text-[#0369A1] disabled:opacity-50"
+                  >
+                    {bannerPreview ? 'Change Banner' : 'Upload Banner'}
+                  </button>
+                </div>
+                <div className="h-20 w-full rounded-xl border border-slate-200 bg-slate-100 overflow-hidden flex items-center justify-center">
+                  {bannerPreview ? (
+                    <img src={bannerPreview} alt="Store banner preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="text-[11px] text-slate-400">No store banner uploaded</span>
+                  )}
+                </div>
+              </div>
+
+              {/* STORE OPEN / CLOSED TOGGLE */}
+              <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                <div>
+                  <p className="text-xs font-bold text-slate-800">
+                    Store Status: {isStoreOpen ? 'Open for Orders' : 'Temporarily Closed'}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {isStoreOpen
+                      ? 'Buyers can add items and check out from your store.'
+                      : 'New buyer orders and checkouts are paused.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isStoreOpen}
+                  disabled={isVerifying}
+                  onClick={handleToggleStoreOpen}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50 ${
+                    isStoreOpen ? 'bg-emerald-500' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                      isStoreOpen ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
                 </button>
               </div>
 

@@ -17,6 +17,10 @@ import {
   getCategories,
   getMyStore,
 } from '../../../../api';
+import {
+  buildMarketplaceCategories,
+  resolveProductCategoryName,
+} from '../../../../../../lib/categories.js';
 
 // ---------------------------------------------------------------------------
 // Field normalisation
@@ -43,9 +47,10 @@ function normaliseProduct(p) {
     id:             p.id,
     name:           p.name,
     sku:            p.sku ?? undefined,          // not in schema — renders blank
-    category:       p.category?.name ?? p.category ?? '',
+    category:       resolveProductCategoryName(p, ''),
     price:          Number(p.price),
     stock:          p.stockQuantity ?? 0,
+    isAvailable:    p.isAvailable !== false,
     verification:   APPROVAL_MAP[p.approvalStatus] ?? 'pending',
     rejectionNote:  p.rejectionReason ?? undefined,
     createdAt:      p.createdAt,
@@ -125,7 +130,7 @@ export async function fetchDashboardSummary() {
 export async function fetchCategories() {
   const response = await getCategories();
   const data = response.data ?? [];
-  return data.map((c) => c.name);
+  return buildMarketplaceCategories(data).map((c) => c.name);
 }
 
 /**

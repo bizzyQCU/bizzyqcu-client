@@ -67,6 +67,7 @@ export default function Products() {
               onAddProduct={handleAddProduct}
               onEditProduct={handleEditProduct}
               deleteProduct={productsHook.deleteProduct}
+              onToggleAvailability={productsHook.toggleAvailability}
               categories={productsHook.categories}
               loading={productsHook.loading}
               error={productsHook.error}

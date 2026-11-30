@@ -64,7 +64,7 @@ export const exportDatasets = [
       return products.map((p) => [
         p.name || 'Unnamed Product',
         Number(p.sold) || 0,
-        Number(p.marginPct) || 0,
+        p.marginPct != null ? Number(p.marginPct) : 'N/A',
         Number(p.revenue) || 0,
         p.stockLabel || 'Available',
       ])

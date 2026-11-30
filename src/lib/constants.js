@@ -43,6 +43,9 @@ export const ORDER_STATUS = {
   OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY',
   COMPLETED: 'COMPLETED',
   CANCELLED: 'CANCELLED',
+  REJECTED: 'REJECTED',
+  EXPIRED: 'EXPIRED',
+  FAILED: 'FAILED',
 };
 
 export const ORDER_STATUS_LABELS = Object.freeze({
@@ -53,6 +56,9 @@ export const ORDER_STATUS_LABELS = Object.freeze({
   OUT_FOR_DELIVERY: 'Out for Delivery',
   COMPLETED: 'Completed',
   CANCELLED: 'Cancelled',
+  REJECTED: 'Rejected',
+  EXPIRED: 'Expired',
+  FAILED: 'Failed',
 });
 
 // Payment Methods
@@ -67,6 +73,9 @@ export const PAYMENT_STATUS = {
   PAID: 'PAID',
   FAILED: 'FAILED',
   CANCELLED: 'CANCELLED',
+  EXPIRED: 'EXPIRED',
+  PARTIALLY_REFUNDED: 'PARTIALLY_REFUNDED',
+  REFUNDED: 'REFUNDED',
 };
 
 export const PAYMENT_STATUS_LABELS = Object.freeze({
@@ -74,6 +83,28 @@ export const PAYMENT_STATUS_LABELS = Object.freeze({
   PAID: 'Paid',
   FAILED: 'Failed',
   CANCELLED: 'Cancelled',
+  EXPIRED: 'Expired',
+  PARTIALLY_REFUNDED: 'Partially Refunded',
+  REFUNDED: 'Refunded',
+});
+
+// Refund Status
+export const REFUND_STATUS = {
+  REQUESTED: 'REQUESTED',
+  SELLER_APPROVED: 'SELLER_APPROVED',
+  SELLER_REJECTED: 'SELLER_REJECTED',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
+  PROCESSED: 'PROCESSED',
+};
+
+export const REFUND_STATUS_LABELS = Object.freeze({
+  REQUESTED: 'Requested',
+  SELLER_APPROVED: 'Seller Approved',
+  SELLER_REJECTED: 'Seller Rejected',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  PROCESSED: 'Processed',
 });
 
 // Complaint Status

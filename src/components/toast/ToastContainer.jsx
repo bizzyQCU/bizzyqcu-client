@@ -1,11 +1,12 @@
 import React, { useContext } from 'react';
 import { createPortal } from 'react-dom';
-import { ToastContext } from './ToastContext';
+import { ToastContext, ToastStateContext } from './ToastContext';
 import { ToastItem } from './ToastItem';
 
 export function ToastContainer({ toasts: propToasts, onDismiss: propOnDismiss }) {
   const context = useContext(ToastContext);
-  const toasts = propToasts !== undefined ? propToasts : (context?.toasts || []);
+  const stateToasts = useContext(ToastStateContext);
+  const toasts = propToasts !== undefined ? propToasts : (stateToasts || []);
   const onDismiss = propOnDismiss !== undefined ? propOnDismiss : (context?.dismiss || (() => {}));
 
   if (typeof document === 'undefined') return null;

@@ -26,9 +26,21 @@ export function canConfirmReceived() {
 export function canReportIssue(order) {
   const rawStatus = getRawStatus(order);
   const rawPaymentStatus = getRawPaymentStatus(order);
-  return rawStatus === "COMPLETED" || rawPaymentStatus === "PAID";
+  return (
+    rawStatus === "COMPLETED" ||
+    rawPaymentStatus === "PAID" ||
+    rawPaymentStatus === "PARTIALLY_REFUNDED"
+  );
 }
 
 export function canRequestRefund(order) {
-  return canReportIssue(order) && !order?.refundRequested;
+  if (!canReportIssue(order)) return false;
+  const rawPaymentStatus = getRawPaymentStatus(order);
+  if (rawPaymentStatus === "REFUNDED") return false;
+  if (order?.refundRequested) return false;
+  const requests = Array.isArray(order?.refundRequests) ? order.refundRequests : [];
+  const hasBlockingRequest = requests.some((r) =>
+    ["REQUESTED", "SELLER_APPROVED", "APPROVED", "PROCESSED"].includes(r.status)
+  );
+  return !hasBlockingRequest;
 }

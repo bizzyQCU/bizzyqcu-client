@@ -40,6 +40,7 @@ import ProfilePage from '../subsystems/auth/pages/ProfilePage.jsx';
 import NotificationsPage from '../subsystems/orders/pages/Messages/NotificationsPage.jsx';
 
 // Organization / Seller Portal Pages
+import RequireSellerPortal from '../subsystems/marketplace/shared/RequireSellerPortal.jsx';
 import SellerPortalSwitch from '../subsystems/marketplace/shared/SellerPortalSwitch.jsx';
 import OrgDashboard from '../subsystems/marketplace/organization/pages/Dashboard.jsx';
 import OrgProducts from '../subsystems/marketplace/organization/pages/Products.jsx';
@@ -151,43 +152,43 @@ export default function AppRoutes() {
 
         {/* Dynamic Seller Portal Routes (Resolves Enterprise, Independent & Organization Brands) */}
         <Route path="/seller" element={<Navigate to="/seller/dashboard" replace />} />
-        <Route path="/seller/dashboard" element={<SellerPortalSwitch page="dashboard" />} />
-        <Route path="/seller/products" element={<SellerPortalSwitch page="products" />} />
-        <Route path="/seller/inventory" element={<SellerPortalSwitch page="inventory" />} />
-        <Route path="/seller/orders" element={<SellerPortalSwitch page="orders" />} />
-        <Route path="/seller/analytics" element={<SellerPortalSwitch page="analytics" />} />
-        <Route path="/seller/messages" element={<SellerPortalSwitch page="messages" />} />
-        <Route path="/seller/settings" element={<SellerPortalSwitch page="settings" />} />
+        <Route path="/seller/dashboard" element={<RequireSellerPortal page="dashboard" allowWhenPending><SellerPortalSwitch page="dashboard" /></RequireSellerPortal>} />
+        <Route path="/seller/products" element={<RequireSellerPortal page="products"><SellerPortalSwitch page="products" /></RequireSellerPortal>} />
+        <Route path="/seller/inventory" element={<RequireSellerPortal page="inventory"><SellerPortalSwitch page="inventory" /></RequireSellerPortal>} />
+        <Route path="/seller/orders" element={<RequireSellerPortal page="orders"><SellerPortalSwitch page="orders" /></RequireSellerPortal>} />
+        <Route path="/seller/analytics" element={<RequireSellerPortal page="analytics"><SellerPortalSwitch page="analytics" /></RequireSellerPortal>} />
+        <Route path="/seller/messages" element={<RequireSellerPortal page="messages"><SellerPortalSwitch page="messages" /></RequireSellerPortal>} />
+        <Route path="/seller/settings" element={<RequireSellerPortal page="settings" allowWhenPending><SellerPortalSwitch page="settings" /></RequireSellerPortal>} />
 
         {/* Organization Seller Portal Routes */}
         <Route path="/seller/org" element={<Navigate to="/seller/org/dashboard" replace />} />
-        <Route path="/seller/org/dashboard" element={<OrgDashboard />} />
-        <Route path="/seller/org/products" element={<OrgProducts />} />
-        <Route path="/seller/org/inventory" element={<OrgInventory />} />
-        <Route path="/seller/org/orders" element={<SellerOrders />} />
-        <Route path="/seller/org/analytics" element={<OrgAnalytics />} />
-        <Route path="/seller/org/messages" element={<OrgMessages />} />
-        <Route path="/seller/org/settings" element={<OrgSettings />} />
+        <Route path="/seller/org/dashboard" element={<RequireSellerPortal expectedBrand="organization" page="dashboard" allowWhenPending><OrgDashboard /></RequireSellerPortal>} />
+        <Route path="/seller/org/products" element={<RequireSellerPortal expectedBrand="organization" page="products"><OrgProducts /></RequireSellerPortal>} />
+        <Route path="/seller/org/inventory" element={<RequireSellerPortal expectedBrand="organization" page="inventory"><OrgInventory /></RequireSellerPortal>} />
+        <Route path="/seller/org/orders" element={<RequireSellerPortal expectedBrand="organization" page="orders"><SellerOrders /></RequireSellerPortal>} />
+        <Route path="/seller/org/analytics" element={<RequireSellerPortal expectedBrand="organization" page="analytics"><OrgAnalytics /></RequireSellerPortal>} />
+        <Route path="/seller/org/messages" element={<RequireSellerPortal expectedBrand="organization" page="messages"><OrgMessages /></RequireSellerPortal>} />
+        <Route path="/seller/org/settings" element={<RequireSellerPortal expectedBrand="organization" page="settings" allowWhenPending><OrgSettings /></RequireSellerPortal>} />
 
         {/* Enterprise Seller Portal Routes */}
         <Route path="/seller/enterprise" element={<Navigate to="/seller/enterprise/dashboard" replace />} />
-        <Route path="/seller/enterprise/dashboard" element={<EnterpriseDashboard />} />
-        <Route path="/seller/enterprise/products" element={<EnterpriseProducts />} />
-        <Route path="/seller/enterprise/inventory" element={<EnterpriseInventory />} />
-        <Route path="/seller/enterprise/orders" element={<EnterpriseOrders />} />
-        <Route path="/seller/enterprise/analytics" element={<EnterpriseAnalytics />} />
-        <Route path="/seller/enterprise/messages" element={<EnterpriseMessages />} />
-        <Route path="/seller/enterprise/settings" element={<EnterpriseSettings />} />
+        <Route path="/seller/enterprise/dashboard" element={<RequireSellerPortal expectedBrand="enterprise" page="dashboard" allowWhenPending><EnterpriseDashboard /></RequireSellerPortal>} />
+        <Route path="/seller/enterprise/products" element={<RequireSellerPortal expectedBrand="enterprise" page="products"><EnterpriseProducts /></RequireSellerPortal>} />
+        <Route path="/seller/enterprise/inventory" element={<RequireSellerPortal expectedBrand="enterprise" page="inventory"><EnterpriseInventory /></RequireSellerPortal>} />
+        <Route path="/seller/enterprise/orders" element={<RequireSellerPortal expectedBrand="enterprise" page="orders"><EnterpriseOrders /></RequireSellerPortal>} />
+        <Route path="/seller/enterprise/analytics" element={<RequireSellerPortal expectedBrand="enterprise" page="analytics"><EnterpriseAnalytics /></RequireSellerPortal>} />
+        <Route path="/seller/enterprise/messages" element={<RequireSellerPortal expectedBrand="enterprise" page="messages"><EnterpriseMessages /></RequireSellerPortal>} />
+        <Route path="/seller/enterprise/settings" element={<RequireSellerPortal expectedBrand="enterprise" page="settings" allowWhenPending><EnterpriseSettings /></RequireSellerPortal>} />
 
         {/* Individual / Independent Seller Portal Routes */}
         <Route path="/seller/individual" element={<Navigate to="/seller/individual/dashboard" replace />} />
-        <Route path="/seller/individual/dashboard" element={<IndividualDashboard />} />
-        <Route path="/seller/individual/products" element={<IndividualProducts />} />
-        <Route path="/seller/individual/inventory" element={<IndividualInventory />} />
-        <Route path="/seller/individual/orders" element={<IndividualOrders />} />
-        <Route path="/seller/individual/analytics" element={<IndividualAnalytics />} />
-        <Route path="/seller/individual/messages" element={<IndividualMessages />} />
-        <Route path="/seller/individual/settings" element={<IndividualSettings />} />
+        <Route path="/seller/individual/dashboard" element={<RequireSellerPortal expectedBrand="individual" page="dashboard" allowWhenPending><IndividualDashboard /></RequireSellerPortal>} />
+        <Route path="/seller/individual/products" element={<RequireSellerPortal expectedBrand="individual" page="products"><IndividualProducts /></RequireSellerPortal>} />
+        <Route path="/seller/individual/inventory" element={<RequireSellerPortal expectedBrand="individual" page="inventory"><IndividualInventory /></RequireSellerPortal>} />
+        <Route path="/seller/individual/orders" element={<RequireSellerPortal expectedBrand="individual" page="orders"><IndividualOrders /></RequireSellerPortal>} />
+        <Route path="/seller/individual/analytics" element={<RequireSellerPortal expectedBrand="individual" page="analytics"><IndividualAnalytics /></RequireSellerPortal>} />
+        <Route path="/seller/individual/messages" element={<RequireSellerPortal expectedBrand="individual" page="messages"><IndividualMessages /></RequireSellerPortal>} />
+        <Route path="/seller/individual/settings" element={<RequireSellerPortal expectedBrand="individual" page="settings" allowWhenPending><IndividualSettings /></RequireSellerPortal>} />
 
         {/* Support & Public Utility Routes */}
         <Route element={<Layout />}>

@@ -23,10 +23,21 @@ export default function PendingApprovalNotice({
   const resolvedSettingsPath = settingsPath || `${brand.basePrefix}/settings`;
   const accountStatus = user?.verificationStatus || "PENDING";
   const sellerStatus = user?.sellerProfile?.verificationStatus || accountStatus;
-  const isRejected =
-    accountStatus === "REJECTED" || sellerStatus === "REJECTED";
+  const isAccountRejected = accountStatus === "REJECTED";
+  const isSellerRejected = sellerStatus === "REJECTED";
+  const isRejected = isAccountRejected || isSellerRejected;
   const rejectionReason =
-    user?.sellerProfile?.rejectionReason || user?.rejectionReason || null;
+    (isSellerRejected ? user?.sellerProfile?.rejectionReason : null) ||
+    (isAccountRejected ? user?.rejectionReason : null) ||
+    user?.sellerProfile?.rejectionReason ||
+    user?.rejectionReason ||
+    null;
+  const rejectionScopeLabel =
+    isAccountRejected && !isSellerRejected
+      ? "Your QCU ID verification was not approved"
+      : isSellerRejected && !isAccountRejected
+        ? "Your seller endorsement was not approved"
+        : "Your seller & identity verification was not approved";
 
   const sellerTypeLabel =
     SELLER_TYPE_LABELS[user?.sellerProfile?.sellerType] ||
@@ -67,7 +78,7 @@ export default function PendingApprovalNotice({
               <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
                 {isRejected ? (
                   <>
-                    Your seller verification was not approved
+                    {rejectionScopeLabel}
                     {rejectionReason ? `: "${rejectionReason}"` : "."} Please
                     resubmit clear verification documents to activate your
                     seller store.

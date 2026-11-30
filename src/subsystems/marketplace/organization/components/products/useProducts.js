@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import {
   getMyStore,
   getCategories,
@@ -15,6 +15,14 @@ import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../../../lib/liveSync.js";
 import useLiveSync from "../../../../../hooks/useLiveSync.js";
+import {
+  buildMarketplaceCategories,
+  clearProductCategoryOverride,
+  getCategoryOptionValue,
+  isQaTestCategory,
+  resolveProductCategoryName,
+  setProductCategoryOverride,
+} from "../../../../../lib/categories.js";
 
 const PAGE_SIZE = 9;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,7 +36,7 @@ function normaliseProduct(raw) {
     id: raw.id,
     storeId: raw.storeId,
     categoryId: raw.categoryId || raw.category?.id || "",
-    categoryName: raw.category?.name || raw.categoryName || "General",
+    categoryName: resolveProductCategoryName(raw, "Campus Item"),
     name: raw.name || "Untitled Product",
     description: raw.description || "",
     price: Number(raw.price) || 0,
@@ -73,7 +81,8 @@ function extractUploadedUrls(uploadRes) {
 export function useProducts() {
   const brand = useSellerBrand();
   const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
+  const [categories, setCategories] = useState(() => buildMarketplaceCategories());
+  const fallbackCategoryIdRef = useRef(null);
   const [storeInfo, setStoreInfo] = useState({
     id: null,
     name: brand.defaultStoreName,
@@ -116,15 +125,19 @@ export function useProducts() {
   const fetchCategories = useCallback(async () => {
     try {
       const res = await getCategories();
-      const list = res?.data || res;
-      if (Array.isArray(list) && list.length > 0) {
-        setCategories(list);
-        return list;
+      const raw = res?.data || res;
+      const list = Array.isArray(raw) ? raw : [];
+      const firstUuid = list.find((c) => UUID_RE.test(String(c?.id || "")))?.id || null;
+      if (firstUuid) {
+        fallbackCategoryIdRef.current = firstUuid;
       }
+      const merged = buildMarketplaceCategories(list);
+      setCategories(merged);
+      return merged;
     } catch {
       // Keep existing categories if request fails
     }
-    return [];
+    return buildMarketplaceCategories();
   }, []);
 
   const fetchProducts = useCallback(async ({ silent = false, background = false } = {}) => {
@@ -172,6 +185,7 @@ export function useProducts() {
     const active = products.filter(
       (p) =>
         p.isAvailable &&
+        Number(p.stockQuantity) > 0 &&
         (p.approvalStatus === "APPROVED" || p.approvalStatus === "VERIFIED")
     ).length;
     const pending = products.filter((p) => p.approvalStatus === "PENDING").length;
@@ -189,9 +203,21 @@ export function useProducts() {
         }
 
         if (appliedFilters.categories.length > 0) {
+          const filterSet = new Set(
+            appliedFilters.categories.map((v) => String(v || "").toLowerCase())
+          );
+          const prodCatObj = categories.find(
+            (c) =>
+              (c.id && c.id === product.categoryId) ||
+              c.name?.toLowerCase() === String(product.categoryName || "").toLowerCase()
+          );
           const matchCat =
-            appliedFilters.categories.includes(product.categoryId) ||
-            appliedFilters.categories.includes(product.categoryName);
+            (product.categoryId && filterSet.has(String(product.categoryId).toLowerCase())) ||
+            (product.categoryName && filterSet.has(String(product.categoryName).toLowerCase())) ||
+            (prodCatObj &&
+              (filterSet.has(getCategoryOptionValue(prodCatObj).toLowerCase()) ||
+                (prodCatObj.slug && filterSet.has(prodCatObj.slug.toLowerCase())) ||
+                (prodCatObj.name && filterSet.has(prodCatObj.name.toLowerCase()))));
           if (!matchCat) return false;
         }
 
@@ -311,13 +337,25 @@ export function useProducts() {
           );
         }
 
-        let resolvedCategoryId = newProductData.categoryId;
+        const freshCats = categories.length > 0 ? categories : await fetchCategories();
+        const selectedCat = freshCats.find(
+          (c) =>
+            getCategoryOptionValue(c) === newProductData.categoryId ||
+            (c.id && c.id === newProductData.categoryId) ||
+            (newProductData.categoryName &&
+              c.name?.toLowerCase() === String(newProductData.categoryName).toLowerCase())
+        );
+        const selectedCategoryName = selectedCat?.name || newProductData.categoryName || "";
+        const hasRealCategoryUuid = UUID_RE.test(String(selectedCat?.id || ""));
+        let resolvedCategoryId = hasRealCategoryUuid
+          ? selectedCat.id
+          : UUID_RE.test(String(newProductData.categoryId || ""))
+            ? newProductData.categoryId
+            : fallbackCategoryIdRef.current;
+
         if (!UUID_RE.test(String(resolvedCategoryId || ""))) {
-          const freshCats = categories.length > 0 ? categories : await fetchCategories();
-          const matchByName = freshCats.find(
-            (c) => c.name?.toLowerCase() === String(newProductData.categoryName || "").toLowerCase()
-          );
-          resolvedCategoryId = matchByName?.id || freshCats[0]?.id;
+          await fetchCategories();
+          resolvedCategoryId = fallbackCategoryIdRef.current;
         }
         if (!UUID_RE.test(String(resolvedCategoryId || ""))) {
           throw new Error("Product categories are still loading or unavailable. Please try again.");
@@ -356,7 +394,19 @@ export function useProducts() {
 
         const res = await createProduct(payload);
         const createdRaw = res?.data || res;
-        const created = normaliseProduct(createdRaw);
+        if (createdRaw?.id) {
+          if (hasRealCategoryUuid) {
+            clearProductCategoryOverride(createdRaw.id);
+          } else if (selectedCategoryName && !isQaTestCategory(selectedCategoryName)) {
+            setProductCategoryOverride(createdRaw.id, selectedCategoryName);
+          }
+        }
+        const created = normaliseProduct({
+          ...createdRaw,
+          ...(selectedCategoryName && !isQaTestCategory(selectedCategoryName)
+            ? { categoryName: selectedCategoryName }
+            : {}),
+        });
 
         if (newProductData.isAvailable === false) {
           try {
@@ -431,8 +481,23 @@ export function useProducts() {
           ];
         }
 
+        const selectedCat = categories.find(
+          (c) =>
+            getCategoryOptionValue(c) === updatedData.categoryId ||
+            (c.id && c.id === updatedData.categoryId) ||
+            (updatedData.categoryName &&
+              c.name?.toLowerCase() === String(updatedData.categoryName).toLowerCase())
+        );
+        const selectedCategoryName = selectedCat?.name || updatedData.categoryName || "";
+        const hasRealCategoryUuid = UUID_RE.test(String(selectedCat?.id || ""));
+
         const payload = {};
-        if (UUID_RE.test(String(updatedData.categoryId || ""))) {
+        if (hasRealCategoryUuid) {
+          payload.categoryId = selectedCat.id;
+        } else if (
+          UUID_RE.test(String(updatedData.categoryId || "")) &&
+          !isQaTestCategory(selectedCategoryName)
+        ) {
           payload.categoryId = updatedData.categoryId;
         }
         if (updatedData.name) payload.name = updatedData.name.trim();
@@ -452,20 +517,29 @@ export function useProducts() {
         const res = await updateProduct(productId, payload);
         const updatedRaw = res?.data || res;
 
+        let availabilityUpdated = true;
         if (updatedData.isAvailable !== undefined) {
           try {
             await setProductAvailability(productId, Boolean(updatedData.isAvailable));
           } catch {
-            // Availability toggle failed cleanly; core update already applied
+            availabilityUpdated = false;
+            toast.warning("Product details saved, but availability status could not be updated.");
           }
         }
 
-        const cat = categories.find((c) => c.id === updatedRaw.categoryId || c.id === updatedData.categoryId);
+        if (hasRealCategoryUuid) {
+          clearProductCategoryOverride(productId);
+        } else if (selectedCategoryName && !isQaTestCategory(selectedCategoryName)) {
+          setProductCategoryOverride(productId, selectedCategoryName);
+        }
+
         const nextProd = normaliseProduct({
           ...updatedRaw,
-          categoryName: cat?.name || updatedRaw.category?.name || updatedData.categoryName,
+          ...(selectedCategoryName && !isQaTestCategory(selectedCategoryName)
+            ? { categoryName: selectedCategoryName }
+            : {}),
           isAvailable:
-            updatedData.isAvailable !== undefined
+            availabilityUpdated && updatedData.isAvailable !== undefined
               ? Boolean(updatedData.isAvailable)
               : updatedRaw.isAvailable,
         });
@@ -487,6 +561,30 @@ export function useProducts() {
     },
     [categories]
   );
+
+  // Toggle Product Availability (PATCH /marketplace/products/:id/availability without resetting approval)
+  const toggleAvailability = useCallback(async (productId, nextAvailable) => {
+    const prevList = products;
+    setProducts((list) =>
+      list.map((item) =>
+        item.id === productId ? { ...item, isAvailable: Boolean(nextAvailable) } : item
+      )
+    );
+    try {
+      await setProductAvailability(productId, Boolean(nextAvailable));
+      emitLiveSync("products", { productId, isAvailable: Boolean(nextAvailable) });
+      toast.success(
+        nextAvailable
+          ? "Product is now available in your store."
+          : "Product paused (hidden from buyers without losing approval)."
+      );
+    } catch (err) {
+      setProducts(prevList);
+      const msg = getErrorMessage(err, "Unable to update product availability.");
+      toast.error(msg);
+      throw err;
+    }
+  }, [products]);
 
   // Delete Product (calls DELETE /marketplace/products/:id)
   const deleteProduct = useCallback(async (productId) => {
@@ -537,5 +635,6 @@ export function useProducts() {
     addProduct,
     editProduct,
     deleteProduct,
+    toggleAvailability,
   };
 }

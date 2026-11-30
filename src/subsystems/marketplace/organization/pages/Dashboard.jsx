@@ -257,6 +257,47 @@ export default function Dashboard() {
             </div>
           ) : (
             <>
+              {storeInfo?.approvalStatus === "REJECTED" && (
+                <div className="rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/90 dark:bg-rose-950/30 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-rose-900 dark:text-rose-200">
+                      Store Profile Rejected by Administrator
+                    </p>
+                    <p className="text-xs text-rose-800 dark:text-rose-300 leading-relaxed">
+                      {storeInfo.rejectionReason
+                        ? `Reason: "${storeInfo.rejectionReason}". Update your store details in Account Settings to resubmit for approval.`
+                        : "Your store profile was not approved. Update your store details in Account Settings to resubmit for approval."}
+                    </p>
+                  </div>
+                  <Link
+                    to={`${basePrefix}/settings`}
+                    className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-semibold text-white transition-colors"
+                  >
+                    <span>Update Store Settings</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
+
+              {storeInfo?.approvalStatus === "PENDING" && (
+                <div className="rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-950/30 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                      Store Profile Pending Approval
+                    </p>
+                    <p className="text-xs text-amber-800 dark:text-amber-300">
+                      Your store profile is awaiting administrator approval before your products appear in the buyer marketplace.
+                    </p>
+                  </div>
+                  <Link
+                    to={`${basePrefix}/settings`}
+                    className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-amber-300 dark:border-amber-600 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100/60 transition-colors"
+                  >
+                    <span>Store Settings</span>
+                  </Link>
+                </div>
+              )}
+
               {/* 4 KPI Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white dark:bg-slate-900/80 p-5 rounded-xl border border-slate-200 dark:border-white/10 shadow-sm">

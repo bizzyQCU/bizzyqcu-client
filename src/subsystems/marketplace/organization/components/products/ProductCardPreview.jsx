@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { ImageOff } from "lucide-react";
+import { getDisplayCategoryName } from "../../../../../lib/categories.js";
 
 export default function ProductCardPreview({
   name = "",
@@ -29,7 +30,7 @@ export default function ProductCardPreview({
       : 0;
 
   const displayName = name.trim() || (isEdit ? "Product Name" : "Untitled Product");
-  const displayCategory = categoryName || "Uncategorized";
+  const displayCategory = getDisplayCategoryName(categoryName, "Uncategorized");
   const displayDescription =
     description.trim() || "Product description will appear here as you type...";
 

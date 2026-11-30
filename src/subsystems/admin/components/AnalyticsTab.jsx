@@ -19,7 +19,14 @@ export default function AnalyticsTab() {
     if (!background) setLoading(true);
     setPageStats(getPageAnalyticsSummary(rangeDays));
     try {
-      const res = await getSalesAnalytics();
+      const toDate = new Date();
+      const to = toDate.toISOString().slice(0, 10);
+      const from =
+        rangeDays > 0
+          ? new Date(toDate.getTime() - rangeDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+          : "2024-01-01";
+      const groupBy = rangeDays === 0 ? "month" : "day";
+      const res = await getSalesAnalytics({ from, to, groupBy });
       const payload = res?.data || res;
       const summary = payload?.summary || (payload?.totalRevenue !== undefined ? payload : null);
       setSalesData({

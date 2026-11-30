@@ -41,8 +41,8 @@ export default function TopRevenueDrivers({ products = [], totalRevenue = 0 }) {
                       {product.name}
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">
-                      {product.sold} {product.unit} sold • {product.marginPct}%
-                      margin
+                      {product.sold} {product.unit} sold
+                      {product.marginPct != null ? ` • ${product.marginPct}% margin` : ""}
                     </div>
                   </div>
                   <div className="text-right shrink-0">

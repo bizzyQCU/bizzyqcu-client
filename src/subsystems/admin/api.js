@@ -256,11 +256,27 @@ export const getTransactionById = async (transactionId) => {
 // ----------------------------------------------------------------------------
 
 /**
+ * GET /admin/refunds
+ */
+export const getAdminRefunds = async (params = {}) => {
+  const response = await apiClient.get('/admin/refunds', { params });
+  return response.data;
+};
+
+/**
+ * PATCH /admin/refunds/:id/resolve
+ */
+export const resolveAdminRefund = async (refundId, payload) => {
+  const response = await apiClient.patch(`/admin/refunds/${refundId}/resolve`, payload);
+  return response.data;
+};
+
+/**
  * GET /admin/analytics/sales
  * Get total sales and revenue reports.
  */
-export const getSalesAnalytics = async () => {
-  const response = await apiClient.get('/admin/analytics/sales');
+export const getSalesAnalytics = async (params = {}) => {
+  const response = await apiClient.get('/admin/analytics/sales', { params });
   return response.data;
 };
 
@@ -268,8 +284,8 @@ export const getSalesAnalytics = async () => {
  * GET /admin/analytics/demand
  * Get campus demand trends.
  */
-export const getDemandAnalytics = async () => {
-  const response = await apiClient.get('/admin/analytics/demand');
+export const getDemandAnalytics = async (params = {}) => {
+  const response = await apiClient.get('/admin/analytics/demand', { params });
   return response.data;
 };
 

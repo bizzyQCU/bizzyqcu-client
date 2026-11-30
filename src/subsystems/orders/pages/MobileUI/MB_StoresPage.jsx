@@ -4,11 +4,13 @@ import Icon from "../../../../components/Icon.jsx";
 import VerifiedSeal from "../../../../components/VerifiedSeal.jsx";
 import { SkeletonGrid } from "../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../components/EmptyState.jsx";
+import Pagination from "../../../../components/Pagination.jsx";
 import { useToast } from "../../../../components/toast";
-import { getProducts, getStore } from "../../../marketplace/api.js";
+import { getStores } from "../../../marketplace/api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
+import { resolveStoreCategories } from "../../../../lib/categories.js";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
@@ -16,39 +18,28 @@ const SELLER_TYPE_LABELS = {
   INDEPENDENT_SELLER: "Independent",
 };
 const SELLER_TYPE_ENUMS = ["STUDENT_ENTERPRISE", "RECOGNIZED_ORGANIZATION", "INDEPENDENT_SELLER"];
-const storeMetaCache = new Map();
 
-function groupByStore(items) {
-  const map = new Map();
-  for (const p of items) {
-    const store = p.store || {};
-    const storeId = p.storeId || store.id;
-    if (!storeId) continue;
-    const cachedMeta = storeMetaCache.get(storeId);
-    const storeName = cachedMeta?.name || store.name || "Campus Store";
-    const bannerRaw = store.bannerUrl || cachedMeta?.bannerUrl || null;
-    const logoRaw = store.logoUrl || cachedMeta?.logoUrl || null;
-    if (!map.has(storeId)) {
-      map.set(storeId, {
-        id: storeId,
-        name: storeName,
-        description: store.description ?? cachedMeta?.description ?? "",
-        bannerUrl: bannerRaw ? resolveMediaUrl(bannerRaw) : null,
-        logoUrl: logoRaw ? resolveMediaUrl(logoRaw) : null,
-        sellerType: store.sellerProfile?.sellerType ?? store.sellerType ?? "STUDENT_ENTERPRISE",
-        initials: storeName
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((w) => w[0])
-          .join("")
-          .toUpperCase(),
-        products: [],
-        category: typeof p.category === "string" ? p.category : p.category?.name ?? "",
-      });
-    }
-    map.get(storeId).products.push(p);
-  }
-  return Array.from(map.values());
+function mapServerStores(items = []) {
+  return items.map((s) => {
+    const storeName = s.name || "Campus Store";
+    return {
+      id: s.id,
+      name: storeName,
+      description: s.description || "",
+      bannerUrl: s.bannerUrl ? resolveMediaUrl(s.bannerUrl) : null,
+      logoUrl: s.logoUrl ? resolveMediaUrl(s.logoUrl) : null,
+      sellerType: s.sellerProfile?.sellerType ?? s.sellerType ?? "STUDENT_ENTERPRISE",
+      isOpen: s.isOpen !== false,
+      initials: storeName
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w[0])
+        .join("")
+        .toUpperCase(),
+      productCount: Number(s.productCount ?? s.products?.length ?? 0),
+      category: resolveStoreCategories(s).join(", "),
+    };
+  });
 }
 
 export default function MB_StoresPage() {
@@ -59,6 +50,8 @@ export default function MB_StoresPage() {
   const urlCategory = searchParams.get("category") || "";
 
   const [stores, setStores] = useState([]);
+  const [page, setPage] = useState(1);
+  const [paginationMeta, setPaginationMeta] = useState({ total: 0, totalPages: 1 });
   const [sellerType, setSellerType] = useState(null);
   const [query, setQuery] = useState(urlSearch);
   const [debouncedQuery, setDebouncedQuery] = useState(urlSearch);
@@ -69,12 +62,16 @@ export default function MB_StoresPage() {
   useEffect(() => {
     setQuery(urlSearch);
     setDebouncedQuery(urlSearch);
+    setPage(1);
   }, [urlSearch]);
 
   const debounceRef = useRef(null);
   useEffect(() => {
     clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => setDebouncedQuery(query), 300);
+    debounceRef.current = setTimeout(() => {
+      setDebouncedQuery(query);
+      setPage(1);
+    }, 300);
     return () => clearTimeout(debounceRef.current);
   }, [query]);
 
@@ -83,42 +80,26 @@ export default function MB_StoresPage() {
       if (silent && !background) setRefreshing(true);
       else if (!silent && !background) setLoading(true);
 
-      const filters = { limit: 50 };
+      const filters = { page, limit: 12, sort: sortAZ ? "name_asc" : "newest" };
       if (debouncedQuery) filters.search = debouncedQuery;
       if (sellerType) filters.sellerType = sellerType;
 
       try {
-        const data = await getProducts(filters);
+        const data = await getStores(filters);
         const items = Array.isArray(data?.items) ? data.items : [];
-        let filtered = items;
-        if (urlCategory) {
-          const lower = urlCategory.toLowerCase();
-          filtered = items.filter((p) => {
-            const c = typeof p.category === "string" ? p.category : p.category?.name || "";
-            return c.toLowerCase().includes(lower);
-          });
-        }
-        const uniqueStoreIds = Array.from(
-          new Set(filtered.map((p) => p.storeId || p.store?.id).filter(Boolean))
-        );
-        const missingIds = uniqueStoreIds.filter((sid) => !storeMetaCache.has(sid));
-        if (missingIds.length > 0) {
-          await Promise.allSettled(
-            missingIds.map(async (sid) => {
-              const sRes = await getStore(sid);
-              const sData = sRes?.data || sRes;
-              if (sData?.id) storeMetaCache.set(sData.id, sData);
-            })
-          );
-        }
-        const grouped = groupByStore(filtered);
-        setStores(sortAZ ? [...grouped].sort((a, b) => a.name.localeCompare(b.name)) : grouped);
+        const serverPag = data?.pagination || {};
+        setStores(mapServerStores(items));
+        setPaginationMeta({
+          total: Number(serverPag.total ?? items.length),
+          totalPages: Math.max(1, Number(serverPag.totalPages ?? 1)),
+        });
       } catch (err) {
         if (!background) {
           if (silent) {
             toast.error(getErrorMessage(err, "Could not refresh sellers."));
           } else {
             setStores([]);
+            setPaginationMeta({ total: 0, totalPages: 1 });
             toast.error(getErrorMessage(err, "Could not load sellers."));
           }
         }
@@ -129,7 +110,7 @@ export default function MB_StoresPage() {
         }
       }
     },
-    [debouncedQuery, urlCategory, sellerType, sortAZ, toast]
+    [page, debouncedQuery, sellerType, sortAZ, toast]
   );
 
   useEffect(() => {
@@ -138,7 +119,6 @@ export default function MB_StoresPage() {
 
   useLiveSync(
     () => {
-      storeMetaCache.clear();
       loadStores({ silent: true, background: true });
     },
     { topics: ["products", "verifications", "orders"], intervalMs: 8000 }
@@ -223,7 +203,7 @@ export default function MB_StoresPage() {
       <div className="flex items-center justify-between text-[11px]">
         <span className="flex items-center gap-1.5 font-semibold text-[#0284C7] dark:text-amber-400">
           <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-amber-400" />
-          {loading ? "Loading sellers…" : `${stores.length} verified campus ${stores.length === 1 ? "seller" : "sellers"}`}
+          {loading ? "Loading sellers…" : `${paginationMeta.total} verified campus ${paginationMeta.total === 1 ? "seller" : "sellers"}`}
         </span>
         <button
           type="button"
@@ -260,6 +240,7 @@ export default function MB_StoresPage() {
           }
         />
       ) : (
+        <>
         <div className="grid grid-cols-2 gap-3">
           {stores.map((s) => (
             <button
@@ -271,6 +252,11 @@ export default function MB_StoresPage() {
               <div className="relative h-20 w-full bg-[#0F2756]">
                 {s.bannerUrl && (
                   <img src={s.bannerUrl} alt="" className="h-full w-full object-cover opacity-85" />
+                )}
+                {!s.isOpen && (
+                  <span className="absolute right-2 top-2 rounded-full bg-rose-600/90 px-2 py-0.5 text-[9px] font-bold text-white">
+                    Closed
+                  </span>
                 )}
                 <div className="absolute -bottom-5 left-3 flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border-2 border-white dark:border-slate-900 bg-sky-100 dark:bg-slate-800 text-xs font-bold text-sky-700 dark:text-amber-300 shadow-sm">
                   {s.logoUrl ? (
@@ -289,12 +275,22 @@ export default function MB_StoresPage() {
                   {s.description || s.category || "Verified store"}
                 </p>
                 <div className="mt-auto pt-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                  {SELLER_TYPE_LABELS[s.sellerType] ?? s.sellerType} · {s.products.length} {s.products.length === 1 ? "item" : "items"}
+                  {SELLER_TYPE_LABELS[s.sellerType] ?? s.sellerType} · {s.productCount} {s.productCount === 1 ? "item" : "items"}
                 </div>
               </div>
             </button>
           ))}
         </div>
+        {paginationMeta.totalPages > 1 && (
+          <Pagination
+            page={page}
+            totalPages={paginationMeta.totalPages}
+            onPageChange={setPage}
+            totalItems={paginationMeta.total}
+            pageSize={12}
+          />
+        )}
+        </>
       )}
     </div>
   );

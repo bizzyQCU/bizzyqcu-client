@@ -1,14 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { X, SlidersHorizontal } from 'lucide-react';
+import { getCategories } from '../../../api';
+import { MARKETPLACE_CATEGORIES, buildMarketplaceCategories } from '../../../../../lib/categories.js';
 
-const CATEGORIES = [
-  'Apparel & Uniforms',
-  'Academic Stationery',
-  'Academic & Stationery',
-  'Food & Beverages',
-  'Tech & Accessories',
-  'Event Tickets & Merch',
-];
+const DEFAULT_CATEGORIES = MARKETPLACE_CATEGORIES.map((c) => c.name);
 
 const ORDER_STATUSES = [
   'Pending Payment',
@@ -18,9 +13,20 @@ const ORDER_STATUSES = [
   'Out for Delivery',
   'Completed',
   'Cancelled',
+  'Rejected',
+  'Expired',
+  'Failed',
 ];
 
-const PAYMENT_STATUSES = ['Paid', 'Pending', 'Failed', 'Cancelled'];
+const PAYMENT_STATUSES = [
+  'Paid',
+  'Pending',
+  'Partially Refunded',
+  'Refunded',
+  'Failed',
+  'Cancelled',
+  'Expired',
+];
 
 const DEFAULT_FILTERS = {
   selectedCategories: [],
@@ -30,6 +36,17 @@ const DEFAULT_FILTERS = {
 
 export default function FilterModal({ isOpen, onClose, onApply, initialFilters }) {
   const [localFilters, setLocalFilters] = useState(DEFAULT_FILTERS);
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+
+  useEffect(() => {
+    getCategories()
+      .then((res) => {
+        const rows = res?.items || res?.data || res || [];
+        const names = buildMarketplaceCategories(Array.isArray(rows) ? rows : []).map((c) => c.name);
+        if (names.length > 0) setCategories(names);
+      })
+      .catch(() => {});
+  }, []);
 
   // Sync with initialFilters whenever modal opens
   useEffect(() => {
@@ -112,7 +129,7 @@ export default function FilterModal({ isOpen, onClose, onApply, initialFilters }
               Product Category
             </p>
             <div className="space-y-2">
-              {CATEGORIES.map((cat) => (
+              {categories.map((cat) => (
                 <label key={cat} className="flex items-center space-x-3 cursor-pointer group">
                   <input
                     type="checkbox"

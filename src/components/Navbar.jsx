@@ -12,7 +12,6 @@ import './Navbar.css';
 
 const PUBLIC_LINKS = [
   { label: 'MARKETPLACE', to: '/marketplace', isRoute: true },
-  { label: 'CATEGORIES', to: '/#products' },
   { label: 'HOW IT WORKS', to: '/#how-it-works' },
   { label: 'FOR SELLERS', to: '/#enterprises' },
   { label: 'FAQ', to: '/#faq' },

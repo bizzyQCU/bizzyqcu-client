@@ -11,7 +11,13 @@ import {
   ClipboardList,
   CheckCheck,
 } from 'lucide-react'
-import { getSellerOrders, getSellerProducts } from '../../api'
+import { getSellerProducts } from '../../api'
+import {
+  getNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../../../orders/api'
+import { useAuth } from '../../../../hooks/useAuth'
 import { useGlobalTheme } from '../../../../lib/theme.js'
 import useLiveSync from '../../../../hooks/useLiveSync.js'
 import { useSellerBrand } from '../../shared/SellerBrandContext.jsx'
@@ -30,42 +36,52 @@ function readSellerReadIds() {
 
 export default function SellerTopBar({ onMessagesClick }) {
   const navigate = useNavigate()
+  const { user, isAuthenticated } = useAuth()
   const { isDark, toggleTheme } = useGlobalTheme()
   const brand = useSellerBrand()
   const { basePrefix, theme: brandTheme } = brand
+  const isPendingApproval =
+    !isAuthenticated ||
+    user?.role !== 'SELLER' ||
+    user?.verificationStatus !== 'VERIFIED' ||
+    (user?.sellerProfile?.verificationStatus && user.sellerProfile.verificationStatus !== 'VERIFIED')
 
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
+  const [serverUnreadCount, setServerUnreadCount] = useState(0)
   const [readIds, setReadIds] = useState(readSellerReadIds)
   const notifRef = useRef(null)
 
   const loadNotifications = useCallback(async () => {
+    if (isPendingApproval) {
+      setNotifications([])
+      setServerUnreadCount(0)
+      return
+    }
     const next = []
     try {
-      const [ordersRes, productsRes] = await Promise.allSettled([
-        getSellerOrders({ limit: 15 }),
+      const [notifRes, productsRes] = await Promise.allSettled([
+        getNotifications({ limit: 20 }),
         getSellerProducts({ limit: 50 }),
       ])
 
-      if (ordersRes.status === 'fulfilled') {
-        const orders = ordersRes.value?.data || ordersRes.value?.items || []
-        for (const o of orders) {
-          if (['PENDING_CONFIRMATION', 'PENDING_PAYMENT', 'PREPARING', 'CANCELLED'].includes(o.orderStatus)) {
-            next.push({
-              id: `order-${o.id}:${o.orderStatus}`,
-              kind: 'order',
-              title: `Order #${o.orderNumber || o.id} · ₱${Number(o.totalAmount || 0).toFixed(0)}`,
-              subtitle:
-                o.orderStatus === 'PENDING_CONFIRMATION'
-                  ? 'Awaiting your confirmation'
-                  : o.orderStatus === 'PENDING_PAYMENT'
-                    ? 'Awaiting buyer payment'
-                    : o.orderStatus === 'CANCELLED'
-                      ? 'Order was cancelled'
-                      : 'Currently preparing',
-              to: `${basePrefix}/orders?orderId=${encodeURIComponent(o.id)}`,
-            })
-          }
+      if (notifRes.status === 'fulfilled') {
+        const serverItems = Array.isArray(notifRes.value?.items)
+          ? notifRes.value.items
+          : Array.isArray(notifRes.value?.data)
+            ? notifRes.value.data
+            : []
+        setServerUnreadCount(Number(notifRes.value?.unreadCount ?? serverItems.filter((n) => !n.isRead).length))
+        for (const n of serverItems) {
+          next.push({
+            id: n.id,
+            serverNotif: true,
+            isRead: Boolean(n.isRead),
+            kind: n.type === 'LOW_STOCK' ? 'stock' : 'order',
+            title: n.title,
+            subtitle: n.message,
+            to: n.link || (n.orderId ? `${basePrefix}/orders?orderId=${encodeURIComponent(n.orderId)}` : `${basePrefix}/orders`),
+          })
         }
       }
 
@@ -88,7 +104,7 @@ export default function SellerTopBar({ onMessagesClick }) {
       // Ignore notification fetch failures silently
     }
     setNotifications(next)
-  }, [basePrefix])
+  }, [basePrefix, isPendingApproval])
 
   useEffect(() => {
     loadNotifications()
@@ -97,6 +113,7 @@ export default function SellerTopBar({ onMessagesClick }) {
   useLiveSync(loadNotifications, {
     topics: ['orders', 'products', 'messages'],
     intervalMs: 7000,
+    enabled: !isPendingApproval,
   })
 
   useEffect(() => {
@@ -117,10 +134,18 @@ export default function SellerTopBar({ onMessagesClick }) {
     }
   }, [notifOpen])
 
-  const unreadCount = notifications.filter((n) => !readIds.includes(n.id)).length
+  const unreadLocalStockCount = notifications.filter(
+    (n) => !n.serverNotif && !readIds.includes(n.id)
+  ).length
+  const unreadCount = serverUnreadCount + unreadLocalStockCount
 
   const markAllRead = () => {
-    const merged = Array.from(new Set([...readIds, ...notifications.map((n) => n.id)]))
+    markAllNotificationsRead().catch(() => {})
+    setServerUnreadCount(0)
+    setNotifications((prev) => prev.map((n) => (n.serverNotif ? { ...n, isRead: true } : n)))
+    const merged = Array.from(
+      new Set([...readIds, ...notifications.filter((n) => !n.serverNotif).map((n) => n.id)])
+    )
     setReadIds(merged)
     try {
       localStorage.setItem(SELLER_READ_NOTIFS_KEY, JSON.stringify(merged))
@@ -222,19 +247,27 @@ export default function SellerTopBar({ onMessagesClick }) {
                   </div>
                 ) : (
                   notifications.map((n) => {
-                    const isRead = readIds.includes(n.id)
+                    const isRead = n.serverNotif ? Boolean(n.isRead) : readIds.includes(n.id)
                     return (
                       <button
                         key={n.id}
                         type="button"
                         onClick={() => {
                           if (!isRead) {
-                            const merged = [...readIds, n.id]
-                            setReadIds(merged)
-                            try {
-                              localStorage.setItem(SELLER_READ_NOTIFS_KEY, JSON.stringify(merged))
-                            } catch {
-                              // ignore
+                            if (n.serverNotif) {
+                              markNotificationRead(n.id).catch(() => {})
+                              setServerUnreadCount((c) => Math.max(0, c - 1))
+                              setNotifications((prev) =>
+                                prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x))
+                              )
+                            } else {
+                              const merged = [...readIds, n.id]
+                              setReadIds(merged)
+                              try {
+                                localStorage.setItem(SELLER_READ_NOTIFS_KEY, JSON.stringify(merged))
+                              } catch {
+                                // ignore
+                              }
                             }
                           }
                           setNotifOpen(false)

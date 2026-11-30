@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Icon from '../../../../components/Icon.jsx'
 import { SkeletonTableRows } from '../../../../components/Skeleton.jsx'
@@ -7,56 +7,31 @@ import Pagination from '../../../../components/Pagination.jsx'
 import { useToast } from '../../../../components/toast'
 import { useAuth } from '../../../../hooks/useAuth'
 import useLiveSync from '../../../../hooks/useLiveSync.js'
-import { getMyOrders } from '../../api.js'
+import {
+  getNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../../api.js'
 
-const READ_NOTIFS_KEY = 'bizzyqcu_buyer_notifs_read_v1'
 const PAGE_SIZE = 10
-
-const STATUS_MESSAGES = {
-  PENDING_PAYMENT: 'is waiting for payment',
-  PENDING_CONFIRMATION: 'is waiting for seller confirmation',
-  PREPARING: 'is now Preparing',
-  READY_FOR_PICKUP: 'is Ready for pickup',
-  OUT_FOR_DELIVERY: 'is Out for delivery',
-  COMPLETED: 'has been Completed',
-  CANCELLED: 'was Cancelled',
-}
-
-function readStoredIds() {
-  try {
-    const raw = localStorage.getItem(READ_NOTIFS_KEY)
-    const arr = raw ? JSON.parse(raw) : []
-    return Array.isArray(arr) ? arr : []
-  } catch {
-    return []
-  }
-}
 
 export default function NotificationsPage() {
   const navigate = useNavigate()
   const toast = useToast()
   const { isAuthenticated, isAdmin, loading: authLoading } = useAuth()
   const [items, setItems] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 })
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [page, setPage] = useState(1)
-  const [readIds, setReadIds] = useState(readStoredIds)
-
-  const persistRead = useCallback((nextIds) => {
-    setReadIds(nextIds)
-    try {
-      localStorage.setItem(READ_NOTIFS_KEY, JSON.stringify(nextIds))
-      window.dispatchEvent(new Event('bizzyqcu:notifs-updated'))
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [])
 
   const loadNotifications = useCallback(
-    async ({ silent = false, background = false } = {}) => {
+    async ({ silent = false, background = false, targetPage = page } = {}) => {
       if (authLoading) return
       if (!isAuthenticated || isAdmin) {
         setItems([])
+        setUnreadCount(0)
         setLoading(false)
         setRefreshing(false)
         return
@@ -67,18 +42,17 @@ export default function NotificationsPage() {
       }
 
       try {
-        const res = await getMyOrders()
-        const raw = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
-        const mapped = raw.map((order) => {
-          const phrase = STATUS_MESSAGES[order.orderStatus] || `updated (${order.orderStatus})`
-          return {
-            id: `${order.id}:${order.orderStatus}`,
-            text: `Order #${order.orderNumber} from ${order.store?.name || 'Seller'} ${phrase}.`,
-            time: new Date(order.updatedAt || order.createdAt).toLocaleString(),
-            to: `/orders/${order.id}`,
+        const res = await getNotifications({ page: targetPage, limit: PAGE_SIZE })
+        const list = Array.isArray(res?.items) ? res.items : Array.isArray(res?.data) ? res.data : []
+        setItems(list)
+        setUnreadCount(Number(res?.unreadCount ?? list.filter((n) => !n.isRead).length))
+        setPagination(
+          res?.pagination || {
+            page: targetPage,
+            totalPages: 1,
+            total: list.length,
           }
-        })
-        setItems(mapped)
+        )
       } catch {
         if (!background && silent) toast.error('Could not reach live notifications.')
       } finally {
@@ -88,24 +62,40 @@ export default function NotificationsPage() {
         }
       }
     },
-    [isAuthenticated, isAdmin, authLoading, toast]
+    [isAuthenticated, isAdmin, authLoading, page, toast]
   )
 
   useEffect(() => {
-    loadNotifications()
-  }, [loadNotifications])
+    loadNotifications({ targetPage: page })
+  }, [loadNotifications, page])
 
   useLiveSync(
     useCallback(() => loadNotifications({ silent: true, background: true }), [loadNotifications]),
-    { topics: ['orders'], intervalMs: 6000, enabled: isAuthenticated && !isAdmin }
+    { topics: ['orders', 'messages'], intervalMs: 6000, enabled: isAuthenticated && !isAdmin }
   )
 
-  const unread = items.filter((n) => !readIds.includes(n.id)).length
-  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
-  const paginated = useMemo(
-    () => items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-    [items, page]
-  )
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllNotificationsRead()
+      setItems((prev) => prev.map((n) => ({ ...n, isRead: true })))
+      setUnreadCount(0)
+      window.dispatchEvent(new Event('bizzyqcu:notifs-updated'))
+      toast.success('All notifications marked as read.')
+    } catch {
+      toast.error('Failed to mark notifications as read.')
+    }
+  }
+
+  const handleOpenNotification = async (n) => {
+    if (!n.isRead) {
+      setItems((prev) => prev.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)))
+      setUnreadCount((c) => Math.max(0, c - 1))
+      markNotificationRead(n.id)
+        .then(() => window.dispatchEvent(new Event('bizzyqcu:notifs-updated')))
+        .catch(() => {})
+    }
+    navigate(n.link || (n.orderId ? `/orders/${n.orderId}` : '/orders'))
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
@@ -114,7 +104,7 @@ export default function NotificationsPage() {
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
             Notifications
           </h1>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{unread} unread</p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{unreadCount} unread</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -128,12 +118,8 @@ export default function NotificationsPage() {
           </button>
           <button
             type="button"
-            disabled={unread === 0}
-            onClick={() => {
-              const merged = Array.from(new Set([...readIds, ...items.map((n) => n.id)]))
-              persistRead(merged)
-              toast.success('All notifications marked as read.')
-            }}
+            disabled={unreadCount === 0}
+            onClick={handleMarkAllRead}
             className="rounded-full px-3 py-1.5 text-xs font-semibold text-sky-600 dark:text-amber-400 hover:bg-sky-50 dark:hover:bg-slate-800 disabled:opacity-40"
           >
             Mark all as read
@@ -149,23 +135,20 @@ export default function NotificationsPage() {
           title={isAuthenticated ? 'No notifications yet' : 'Sign in to view notifications'}
           description={
             isAuthenticated
-              ? 'Order confirmations, status updates, and pickup reminders appear here.'
+              ? 'Order confirmations, status updates, refund decisions, and messages appear here.'
               : 'Sign in with your QCU account to track your orders and messages.'
           }
         />
       ) : (
         <>
           <ul className="space-y-2">
-            {paginated.map((n) => {
-              const read = readIds.includes(n.id)
+            {items.map((n) => {
+              const read = Boolean(n.isRead)
               return (
                 <li key={n.id}>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!read) persistRead([...readIds, n.id])
-                      navigate(n.to)
-                    }}
+                    onClick={() => handleOpenNotification(n)}
                     className="flex w-full items-start gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-left shadow-sm transition hover:border-sky-200 dark:hover:border-slate-700"
                   >
                     <span
@@ -179,13 +162,22 @@ export default function NotificationsPage() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span
-                        className={`block text-sm ${
-                          read ? 'text-slate-500 dark:text-slate-400' : 'font-semibold text-slate-900 dark:text-slate-100'
+                        className={`block text-xs font-bold ${
+                          read ? 'text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-slate-100'
                         }`}
                       >
-                        {n.text}
+                        {n.title}
                       </span>
-                      <span className="mt-1 block text-[11px] text-slate-400 dark:text-slate-500">{n.time}</span>
+                      <span
+                        className={`mt-0.5 block text-sm ${
+                          read ? 'text-slate-500 dark:text-slate-400' : 'font-medium text-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        {n.message}
+                      </span>
+                      <span className="mt-1 block text-[11px] text-slate-400 dark:text-slate-500">
+                        {new Date(n.createdAt).toLocaleString()}
+                      </span>
                     </span>
                     {!read && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-sky-500 dark:bg-amber-400" />}
                   </button>
@@ -194,10 +186,10 @@ export default function NotificationsPage() {
             })}
           </ul>
           <Pagination
-            page={page}
-            totalPages={totalPages}
+            page={pagination.page || page}
+            totalPages={pagination.totalPages || 1}
             onPageChange={setPage}
-            totalItems={items.length}
+            totalItems={pagination.total ?? items.length}
             pageSize={PAGE_SIZE}
           />
         </>

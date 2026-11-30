@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import Icon from "../../../../components/Icon.jsx";
 import ConfirmDialog from "../../components/Dialogs/ConfirmDialog.jsx";
@@ -6,9 +6,11 @@ import ModalShell from "../../components/Dialogs/ModalShell.jsx";
 import { useToast } from "../../../../components/toast";
 import { useCart } from "../../../../lib/CartContext.jsx";
 import { useAuth } from "../../../../hooks/useAuth";
+import useLiveSync from "../../../../hooks/useLiveSync.js";
 import { createMultiStoreOrders, getPickupLocations } from "../../api.js";
-import { getStore } from "../../../marketplace/api.js";
+import { getPublicProduct, getStore } from "../../../marketplace/api.js";
 import { emitLiveSync } from "../../../../lib/liveSync.js";
+import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 
 const PENDING_PAYMONGO_KEY = "bizzyqcu_pending_paymongo_items";
 const DEFAULT_CAMPUS_BUILDINGS = [
@@ -69,23 +71,185 @@ function PhoneInput({ id, value, onChange, invalid, placeholder }) {
   );
 }
 
+function getResolvedItemImages(item) {
+  const rawList =
+    Array.isArray(item?.imageUrls) && item.imageUrls.length > 0
+      ? item.imageUrls
+      : item?.imageUrl
+        ? [item.imageUrl]
+        : [];
+  const seen = new Set();
+  const resolved = [];
+  for (const raw of rawList) {
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    const url = resolveMediaUrl(raw) || raw.trim();
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      resolved.push(url);
+    }
+  }
+  return resolved;
+}
+
+function CheckoutItemThumbnail({ images, name, onOpen }) {
+  const [failed, setFailed] = useState(false);
+  const primaryUrl = images[0] || null;
+  const canOpen = Boolean(primaryUrl);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [primaryUrl]);
+
+  return (
+    <button
+      type="button"
+      onClick={() => canOpen && onOpen(0)}
+      disabled={!canOpen}
+      aria-label={canOpen ? `View photos of ${name}` : name}
+      className="group relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 transition hover:border-sky-400 dark:hover:border-sky-500 disabled:cursor-default disabled:hover:border-slate-200 dark:disabled:hover:border-slate-700"
+    >
+      {primaryUrl && !failed ? (
+        <>
+          <img
+            src={primaryUrl}
+            alt={name}
+            className="h-full w-full object-cover transition group-hover:scale-105"
+            onError={() => setFailed(true)}
+          />
+          <div className="absolute inset-0 flex items-center justify-center bg-slate-900/60 opacity-0 transition group-hover:opacity-100">
+            <Icon name="search" className="h-5 w-5 text-white" />
+          </div>
+          {images.length > 1 && (
+            <span className="pointer-events-none absolute bottom-1 right-1 rounded-full bg-slate-900/80 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white">
+              {images.length} photos
+            </span>
+          )}
+        </>
+      ) : (
+        <div className="flex h-full w-full items-center justify-center">
+          <Icon name="tag" className="h-6 w-6 text-slate-400 dark:text-slate-500" />
+        </div>
+      )}
+    </button>
+  );
+}
+
+function CheckoutItemGalleryStrip({ images, name, onOpen }) {
+  const [failedMap, setFailedMap] = useState({});
+
+  if (images.length <= 1) return null;
+
+  return (
+    <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      {images.map((url, idx) => (
+        <button
+          key={`${url}-${idx}`}
+          type="button"
+          onClick={() => onOpen(idx)}
+          aria-label={`View photo ${idx + 1} of ${images.length} for ${name}`}
+          className="group relative h-10 w-10 shrink-0 overflow-hidden rounded-md border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 transition hover:border-[#0284C7] dark:hover:border-amber-400"
+        >
+          {!failedMap[idx] ? (
+            <img
+              src={url}
+              alt={`${name} photo ${idx + 1}`}
+              onError={() => setFailedMap((prev) => ({ ...prev, [idx]: true }))}
+              className="h-full w-full object-cover transition group-hover:scale-105"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center">
+              <Icon name="tag" className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
+            </div>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function CheckoutPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
   const { user } = useAuth();
-  const { selected: cartItems, selectedCount, remove, selectedTotal, clearCheckedOut } = useCart();
+  const { selected: cartItems, selectedCount, remove, selectedTotal, clearCheckedOut, refreshCart } = useCart();
 
-  const buyNowItems = location.state?.items;
-  const isBuyNow = !!buyNowItems;
-  const items = isBuyNow ? buyNowItems : cartItems;
+  const initialBuyNowItems = location.state?.items;
+  const isBuyNow = !!initialBuyNowItems;
+  const [liveBuyNowItems, setLiveBuyNowItems] = useState(() => initialBuyNowItems || []);
+  const [buyNowPriceChanged, setBuyNowPriceChanged] = useState(false);
+
+  useEffect(() => {
+    setLiveBuyNowItems(initialBuyNowItems || []);
+    setBuyNowPriceChanged(false);
+  }, [initialBuyNowItems]);
+
+  const buyNowItems = isBuyNow ? liveBuyNowItems : null;
+  const items = isBuyNow ? liveBuyNowItems : cartItems;
 
   const [buyNowQuantities, setBuyNowQuantities] = useState(
     isBuyNow
       ? Object.fromEntries(
-          buyNowItems.map((item) => [item.productId || item.id, item.quantity || item.qty || 1])
+          (initialBuyNowItems || []).map((item) => [item.productId || item.id, item.quantity || item.qty || 1])
         )
       : {}
+  );
+
+  const refreshBuyNowItems = useCallback(async () => {
+    if (!isBuyNow || !Array.isArray(initialBuyNowItems) || initialBuyNowItems.length === 0) return;
+    const results = await Promise.allSettled(
+      initialBuyNowItems.map((item) => getPublicProduct(item.productId || item.id))
+    );
+    let priceUpdated = false;
+    const nextList = initialBuyNowItems.map((orig, idx) => {
+      const res = results[idx];
+      if (res.status !== "fulfilled") {
+        return { ...orig, isAvailable: false, stockQuantity: 0 };
+      }
+      const p = res.value?.data || res.value;
+      if (!p) return { ...orig, isAvailable: false, stockQuantity: 0 };
+      const livePrice = Number(p.price ?? orig.price ?? 0);
+      if (Math.abs(livePrice - Number(orig.price || 0)) >= 0.01) {
+        priceUpdated = true;
+      }
+      const liveStore = p.store || {};
+      const liveImageUrls =
+        Array.isArray(p.imageUrls) && p.imageUrls.length > 0
+          ? p.imageUrls.filter(Boolean)
+          : Array.isArray(orig.imageUrls) && orig.imageUrls.length > 0
+            ? orig.imageUrls.filter(Boolean)
+            : orig.imageUrl
+              ? [orig.imageUrl]
+              : [];
+      return {
+        ...orig,
+        name: p.name || orig.name,
+        storeName: liveStore.name || orig.storeName,
+        pickupLocation: liveStore.pickupLocation || orig.pickupLocation,
+        price: livePrice,
+        stockQuantity: Number(p.stockQuantity ?? 0),
+        isAvailable: p.isAvailable !== false && (!p.approvalStatus || p.approvalStatus === "VERIFIED"),
+        storeOpen: liveStore.isOpen !== false,
+        storeVerified: !liveStore.approvalStatus || liveStore.approvalStatus === "VERIFIED",
+        isPaymongoVerified:
+          liveStore.sellerProfile?.isPaymongoVerified ?? orig.isPaymongoVerified,
+        imageUrls: liveImageUrls,
+        imageUrl: liveImageUrls[0] || null,
+      };
+    });
+    setLiveBuyNowItems(nextList);
+    if (priceUpdated) setBuyNowPriceChanged(true);
+  }, [isBuyNow, initialBuyNowItems]);
+
+  useEffect(() => {
+    if (isBuyNow) refreshBuyNowItems();
+  }, [isBuyNow, refreshBuyNowItems]);
+
+  useLiveSync(
+    () => {
+      if (isBuyNow) refreshBuyNowItems();
+    },
+    { topics: ["products", "orders"], intervalMs: 8000, enabled: isBuyNow }
   );
 
   const [delivery, setDelivery] = useState("room");
@@ -103,6 +267,32 @@ export default function CheckoutPage() {
   const [orderConfirm, setOrderConfirm] = useState(false);
   const [paymongoModalLinks, setPaymongoModalLinks] = useState([]);
   const [storeMetaById, setStoreMetaById] = useState({});
+  const [imageZoom, setImageZoom] = useState(null);
+  const idempotencyRef = useRef({ fingerprint: "", key: "" });
+
+  useEffect(() => {
+    if (!imageZoom || imageZoom.images.length <= 1) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "ArrowLeft") {
+        setImageZoom((prev) =>
+          prev
+            ? {
+                ...prev,
+                activeIndex: (prev.activeIndex - 1 + prev.images.length) % prev.images.length,
+              }
+            : null
+        );
+      } else if (e.key === "ArrowRight") {
+        setImageZoom((prev) =>
+          prev
+            ? { ...prev, activeIndex: (prev.activeIndex + 1) % prev.images.length }
+            : null
+        );
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [imageZoom]);
 
   useEffect(() => {
     if (!phone && user?.phoneNumber) {
@@ -131,9 +321,12 @@ export default function CheckoutPage() {
     Promise.allSettled(storeIds.map((sid) => getStore(sid))).then((results) => {
       const next = {};
       results.forEach((r, idx) => {
+        const sid = storeIds[idx];
         if (r.status === "fulfilled") {
           const s = r.value?.data || r.value;
-          if (s) next[storeIds[idx]] = s;
+          if (s) next[sid] = s;
+        } else {
+          next[sid] = { _unavailable: true, isOpen: false, approvalStatus: "REJECTED" };
         }
       });
       if (Object.keys(next).length > 0) {
@@ -184,12 +377,21 @@ export default function CheckoutPage() {
   const phoneIncomplete = phoneDigits < 10;
 
   const hasOutOfStockItem = items.some(
-    (item) => item.stockQuantity !== undefined && item.stockQuantity === 0
+    (item) => item.stockQuantity !== undefined && item.stockQuantity <= 0
+  );
+  const hasUnavailableItem = items.some(
+    (item) => item.isAvailable === false || item.storeVerified === false
   );
   const hasClosedStore = items.some((item) => {
     const sid = item.storeId || location.state?.storeId;
     const fetched = sid ? storeMetaById[sid] : null;
-    if (fetched) return fetched.isOpen === false;
+    if (fetched) {
+      return (
+        fetched._unavailable === true ||
+        fetched.isOpen === false ||
+        (fetched.approvalStatus && fetched.approvalStatus !== "VERIFIED")
+      );
+    }
     return item.storeOpen === false;
   });
   const hasExceedsStock = items.some((item) => {
@@ -214,6 +416,7 @@ export default function CheckoutPage() {
     isVerifiedAccount &&
     !phoneIncomplete &&
     !hasOutOfStockItem &&
+    !hasUnavailableItem &&
     !hasClosedStore &&
     !hasExceedsStock &&
     !hasZeroQuantity &&
@@ -252,6 +455,7 @@ export default function CheckoutPage() {
 
     try {
       const itemsByStore = {};
+      const cartItemIdsByStore = {};
       for (const item of items) {
         const sid = item.storeId || location.state?.storeId || "default";
         const productId = item.productId || item.id;
@@ -261,15 +465,37 @@ export default function CheckoutPage() {
 
         if (!itemsByStore[sid]) {
           itemsByStore[sid] = [];
+          cartItemIdsByStore[sid] = [];
         }
         itemsByStore[sid].push({
           productId,
           quantity: qty,
         });
+        if (!isBuyNow && item.cartItemId) {
+          cartItemIdsByStore[sid].push(item.cartItemId);
+        }
       }
 
-      const contactNote = phone.trim() ? `Buyer Contact: +63 ${phone.trim()}` : "";
-      const combinedNotes = [contactNote, notes.trim()].filter(Boolean).join(" | ");
+      const buyerContactNumber = phone.trim() ? `+63 ${phone.trim()}` : undefined;
+      const trimmedNotes = notes.trim() || undefined;
+      const attemptFingerprint = JSON.stringify({
+        items: Object.entries(itemsByStore).sort(),
+        apiDeliveryMethod,
+        paymentMethod,
+        building,
+        room,
+        pickupInstructions: pickupInstructions.trim(),
+        buyerContactNumber: buyerContactNumber || "",
+        deliveryNotes: trimmedNotes || "",
+      });
+      if (idempotencyRef.current.fingerprint !== attemptFingerprint || !idempotencyRef.current.key) {
+        const nextKey =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `bzq-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        idempotencyRef.current = { fingerprint: attemptFingerprint, key: nextKey };
+      }
+      const attemptKey = idempotencyRef.current.key;
 
       const orderGroups = Object.entries(itemsByStore).map(([storeId, storeItems]) => {
         const group = {
@@ -277,6 +503,9 @@ export default function CheckoutPage() {
           paymentMethod,
           items: storeItems,
         };
+        if (!isBuyNow && cartItemIdsByStore[storeId]?.length > 0) {
+          group.cartItemIds = cartItemIdsByStore[storeId];
+        }
         if (storeId && storeId !== "default" && storeId !== "undefined") {
           group.storeId = storeId;
         }
@@ -286,19 +515,25 @@ export default function CheckoutPage() {
         } else if (pickupInstructions.trim()) {
           group.pickupInstructions = pickupInstructions.trim();
         }
-        if (combinedNotes) {
-          group.deliveryNotes = combinedNotes;
+        if (buyerContactNumber) {
+          group.buyerContactNumber = buyerContactNumber;
+        }
+        if (trimmedNotes) {
+          group.deliveryNotes = trimmedNotes;
         }
         return group;
       });
 
-      const results = await createMultiStoreOrders(orderGroups);
+      const results = await createMultiStoreOrders(orderGroups, { idempotencyKey: attemptKey });
       const errorEntries = Object.entries(results.errors || {});
 
       if (errorEntries.length > 0 && (!results.orders || results.orders.length === 0)) {
         const msg = errorEntries[0][1]?.message || "Failed to place order.";
         setPlaceError(msg);
         toast.error(msg);
+        if (isBuyNow) refreshBuyNowItems();
+        else refreshCart({ silent: true, background: true });
+        emitLiveSync("products", { reason: "checkout_failed" });
         setPlacing(false);
         return;
       }
@@ -327,7 +562,16 @@ export default function CheckoutPage() {
             }))
             .filter((i) => i.id);
           try {
-            sessionStorage.setItem(PENDING_PAYMONGO_KEY, JSON.stringify(itemRefs));
+            const serialized = JSON.stringify(itemRefs);
+            sessionStorage.setItem(PENDING_PAYMONGO_KEY, serialized);
+            localStorage.setItem(PENDING_PAYMONGO_KEY, serialized);
+          } catch {
+            // ignore storage errors
+          }
+        } else {
+          try {
+            sessionStorage.removeItem(PENDING_PAYMONGO_KEY);
+            localStorage.removeItem(PENDING_PAYMONGO_KEY);
           } catch {
             // ignore storage errors
           }
@@ -377,6 +621,9 @@ export default function CheckoutPage() {
       const msg = err.apiMessage || err.message || "Failed to place order. Please try again.";
       setPlaceError(msg);
       toast.error(msg);
+      if (isBuyNow) refreshBuyNowItems();
+      else refreshCart({ silent: true, background: true });
+      emitLiveSync("products", { reason: "checkout_error" });
       setPlacing(false);
     }
   }
@@ -452,14 +699,132 @@ export default function CheckoutPage() {
         </div>
       </ModalShell>
 
+      <ModalShell
+        open={!!imageZoom}
+        onClose={() => setImageZoom(null)}
+        label="Product Image"
+        panelClassName="relative w-full max-w-4xl rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden"
+      >
+        {imageZoom && (
+          <div className="relative">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-6 py-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">{imageZoom.name}</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {imageZoom.storeName}
+                  {imageZoom.images.length > 1
+                    ? ` · Photo ${imageZoom.activeIndex + 1} of ${imageZoom.images.length}`
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImageZoom(null)}
+                className="rounded-full p-2 text-slate-400 dark:text-slate-500 transition hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300"
+                aria-label="Close image viewer"
+              >
+                <Icon name="x" className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="relative flex items-center justify-center bg-slate-100 dark:bg-slate-950 p-8" style={{ maxHeight: "70vh" }}>
+              {imageZoom.images.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Previous product photo"
+                  onClick={() =>
+                    setImageZoom((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            activeIndex:
+                              (prev.activeIndex - 1 + prev.images.length) % prev.images.length,
+                          }
+                        : null
+                    )
+                  }
+                  className="absolute left-4 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 shadow-md transition hover:bg-white dark:hover:bg-slate-800"
+                >
+                  <Icon name="chevronLeft" className="h-5 w-5" />
+                </button>
+              )}
+              <img
+                src={imageZoom.images[imageZoom.activeIndex]}
+                alt={`${imageZoom.name} photo ${imageZoom.activeIndex + 1}`}
+                className="max-h-full max-w-full rounded-lg object-contain shadow-lg"
+                style={{ maxHeight: "calc(70vh - 4rem)" }}
+              />
+              {imageZoom.images.length > 1 && (
+                <button
+                  type="button"
+                  aria-label="Next product photo"
+                  onClick={() =>
+                    setImageZoom((prev) =>
+                      prev
+                        ? { ...prev, activeIndex: (prev.activeIndex + 1) % prev.images.length }
+                        : null
+                    )
+                  }
+                  className="absolute right-4 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 shadow-md transition hover:bg-white dark:hover:bg-slate-800"
+                >
+                  <Icon name="chevronRight" className="h-5 w-5" />
+                </button>
+              )}
+            </div>
+            <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-6 py-3">
+              {imageZoom.images.length > 1 && (
+                <div className="mb-2 flex items-center justify-center gap-2 overflow-x-auto py-1">
+                  {imageZoom.images.map((url, idx) => {
+                    const isActive = idx === imageZoom.activeIndex;
+                    return (
+                      <button
+                        key={`${url}-zoom-${idx}`}
+                        type="button"
+                        aria-label={`Select photo ${idx + 1}`}
+                        onClick={() =>
+                          setImageZoom((prev) => (prev ? { ...prev, activeIndex: idx } : null))
+                        }
+                        className={`h-12 w-12 shrink-0 overflow-hidden rounded-lg border-2 transition ${
+                          isActive
+                            ? "border-[#0284C7] dark:border-amber-400 shadow-sm"
+                            : "border-transparent opacity-60 hover:opacity-100"
+                        }`}
+                      >
+                        <img
+                          src={url}
+                          alt={`${imageZoom.name} thumbnail ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="text-center text-xs text-slate-500 dark:text-slate-400">
+                Click outside or press ESC to close
+              </p>
+            </div>
+          </div>
+        )}
+      </ModalShell>
+
       <div className="mb-4">
-        <Link
-          to="/cart"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284C7] dark:text-sky-400 transition hover:text-sky-700 dark:hover:text-sky-300"
-        >
-          <Icon name="arrowLeft" className="h-4 w-4" />
-          <span>Back to cart</span>
-        </Link>
+        {isBuyNow && typeof location.state?.from === "string" && location.state.from.startsWith("/") ? (
+          <Link
+            to={location.state.from}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284C7] dark:text-sky-400 transition hover:text-sky-700 dark:hover:text-sky-300"
+          >
+            <Icon name="arrowLeft" className="h-4 w-4" />
+            <span>{location.state.from.startsWith("/marketplace") ? "Back to marketplace" : "Back"}</span>
+          </Link>
+        ) : (
+          <Link
+            to="/cart"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284C7] dark:text-sky-400 transition hover:text-sky-700 dark:hover:text-sky-300"
+          >
+            <Icon name="arrowLeft" className="h-4 w-4" />
+            <span>Back to cart</span>
+          </Link>
+        )}
       </div>
 
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
@@ -730,54 +1095,82 @@ export default function CheckoutPage() {
                   )}
                   {isBuyNow
                     ? items.map((item) => {
-                        const isOutOfStock = item.stockQuantity === 0;
+                        const isOutOfStock = typeof item.stockQuantity === "number" && item.stockQuantity <= 0;
+                        const isUnavailable = item.isAvailable === false || item.storeOpen === false || item.storeVerified === false;
                         const maxQty = Math.min(item.stockQuantity || 99, 99);
                         const currentQty = buyNowQuantities[item.productId || item.id] || item.quantity || 1;
+                        const overStock = typeof item.stockQuantity === "number" && currentQty > item.stockQuantity;
                         const lineTotal = item.price * currentQty;
+                        const images = getResolvedItemImages(item);
+                        const openZoom = (idx = 0) =>
+                          setImageZoom({
+                            images,
+                            activeIndex: idx,
+                            name: item.name,
+                            storeName: item.storeName,
+                          });
 
                         return (
-                          <div key={item.productId || item.id} className="flex items-center justify-between gap-3 py-3">
-                            <div className="flex items-center gap-3">
-                              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-sky-100 dark:border-slate-700 bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400">
-                                <Icon name="tag" className="h-4 w-4" />
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <h3 className="text-xs font-bold leading-snug text-slate-800 dark:text-slate-100">{item.name}</h3>
-                                <p className="text-[10px] text-slate-400 dark:text-slate-500">{item.storeName}</p>
-                              </div>
-                            </div>
-                            <div className="flex flex-col items-end gap-2">
-                              {isOutOfStock ? (
-                                <span className="text-xs font-bold text-rose-600 dark:text-rose-400">Out of stock</span>
-                              ) : (
-                                <>
-                                  <div className="flex items-center gap-2">
-                                    <button
-                                      type="button"
-                                      disabled={currentQty <= 1}
-                                      onClick={() => updateBuyNowQuantity(item.productId || item.id, currentQty - 1)}
-                                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 disabled:opacity-30"
-                                      aria-label="Decrease quantity"
-                                    >
-                                      <span className="text-sm font-bold leading-none">−</span>
-                                    </button>
-                                    <span className="w-6 text-center text-xs font-bold text-slate-800 dark:text-slate-100">
-                                      {currentQty}
+                          <div key={item.productId || item.id} className="py-3">
+                            <div className="flex gap-3">
+                              <CheckoutItemThumbnail
+                                images={images}
+                                name={item.name}
+                                onOpen={openZoom}
+                              />
+                              <div className="flex min-w-0 flex-1 flex-col justify-between">
+                                <div>
+                                  <h3 className="text-xs font-bold leading-snug text-slate-800 dark:text-slate-100">{item.name}</h3>
+                                  <p className="text-[10px] text-slate-400 dark:text-slate-500">{item.storeName}</p>
+                                  {overStock && !isOutOfStock && !isUnavailable && (
+                                    <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                                      Max {item.stockQuantity} available
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="flex items-center justify-between">
+                                  {isUnavailable ? (
+                                    <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
+                                      {item.storeOpen === false ? "Store closed" : "Unavailable"}
                                     </span>
-                                    <button
-                                      type="button"
-                                      disabled={currentQty >= maxQty}
-                                      onClick={() => updateBuyNowQuantity(item.productId || item.id, currentQty + 1)}
-                                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 disabled:opacity-30"
-                                      aria-label="Increase quantity"
-                                    >
-                                      <span className="text-sm font-bold leading-none">+</span>
-                                    </button>
-                                  </div>
-                                  <span className="text-xs font-bold text-slate-800 dark:text-amber-300">₱{lineTotal.toFixed(2)}</span>
-                                </>
-                              )}
+                                  ) : isOutOfStock ? (
+                                    <span className="text-xs font-bold text-rose-600 dark:text-rose-400">Out of stock</span>
+                                  ) : (
+                                    <>
+                                      <div className="flex items-center gap-2">
+                                        <button
+                                          type="button"
+                                          disabled={currentQty <= 1}
+                                          onClick={() => updateBuyNowQuantity(item.productId || item.id, currentQty - 1)}
+                                          className="flex h-6 w-6 items-center justify-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 disabled:opacity-30"
+                                          aria-label="Decrease quantity"
+                                        >
+                                          <span className="text-sm font-bold leading-none">−</span>
+                                        </button>
+                                        <span className="w-6 text-center text-xs font-bold text-slate-800 dark:text-slate-100">
+                                          {currentQty}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          disabled={currentQty >= maxQty}
+                                          onClick={() => updateBuyNowQuantity(item.productId || item.id, currentQty + 1)}
+                                          className="flex h-6 w-6 items-center justify-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 disabled:opacity-30"
+                                          aria-label="Increase quantity"
+                                        >
+                                          <span className="text-sm font-bold leading-none">+</span>
+                                        </button>
+                                      </div>
+                                      <span className="text-xs font-bold text-slate-800 dark:text-amber-300">₱{lineTotal.toFixed(2)}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
                             </div>
+                            <CheckoutItemGalleryStrip
+                              images={images}
+                              name={item.name}
+                              onOpen={openZoom}
+                            />
                           </div>
                         );
                       })
@@ -786,39 +1179,77 @@ export default function CheckoutPage() {
                         const itemPrice = Number(i.price) || 0;
                         const itemTitle = i.title || i.name;
                         const itemSub = i.storeName || i.meta;
+                        const images = getResolvedItemImages(i);
+                        const openZoom = (idx = 0) =>
+                          setImageZoom({
+                            images,
+                            activeIndex: idx,
+                            name: itemTitle,
+                            storeName: itemSub,
+                          });
+                        const sid = i.storeId || location.state?.storeId;
+                        const storeMeta = sid ? storeMetaById[sid] : null;
+                        const itemClosed = storeMeta ? storeMeta.isOpen === false : i.storeOpen === false;
+                        const itemOutOfStock = typeof i.stockQuantity === "number" && i.stockQuantity <= 0;
+                        const itemExceeds = typeof i.stockQuantity === "number" && itemQty > i.stockQuantity;
                         return (
-                          <div key={i.id || i.productId} className="flex items-center justify-between gap-3 py-3">
-                            <div className="flex items-center gap-3">
-                              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg border border-sky-100 dark:border-slate-700 bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400">
-                                <Icon name="tag" className="h-4 w-4" />
-                              </div>
-                              <div>
-                                <h3 className="text-xs font-bold leading-snug text-slate-800 dark:text-slate-100">{itemTitle}</h3>
-                                <p className="text-[10px] text-slate-400 dark:text-slate-500">{itemSub}</p>
+                          <div key={i.id || i.productId} className="py-3">
+                            <div className="flex gap-3">
+                              <CheckoutItemThumbnail
+                                images={images}
+                                name={itemTitle}
+                                onOpen={openZoom}
+                              />
+                              <div className="flex min-w-0 flex-1 flex-col justify-between">
+                                <div>
+                                  <h3 className="text-xs font-bold leading-snug text-slate-800 dark:text-slate-100">{itemTitle}</h3>
+                                  <p className="text-[10px] text-slate-400 dark:text-slate-500">{itemSub}</p>
+                                  {itemClosed && (
+                                    <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">Store closed</p>
+                                  )}
+                                  {!itemClosed && i.isAvailable === false && (
+                                    <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">Unavailable</p>
+                                  )}
+                                  {!itemClosed && i.isAvailable !== false && itemOutOfStock && (
+                                    <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">Out of stock</p>
+                                  )}
+                                  {!itemClosed && i.isAvailable !== false && !itemOutOfStock && itemExceeds && (
+                                    <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                                      Max {i.stockQuantity} available
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs text-slate-500 dark:text-slate-400">×{itemQty}</span>
+                                    <span className="text-xs font-bold text-slate-800 dark:text-amber-300">
+                                      ₱{(itemPrice * itemQty).toFixed(2)}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove ${itemTitle}`}
+                                    onClick={() =>
+                                      setConfirm({
+                                        title: "Remove this item?",
+                                        message: `${itemTitle} will be removed from your order.`,
+                                        confirmLabel: "Remove",
+                                        tone: "danger",
+                                        action: () => remove(i.id || i.productId),
+                                      })
+                                    }
+                                    className="rounded p-1 text-slate-400 dark:text-slate-500 transition hover:text-rose-500"
+                                  >
+                                    <Icon name="x" className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-slate-500 dark:text-slate-400">×{itemQty}</span>
-                              <span className="text-xs font-bold text-slate-800 dark:text-amber-300">
-                                ₱{(itemPrice * itemQty).toFixed(2)}
-                              </span>
-                              <button
-                                type="button"
-                                aria-label={`Remove ${itemTitle}`}
-                                onClick={() =>
-                                  setConfirm({
-                                    title: "Remove this item?",
-                                    message: `${itemTitle} will be removed from your order.`,
-                                    confirmLabel: "Remove",
-                                    tone: "danger",
-                                    action: () => remove(i.id || i.productId),
-                                  })
-                                }
-                                className="rounded p-1 text-slate-400 dark:text-slate-500 transition hover:text-rose-500"
-                              >
-                                <Icon name="x" className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
+                            <CheckoutItemGalleryStrip
+                              images={images}
+                              name={itemTitle}
+                              onOpen={openZoom}
+                            />
                           </div>
                         );
                       })}
@@ -856,14 +1287,23 @@ export default function CheckoutPage() {
               </div>
             )}
 
-            {(hasOutOfStockItem || hasClosedStore || hasExceedsStock) && (
+            {buyNowPriceChanged && (
+              <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-300">
+                <p className="font-semibold">Price updated</p>
+                <p className="mt-0.5">The seller updated this product&apos;s price. Review the updated total above before placing your order.</p>
+              </div>
+            )}
+
+            {(hasOutOfStockItem || hasUnavailableItem || hasClosedStore || hasExceedsStock) && (
               <div className="mt-3 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300">
                 <p>
                   {hasClosedStore
-                    ? "One or more stores in your checkout are currently closed."
-                    : hasOutOfStockItem
-                      ? "Remove out-of-stock items before placing your order."
-                      : "Selected quantity exceeds available product stock."}
+                    ? "One or more stores in your checkout are currently closed or unavailable."
+                    : hasUnavailableItem
+                      ? "One or more items in your checkout are no longer available."
+                      : hasOutOfStockItem
+                        ? "Remove out-of-stock items before placing your order."
+                        : "Selected quantity exceeds available product stock."}
                 </p>
               </div>
             )}

@@ -6,11 +6,11 @@ export const categories = [
     icon: "wallet",
     match: (o) => {
       const s = o.rawStatus || o.orderStatus;
+      const pay = o.paymentStatusRaw || o.payment?.status;
       return (
-        s === "PENDING_PAYMENT" ||
-        s === "PENDING_CONFIRMATION" ||
-        o.status === "Pending Payment" ||
-        o.status === "Pending Confirmation"
+        ((s === "PENDING_PAYMENT" || s === "FAILED") && pay !== "PAID") ||
+        (o.status === "Pending Payment" && pay !== "PAID") ||
+        o.status === "Failed"
       );
     },
   },
@@ -18,7 +18,15 @@ export const categories = [
     id: "preparing",
     label: "Preparing",
     icon: "clock",
-    match: (o) => (o.rawStatus || o.orderStatus) === "PREPARING" || o.status === "Preparing",
+    match: (o) => {
+      const s = o.rawStatus || o.orderStatus;
+      return (
+        s === "PENDING_CONFIRMATION" ||
+        s === "PREPARING" ||
+        o.status === "Pending Confirmation" ||
+        o.status === "Preparing"
+      );
+    },
   },
   {
     id: "delivery",
@@ -44,12 +52,26 @@ export const categories = [
     id: "return",
     label: "Return/Refund",
     icon: "refresh",
-    match: (o) => ["Return requested", "Refunded"].includes(o.status),
+    match: (o) => {
+      const pay = o.paymentStatusRaw || o.payment?.status;
+      return (
+        pay === "REFUNDED" ||
+        pay === "PARTIALLY_REFUNDED" ||
+        Boolean(o.hasRefundRequest) ||
+        ["Return requested", "Refunded", "Partially Refunded"].includes(o.status)
+      );
+    },
   },
   {
     id: "cancelled",
     label: "Cancelled",
     icon: "x",
-    match: (o) => (o.rawStatus || o.orderStatus) === "CANCELLED" || o.status === "Cancelled",
+    match: (o) => {
+      const s = o.rawStatus || o.orderStatus;
+      return (
+        ["CANCELLED", "REJECTED", "EXPIRED"].includes(s) ||
+        ["Cancelled", "Rejected", "Expired"].includes(o.status)
+      );
+    },
   },
 ];

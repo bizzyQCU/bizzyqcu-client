@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { ToastContainer } from './ToastContainer';
 
 export const ToastContext = createContext(null);
+export const ToastStateContext = createContext([]);
 
 // Global Singleton Emitter & Pre-mount Queue for usages outside the React component tree
 let globalToastHandler = null;
@@ -113,22 +114,26 @@ export function ToastProvider({ children, maxToasts = 3 }) {
     };
   }, [showToast, dismiss, dismissAll]);
 
-  const contextValue = {
-    toasts,
-    showToast,
-    success,
-    error,
-    warning,
-    info,
-    custom,
-    dismiss,
-    dismissAll,
-  };
+  const actions = useMemo(
+    () => ({
+      showToast,
+      success,
+      error,
+      warning,
+      info,
+      custom,
+      dismiss,
+      dismissAll,
+    }),
+    [showToast, success, error, warning, info, custom, dismiss, dismissAll]
+  );
 
   return (
-    <ToastContext.Provider value={contextValue}>
-      {children}
-      <ToastContainer toasts={toasts} onDismiss={dismiss} />
+    <ToastContext.Provider value={actions}>
+      <ToastStateContext.Provider value={toasts}>
+        {children}
+        <ToastContainer toasts={toasts} onDismiss={dismiss} />
+      </ToastStateContext.Provider>
     </ToastContext.Provider>
   );
 }

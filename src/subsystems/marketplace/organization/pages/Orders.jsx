@@ -6,6 +6,9 @@ import FilterModal from "../components/orders/FilterModal";
 import Sidebar from "../components/Sidebar";
 import SellerTopBar from "../components/SellerTopBar";
 import ConfirmDialog from "../../../orders/components/Dialogs/ConfirmDialog.jsx";
+import OrderReasonDialog, { SELLER_CANCEL_REASONS } from "../../../orders/components/Dialogs/OrderReasonDialog.jsx";
+import OrderReceiptModal from "../../../orders/components/OrderPage/OrderReceiptModal.jsx";
+import SellerRefundsTab from "../components/orders/SellerRefundsTab.jsx";
 import { SkeletonTableRows } from "../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../components/EmptyState.jsx";
 import Pagination from "../../../../components/Pagination.jsx";
@@ -62,10 +65,13 @@ export default function Orders() {
     outForDelivery,
     completeOrder,
     cancelOrder,
+    rejectOrder,
   } = useSellerOrders();
 
-  const [confirmCancelOrder, setConfirmCancelOrder] = useState(null);
+  const [activeTab, setActiveTab] = useState("orders");
+  const [reasonModal, setReasonModal] = useState(null);
   const [confirmStatusAction, setConfirmStatusAction] = useState(null);
+  const [receiptOrder, setReceiptOrder] = useState(null);
 
   // Open slide-over automatically when navigated with ?orderId=...
   useEffect(() => {
@@ -106,17 +112,33 @@ export default function Orders() {
     <div className="flex min-h-screen bg-[#F8FAFC] relative">
       <Sidebar />
 
-      <ConfirmDialog
-        open={Boolean(confirmCancelOrder)}
-        title={`Cancel order #${confirmCancelOrder?.orderNumber || confirmCancelOrder?.id || ""}?`}
-        message="This notifies the buyer and cannot be undone."
-        confirmLabel="Cancel Order"
+      <OrderReasonDialog
+        open={Boolean(reasonModal)}
+        title={
+          reasonModal?.targetStatus === "REJECTED"
+            ? `Decline order #${reasonModal?.order?.orderNumber || reasonModal?.order?.id || ""}?`
+            : `Cancel order #${reasonModal?.order?.orderNumber || reasonModal?.order?.id || ""}?`
+        }
+        subtitle="Please specify why this order is being cancelled or declined. Reserved items will be returned to stock and the buyer will be notified."
+        reasons={SELLER_CANCEL_REASONS}
+        confirmLabel={reasonModal?.targetStatus === "REJECTED" ? "Decline Order" : "Cancel Order"}
         tone="danger"
-        onCancel={() => setConfirmCancelOrder(null)}
-        onConfirm={() => {
-          const target = confirmCancelOrder;
-          setConfirmCancelOrder(null);
-          if (target) cancelOrder(target);
+        warningBanner={
+          reasonModal?.order?._rawPaymentStatus === "PAID"
+            ? "This order has already been paid. Confirming will restore item stock and automatically create a full refund record for the buyer."
+            : null
+        }
+        loading={updating}
+        onCancel={() => setReasonModal(null)}
+        onConfirm={(reason) => {
+          const modal = reasonModal;
+          setReasonModal(null);
+          if (!modal?.order) return;
+          if (modal.targetStatus === "REJECTED") {
+            rejectOrder(modal.order, reason);
+          } else {
+            cancelOrder(modal.order, reason);
+          }
         }}
       />
       <ConfirmDialog
@@ -145,19 +167,47 @@ export default function Orders() {
             <div>
               <h1 className="text-2xl font-bold text-slate-900">Orders</h1>
               <p className="text-sm text-slate-500">
-                Manage customer orders, payments, and campus fulfillment.
+                Manage customer orders, payments, refund requests, and campus fulfillment.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={refresh}
-              disabled={loading}
-              className="flex items-center space-x-2 px-4 py-2 border border-slate-200 rounded-lg bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 shadow-sm transition-colors disabled:opacity-50"
-            >
-              <RotateCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-              <span>Refresh</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+                {[
+                  { id: "orders", label: "Orders" },
+                  { id: "refunds", label: "Refund Requests" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                      activeTab === tab.id
+                        ? "bg-[#0284C7] text-white"
+                        : "text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              {activeTab === "orders" && (
+                <button
+                  type="button"
+                  onClick={refresh}
+                  disabled={loading}
+                  className="flex items-center space-x-2 px-4 py-2 border border-slate-200 rounded-lg bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 shadow-sm transition-colors disabled:opacity-50"
+                >
+                  <RotateCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                  <span>Refresh</span>
+                </button>
+              )}
+            </div>
           </div>
+
+          {activeTab === "refunds" ? (
+            <SellerRefundsTab />
+          ) : (
+            <>
 
           {/* Metric Summary Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -336,7 +386,13 @@ export default function Orders() {
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                               order.paymentStatus === "Paid"
                                 ? "bg-emerald-50 text-emerald-700"
-                                : "bg-amber-50 text-amber-700"
+                                : order.paymentStatus === "Pending"
+                                  ? "bg-amber-50 text-amber-700"
+                                  : order.paymentStatus === "Refunded" || order.paymentStatus === "Partially Refunded"
+                                    ? "bg-purple-50 text-purple-700"
+                                    : order.paymentStatus === "Failed" || order.paymentStatus === "Cancelled"
+                                      ? "bg-rose-50 text-rose-700"
+                                      : "bg-slate-100 text-slate-700"
                             }`}
                           >
                             {order.paymentStatus}
@@ -361,6 +417,8 @@ export default function Orders() {
                 />
               </div>
             </div>
+          )}
+            </>
           )}
         </main>
       </div>
@@ -419,18 +477,51 @@ export default function Orders() {
                   className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${
                     selectedOrder._rawStatus === "COMPLETED"
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : selectedOrder._rawStatus === "CANCELLED"
+                      : selectedOrder._rawStatus === "CANCELLED" ||
+                          selectedOrder._rawStatus === "REJECTED" ||
+                          selectedOrder._rawStatus === "FAILED"
                         ? "bg-rose-50 text-rose-700 border border-rose-200"
-                        : selectedOrder._rawStatus === "PREPARING" ||
-                            selectedOrder._rawStatus === "READY_FOR_PICKUP" ||
-                            selectedOrder._rawStatus === "OUT_FOR_DELIVERY"
-                          ? "bg-sky-50 text-sky-700 border border-sky-200"
-                          : "bg-amber-50 text-amber-700 border border-amber-200"
+                        : selectedOrder._rawStatus === "EXPIRED"
+                          ? "bg-slate-100 text-slate-700 border border-slate-300"
+                          : selectedOrder._rawStatus === "PREPARING" ||
+                              selectedOrder._rawStatus === "READY_FOR_PICKUP" ||
+                              selectedOrder._rawStatus === "OUT_FOR_DELIVERY"
+                            ? "bg-sky-50 text-sky-700 border border-sky-200"
+                            : "bg-amber-50 text-amber-700 border border-amber-200"
                   }`}
                 >
                   ● {selectedOrder._rawStatus ? selectedOrder._rawStatus.replace(/_/g, " ") : selectedOrder.orderStatus}
                 </span>
               </div>
+
+              {["CANCELLED", "REJECTED", "EXPIRED", "FAILED"].includes(selectedOrder._rawStatus) && (
+                <div className="p-4 rounded-xl border border-rose-200 bg-rose-50/70 text-xs text-rose-900 space-y-1">
+                  <div className="flex items-center justify-between gap-2 font-bold">
+                    <span>
+                      {selectedOrder.orderStatus}
+                      {selectedOrder.cancelledByRole
+                        ? ` by ${
+                            selectedOrder.cancelledByRole === "BUYER"
+                              ? "Buyer"
+                              : selectedOrder.cancelledByRole === "SELLER"
+                                ? "Seller"
+                                : "Admin"
+                          }`
+                        : ""}
+                    </span>
+                    {selectedOrder.cancelledAt && (
+                      <span className="text-[11px] font-medium text-rose-700">
+                        {new Date(selectedOrder.cancelledAt).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                  {selectedOrder.cancellationReason && (
+                    <p>
+                      <span className="font-semibold">Reason:</span> {selectedOrder.cancellationReason}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="space-y-3">
                 <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
@@ -447,6 +538,14 @@ export default function Orders() {
                       {selectedOrder.studentId || "Not provided"}
                     </span>
                   </div>
+                  {selectedOrder.buyerContactNumber && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Buyer Contact</span>
+                      <span className="font-medium text-slate-800 font-mono text-xs">
+                        {selectedOrder.buyerContactNumber}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between">
                     <span className="text-slate-500">Pickup Location</span>
                     <span className="font-medium text-slate-800 text-right">
@@ -556,10 +655,75 @@ export default function Orders() {
                   </div>
                   <div className="flex justify-between pt-2 border-t border-slate-200">
                     <span className="text-slate-500">Payment Status</span>
-                    <span className="font-bold text-emerald-600">{selectedOrder.paymentStatus}</span>
+                    <span
+                      className={`font-bold ${
+                        selectedOrder.paymentStatus === "Paid"
+                          ? "text-emerald-600"
+                          : selectedOrder.paymentStatus === "Pending"
+                            ? "text-amber-600"
+                            : selectedOrder.paymentStatus === "Refunded" ||
+                                selectedOrder.paymentStatus === "Partially Refunded"
+                              ? "text-purple-600"
+                              : selectedOrder.paymentStatus === "Failed" ||
+                                  selectedOrder.paymentStatus === "Cancelled"
+                                ? "text-rose-600"
+                                : "text-slate-600"
+                      }`}
+                    >
+                      {selectedOrder.paymentStatus}
+                    </span>
                   </div>
+                  {selectedOrder.paidAt && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Paid At</span>
+                      <span className="font-medium text-slate-800 text-right">
+                        {new Date(selectedOrder.paidAt).toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                  {selectedOrder.paymentRef && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Payment Ref</span>
+                      <span
+                        className="font-mono font-semibold text-slate-800 truncate max-w-[200px]"
+                        title={selectedOrder.paymentRef}
+                      >
+                        {selectedOrder.paymentRef}
+                      </span>
+                    </div>
+                  )}
+                  {selectedOrder.refundedAmount > 0 && (
+                    <div className="flex justify-between text-purple-700 font-semibold">
+                      <span>Refunded Amount</span>
+                      <span>-₱{selectedOrder.refundedAmount.toFixed(2)}</span>
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {Array.isArray(selectedOrder.statusHistory) && selectedOrder.statusHistory.length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                    Status Timeline
+                  </h3>
+                  <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-200 space-y-2.5 text-xs">
+                    {selectedOrder.statusHistory.map((h) => (
+                      <div key={h.id} className="flex items-start justify-between gap-2 border-b last:border-b-0 border-slate-100 pb-2 last:pb-0">
+                        <div>
+                          <p className="font-semibold text-slate-800">
+                            {h.toStatus.replace(/_/g, " ")}
+                            {h.actorRole ? ` (${h.actorRole.toLowerCase()})` : ""}
+                          </p>
+                          {h.reason && <p className="text-[11px] text-slate-500 mt-0.5">{h.reason}</p>}
+                        </div>
+                        <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                          {new Date(h.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center justify-between p-4 bg-slate-900 text-white rounded-xl shadow-md">
                 <span className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
@@ -582,6 +746,21 @@ export default function Orders() {
                 <button
                   type="button"
                   onClick={() =>
+                    setReceiptOrder({
+                      ...selectedOrder,
+                      storeName: storeInfo.name,
+                      pickupBooth: selectedOrder.pickupBooth || storeInfo.pickupLocation,
+                      items: selectedOrder.itemsList || [],
+                      totalAmount: Number(String(selectedOrder.total || "0").replace(/[^0-9.-]/g, "")),
+                    })
+                  }
+                  className="px-3.5 py-2.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold transition-colors"
+                >
+                  Receipt
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
                     navigate(`${brand.basePrefix}/messages?orderId=${encodeURIComponent(selectedOrder._id)}`)
                   }
                   className="px-3.5 py-2.5 border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-xl text-sm font-semibold transition-colors flex items-center space-x-1.5"
@@ -590,19 +769,23 @@ export default function Orders() {
                   <span>Message Buyer</span>
                 </button>
 
-                {["PENDING_PAYMENT", "PENDING_CONFIRMATION", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"].includes(
+                {(["PENDING_PAYMENT", "PENDING_CONFIRMATION", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"].includes(
                   selectedOrder._rawStatus
                 ) &&
-                  selectedOrder._rawPaymentStatus !== "PAID" && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmCancelOrder(selectedOrder)}
-                      disabled={updating}
-                      className="px-3.5 py-2.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-sm font-semibold transition-colors disabled:opacity-60"
-                    >
-                      Cancel
-                    </button>
-                  )}
+                  selectedOrder._rawPaymentStatus !== "PAID") ||
+                (["PENDING_CONFIRMATION", "PREPARING"].includes(selectedOrder._rawStatus) &&
+                  selectedOrder._rawPaymentStatus === "PAID") ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setReasonModal({ order: selectedOrder, targetStatus: "CANCELLED" })
+                    }
+                    disabled={updating}
+                    className="px-3.5 py-2.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-sm font-semibold transition-colors disabled:opacity-60"
+                  >
+                    Cancel
+                  </button>
+                ) : null}
 
                 {selectedOrder._rawStatus === "PENDING_PAYMENT" && (
                   <span className="inline-flex items-center px-3 py-2 text-xs font-semibold text-amber-700 bg-amber-50 rounded-xl border border-amber-200">
@@ -611,23 +794,35 @@ export default function Orders() {
                 )}
 
                 {selectedOrder._rawStatus === "PENDING_CONFIRMATION" && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConfirmStatusAction({
-                        title: `Confirm order #${selectedOrder.orderNumber || selectedOrder.id}?`,
-                        message: "The buyer will be notified that their order is now being prepared.",
-                        confirmLabel: "Start Preparing",
-                        tone: "primary",
-                        run: () => confirmOrder(selectedOrder),
-                      })
-                    }
-                    disabled={updating}
-                    className="px-4 py-2.5 bg-[#0284C7] hover:bg-[#0369A1] text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center space-x-1.5 disabled:opacity-60"
-                  >
-                    <PackageCheck className="w-4 h-4" />
-                    <span>{updating ? "Updating…" : "Confirm & Start Preparing"}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReasonModal({ order: selectedOrder, targetStatus: "REJECTED" })
+                      }
+                      disabled={updating}
+                      className="px-3.5 py-2.5 border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 rounded-xl text-sm font-semibold transition-colors disabled:opacity-60"
+                    >
+                      Decline
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmStatusAction({
+                          title: `Confirm order #${selectedOrder.orderNumber || selectedOrder.id}?`,
+                          message: "The buyer will be notified that their order is now being prepared.",
+                          confirmLabel: "Start Preparing",
+                          tone: "primary",
+                          run: () => confirmOrder(selectedOrder),
+                        })
+                      }
+                      disabled={updating}
+                      className="px-4 py-2.5 bg-[#0284C7] hover:bg-[#0369A1] text-white rounded-xl text-sm font-semibold shadow-sm transition-colors flex items-center space-x-1.5 disabled:opacity-60"
+                    >
+                      <PackageCheck className="w-4 h-4" />
+                      <span>{updating ? "Updating…" : "Confirm & Start Preparing"}</span>
+                    </button>
+                  </>
                 )}
 
                 {selectedOrder._rawStatus === "PREPARING" &&
@@ -709,10 +904,19 @@ export default function Orders() {
                   </span>
                 )}
 
-                {selectedOrder._rawStatus === "CANCELLED" && (
+                {(selectedOrder._rawStatus === "CANCELLED" ||
+                  selectedOrder._rawStatus === "REJECTED" ||
+                  selectedOrder._rawStatus === "FAILED") && (
                   <span className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 rounded-xl border border-rose-200">
                     <X className="w-4 h-4 text-rose-600" />
-                    Cancelled
+                    {selectedOrder.orderStatus}
+                  </span>
+                )}
+
+                {selectedOrder._rawStatus === "EXPIRED" && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-xl border border-slate-300">
+                    <X className="w-4 h-4 text-slate-600" />
+                    Expired
                   </span>
                 )}
               </div>
@@ -720,6 +924,12 @@ export default function Orders() {
           </div>
         </div>
       )}
+
+      <OrderReceiptModal
+        open={Boolean(receiptOrder)}
+        order={receiptOrder}
+        onClose={() => setReceiptOrder(null)}
+      />
     </div>
   );
 }

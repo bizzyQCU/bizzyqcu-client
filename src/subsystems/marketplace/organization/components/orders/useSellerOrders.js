@@ -10,16 +10,28 @@ import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../../../../lib/c
 import { emitLiveSync } from "../../../../../lib/liveSync.js";
 import useLiveSync from "../../../../../hooks/useLiveSync.js";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
+import { resolveProductCategoryName } from "../../../../../lib/categories.js";
 
 const PAGE_SIZE = 6;
 
 function normaliseOrder(raw) {
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
-  const firstProductCategory =
-    rawItems[0]?.product?.category?.name ||
-    (typeof rawItems[0]?.product?.category === "string" ? rawItems[0].product.category : "") ||
-    rawItems[0]?.category ||
-    "—";
+  const itemCategories = Array.from(
+    new Set(
+      rawItems
+        .map((i) =>
+          resolveProductCategoryName(
+            {
+              id: i.product?.id || i.productId,
+              category: i.product?.category || i.category,
+            },
+            ""
+          )
+        )
+        .filter(Boolean)
+    )
+  );
+  const firstProductCategory = itemCategories[0] || "—";
   const rawPaymentStatus = raw.payment?.status ?? "PENDING";
 
   return {
@@ -54,6 +66,7 @@ function normaliseOrder(raw) {
       };
     }),
     category: firstProductCategory,
+    categories: itemCategories,
     total: `₱${Number(raw.totalAmount || 0).toFixed(2)}`,
     paymentStatus: PAYMENT_STATUS_LABELS[rawPaymentStatus] ?? rawPaymentStatus,
     _rawPaymentStatus: rawPaymentStatus,
@@ -65,6 +78,18 @@ function normaliseOrder(raw) {
     campusRoomNumber: raw.campusRoomNumber,
     pickupInstructions: raw.pickupInstructions,
     deliveryNotes: raw.deliveryNotes,
+    buyerContactNumber: raw.buyerContactNumber || raw.buyer?.contactNumber || null,
+    cancellationReason: raw.cancellationReason || null,
+    cancelledByRole: raw.cancelledByRole || null,
+    cancelledAt: raw.cancelledAt || null,
+    paidAt: raw.payment?.paidAt || null,
+    paymentRef:
+      raw.payment?.paymongoPaymentIntentId ||
+      raw.payment?.paymongoCheckoutId ||
+      raw.payment?.id ||
+      null,
+    refundedAmount: Number(raw.payment?.refundedAmount || 0),
+    statusHistory: Array.isArray(raw.statusHistory) ? raw.statusHistory : [],
     paymentMethod: raw.paymentMethod === "GCASH_PAYMONGO" ? "GCash (PayMongo)" : "Cash",
     pickupBooth: raw.store?.pickupLocation ?? null,
     messageCount: raw._count?.messages ?? 0,
@@ -214,13 +239,13 @@ export function useSellerOrders() {
   }, [rawOrders, thisWeekOnly]);
 
   const updateStatus = useCallback(
-    async (order, newStatus) => {
+    async (order, newStatus, reason) => {
       if (!order?._id) return;
       setUpdating(true);
       try {
-        await updateOrderStatus(order._id, newStatus);
+        await updateOrderStatus(order._id, newStatus, reason);
         emitLiveSync("orders", { orderId: order._id, orderStatus: newStatus });
-        if (newStatus === "CANCELLED") {
+        if (newStatus === "CANCELLED" || newStatus === "REJECTED") {
           emitLiveSync("products", { reason: "order_cancelled" });
         }
         await fetchOrders({ silent: true, background: true });
@@ -230,18 +255,13 @@ export function useSellerOrders() {
                 ...prev,
                 _rawStatus: newStatus,
                 orderStatus: ORDER_STATUS_LABELS[newStatus] ?? newStatus,
-                paymentStatus:
-                  newStatus === "COMPLETED" && prev._rawPaymentMethod === "CASH"
-                    ? PAYMENT_STATUS_LABELS.PAID
-                    : prev.paymentStatus,
-                _rawPaymentStatus:
-                  newStatus === "COMPLETED" && prev._rawPaymentMethod === "CASH"
-                    ? "PAID"
-                    : prev._rawPaymentStatus,
+                cancellationReason: reason?.trim() || prev.cancellationReason,
               }
             : prev
         );
-        toast.success(`Order #${order.orderNumber} updated to ${ORDER_STATUS_LABELS[newStatus] || newStatus.replace(/_/g, " ")}.`);
+        toast.success(
+          `Order #${order.orderNumber} updated to ${ORDER_STATUS_LABELS[newStatus] || newStatus.replace(/_/g, " ")}.`
+        );
       } catch (err) {
         toast.error(getErrorMessage(err, "Could not update order status."));
       } finally {
@@ -255,7 +275,14 @@ export function useSellerOrders() {
   const readyForPickup = useCallback((order) => updateStatus(order, "READY_FOR_PICKUP"), [updateStatus]);
   const outForDelivery = useCallback((order) => updateStatus(order, "OUT_FOR_DELIVERY"), [updateStatus]);
   const completeOrder = useCallback((order) => updateStatus(order, "COMPLETED"), [updateStatus]);
-  const cancelOrder = useCallback((order) => updateStatus(order, "CANCELLED"), [updateStatus]);
+  const cancelOrder = useCallback(
+    (order, reason) => updateStatus(order, "CANCELLED", reason),
+    [updateStatus]
+  );
+  const rejectOrder = useCallback(
+    (order, reason) => updateStatus(order, "REJECTED", reason),
+    [updateStatus]
+  );
 
   const filteredOrders = useMemo(() => {
     const { selectedCategories, selectedStatuses, selectedPaymentStatuses } = appliedFilters;
@@ -270,7 +297,9 @@ export function useSellerOrders() {
 
       const matchesCategory =
         selectedCategories.length === 0 ||
-        selectedCategories.includes(order.category);
+        (Array.isArray(order.categories) && order.categories.length > 0
+          ? order.categories.some((c) => selectedCategories.includes(c))
+          : selectedCategories.includes(order.category));
 
       const matchesStatus =
         selectedStatuses.length === 0 ||
@@ -337,5 +366,6 @@ export function useSellerOrders() {
     completeOrder,
     markCompleted: completeOrder,
     cancelOrder,
+    rejectOrder,
   };
 }

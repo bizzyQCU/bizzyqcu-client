@@ -75,12 +75,12 @@ export default function KpiRow({ kpis, critical }) {
           </svg>
         }
         iconClass="bg-sky-100"
-        value={`${safeKpis.conversionRatePct ?? 0}%`}
+        value={safeKpis.conversionRatePct != null ? `${safeKpis.conversionRatePct}%` : "—"}
         valueClass="text-[#0284C7]"
         delta={safeKpis.conversionChangePct ?? 0}
-        deltaNote="visitor conversion rate"
+        deltaNote={safeKpis.conversionRatePct != null ? "visitor conversion rate" : "visitor tracking disabled"}
         footerLabel="Unique Visitors"
-        footerValue={(safeKpis.uniqueVisitors ?? 0).toLocaleString()}
+        footerValue={safeKpis.uniqueVisitors != null ? safeKpis.uniqueVisitors.toLocaleString() : "—"}
       />
 
       <CriticalStockCard

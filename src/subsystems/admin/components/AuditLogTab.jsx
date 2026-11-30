@@ -315,6 +315,7 @@ export default function AuditLogTab() {
                             {new Date(log.createdAt).toLocaleString("en-US", {
                               month: "short",
                               day: "numeric",
+                              year: "numeric",
                               hour: "2-digit",
                               minute: "2-digit",
                             })}
@@ -423,6 +424,7 @@ export default function AuditLogTab() {
                       <th className="p-4">Amount</th>
                       <th className="p-4">Method</th>
                       <th className="p-4">Status</th>
+                      <th className="p-4">Created / Paid</th>
                       <th className="p-4">PayMongo ID</th>
                       <th className="p-4 text-right">Details</th>
                     </tr>
@@ -457,11 +459,21 @@ export default function AuditLogTab() {
                                 ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30"
                                 : tx.status === "PENDING"
                                 ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30"
+                                : tx.status === "REFUNDED" || tx.status === "PARTIALLY_REFUNDED"
+                                ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/30"
                                 : "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30"
                             }`}
                           >
                             {tx.status}
                           </span>
+                        </td>
+                        <td className="p-4 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          <div>{tx.createdAt ? new Date(tx.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"}</div>
+                          {tx.paidAt && (
+                            <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                              Paid: {new Date(tx.paidAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                            </div>
+                          )}
                         </td>
                         <td className="p-4 font-mono text-xs text-[#0369A1] dark:text-sky-300">
                           {tx.paymongoCheckoutId ? `${tx.paymongoCheckoutId.slice(0, 14)}…` : "—"}
@@ -631,7 +643,19 @@ export default function AuditLogTab() {
               </div>
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block text-xs">Status</span>
-                <p className="font-bold text-emerald-600 dark:text-emerald-400">{selectedTx.status}</p>
+                <p
+                  className={`font-bold ${
+                    selectedTx.status === "PAID"
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : selectedTx.status === "PENDING"
+                        ? "text-amber-600 dark:text-amber-400"
+                        : selectedTx.status === "FAILED" || selectedTx.status === "CANCELLED"
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-slate-700 dark:text-slate-300"
+                  }`}
+                >
+                  {selectedTx.status}
+                </p>
               </div>
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block text-xs">PayMongo Checkout ID</span>
@@ -643,6 +667,21 @@ export default function AuditLogTab() {
                 <span className="text-slate-500 dark:text-slate-400 block text-xs">Seller Settlement Account</span>
                 <p className="font-mono text-[#0284C7] dark:text-amber-300 break-all">
                   {selectedTx.sellerSubAccountId || "Standard Settlement"}
+                </p>
+              </div>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block text-xs">Created At</span>
+                <p className="font-medium text-slate-800 dark:text-slate-200">
+                  {selectedTx.createdAt ? new Date(selectedTx.createdAt).toLocaleString() : "—"}
+                </p>
+              </div>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block text-xs">Paid At / Refunded</span>
+                <p className="font-medium text-slate-800 dark:text-slate-200">
+                  {selectedTx.paidAt ? new Date(selectedTx.paidAt).toLocaleString() : "Unpaid"}
+                  {Number(selectedTx.refundedAmount || 0) > 0
+                    ? ` · Refunded ₱${Number(selectedTx.refundedAmount).toFixed(2)}`
+                    : ""}
                 </p>
               </div>
             </div>

@@ -28,6 +28,9 @@ export default function InventoryRow({ product, draftValue, onDraftChange, onDis
             <div className="mt-0.5 flex items-center gap-1.5">
               <span className="font-mono text-[10px] text-slate-500">{product.sku}</span>
               <span className={`rounded px-1.5 py-px text-[10px] font-medium ${chip}`}>{product.category}</span>
+              {product.isAvailable === false && (
+                <span className="rounded bg-slate-200 px-1.5 py-px text-[10px] font-semibold text-slate-700">Paused</span>
+              )}
             </div>
           </div>
         </div>

@@ -21,32 +21,49 @@ const tiles = categories.filter((c) => c.id !== "all");
 
 function getOrderTone(orderStatus) {
   if (orderStatus === "COMPLETED") return "emerald";
-  if (orderStatus === "CANCELLED") return "rose";
+  if (orderStatus === "CANCELLED" || orderStatus === "REJECTED" || orderStatus === "FAILED") return "rose";
+  if (orderStatus === "EXPIRED") return "slate";
   if (orderStatus === "PENDING_PAYMENT" || orderStatus === "PENDING_CONFIRMATION") return "amber";
   return "sky";
 }
 
 function mapOrders(list) {
-  return list.map((order) => ({
-    id: order.id,
-    orderNumber: order.orderNumber,
-    seller: order.store?.name || "Campus Store",
-    status: ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus,
-    rawStatus: order.orderStatus,
-    paymentStatusRaw: order.payment?.status || "PENDING",
-    paymentStatusLabel: PAYMENT_STATUS_LABELS[order.payment?.status] || order.payment?.status || "Pending",
-    paymentMethod: order.paymentMethod,
-    tone: getOrderTone(order.orderStatus),
-    total: Number(order.totalAmount || 0),
-    fulfillment: order.deliveryMethod === "ROOM_TO_ROOM" ? "Room-to-room delivery" : "Pickup",
-    createdAt: order.createdAt,
-  }));
+  return list.map((order) => {
+    const rawItems = Array.isArray(order.items) ? order.items : [];
+    const itemNames = rawItems
+      .map((i) => i.productNameSnapshot || i.product?.name)
+      .filter(Boolean);
+    const firstItemName = itemNames[0];
+    const itemsSummary = firstItemName
+      ? `${firstItemName}${rawItems.length > 1 ? ` + ${rawItems.length - 1} more` : ""}`
+      : null;
+
+    return {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      seller: order.store?.name || "Campus Store",
+      status: ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus,
+      rawStatus: order.orderStatus,
+      paymentStatusRaw: order.payment?.status || "PENDING",
+      paymentStatusLabel: PAYMENT_STATUS_LABELS[order.payment?.status] || order.payment?.status || "Pending",
+      paymentMethod: order.paymentMethod,
+      refundedAmount: Number(order.payment?.refundedAmount || 0),
+      hasRefundRequest: Array.isArray(order.refundRequests) && order.refundRequests.length > 0,
+      itemsSummary,
+      itemNames: itemNames.join(" "),
+      tone: getOrderTone(order.orderStatus),
+      total: Number(order.totalAmount || 0),
+      fulfillment: order.deliveryMethod === "ROOM_TO_ROOM" ? "Room-to-room delivery" : "Pickup",
+      createdAt: order.createdAt,
+    };
+  });
 }
 
 export default function MB_OrdersPage() {
   const { addRating } = useRatings();
   const toast = useToast();
   const [active, setActive] = useState("all");
+  const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [ratingFor, setRatingFor] = useState(null);
   const [rated, setRated] = useState(() => {
@@ -60,20 +77,25 @@ export default function MB_OrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
 
   const loadOrders = useCallback(
     async ({ silent = false, background = false } = {}) => {
       if (!background) {
         if (silent) setRefreshing(true);
         else setLoading(true);
+        setError(null);
       }
       try {
         const res = await getMyOrders();
         const raw = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
         setOrders(mapOrders(raw));
+        setError(null);
       } catch (err) {
-        if (!background && silent) {
-          toast.error(getErrorMessage(err, "Unable to refresh orders."));
+        if (!background) {
+          const msg = getErrorMessage(err, "Unable to fetch orders.");
+          setError(msg);
+          if (silent) toast.error(msg);
         }
       } finally {
         if (!background) {
@@ -95,11 +117,21 @@ export default function MB_OrdersPage() {
   );
 
   const current = categories.find((c) => c.id === active) || categories[0];
-  const visible = useMemo(() => orders.filter(current.match), [current, orders]);
+  const visible = useMemo(
+    () =>
+      orders
+        .filter(current.match)
+        .filter((o) =>
+          `${o.orderNumber} ${o.seller} ${o.status} ${o.itemNames || ""}`
+            .toLowerCase()
+            .includes(query.toLowerCase())
+        ),
+    [current, orders, query]
+  );
 
   useEffect(() => {
     setPage(1);
-  }, [active]);
+  }, [active, query]);
 
   const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const paginated = useMemo(
@@ -173,6 +205,18 @@ export default function MB_OrdersPage() {
         </div>
       </section>
 
+      <div className="relative">
+        <Icon name="search" className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search orders, sellers, or products"
+          placeholder="Search order #, seller, or item..."
+          className="w-full rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-2 pl-9 pr-4 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+        />
+      </div>
+
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">{current.label}</h2>
         <span className="text-xs text-slate-500 dark:text-slate-400">
@@ -182,6 +226,21 @@ export default function MB_OrdersPage() {
 
       {loading ? (
         <SkeletonOrderList count={3} />
+      ) : error ? (
+        <EmptyState
+          variant="orders"
+          title="Could not load orders"
+          description={error}
+          action={
+            <button
+              type="button"
+              onClick={() => loadOrders({ silent: true })}
+              className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
+            >
+              Try again
+            </button>
+          }
+        />
       ) : visible.length === 0 ? (
         <EmptyState
           variant="orders"

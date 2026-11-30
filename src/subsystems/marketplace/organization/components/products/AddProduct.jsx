@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import ProductCardPreview from "./ProductCardPreview";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
+import {
+  buildMarketplaceCategories,
+  getCategoryOptionValue,
+} from "../../../../../lib/categories.js";
 
 const MAX_IMAGES = 3;
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -25,21 +29,28 @@ export default function AddProduct({
   onCancel,
 }) {
   const brand = useSellerBrand();
-  const availableCategories = Array.isArray(categories) ? categories : [];
+  const availableCategories =
+    Array.isArray(categories) && categories.length > 0
+      ? categories
+      : buildMarketplaceCategories();
 
   // Form Fields
   const [name, setName] = useState("");
-  const [categoryId, setCategoryId] = useState(
-    availableCategories[0]?.id || ""
+  const [categoryId, setCategoryId] = useState(() =>
+    getCategoryOptionValue(availableCategories[0])
   );
 
   useEffect(() => {
-    if (
-      availableCategories.length > 0 &&
-      !availableCategories.some((c) => c.id === categoryId)
-    ) {
-      setCategoryId(availableCategories[0].id);
+    if (availableCategories.length === 0) return;
+    if (availableCategories.some((c) => getCategoryOptionValue(c) === categoryId)) {
+      return;
     }
+    const matched = availableCategories.find(
+      (c) =>
+        (c.slug && c.slug === categoryId) ||
+        (c.name && c.name.toLowerCase() === String(categoryId || "").toLowerCase())
+    );
+    setCategoryId(getCategoryOptionValue(matched || availableCategories[0]));
   }, [availableCategories, categoryId]);
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
@@ -199,7 +210,9 @@ export default function AddProduct({
     setApiError(null);
 
     try {
-      const categoryObj = availableCategories.find((c) => c.id === categoryId);
+      const categoryObj = availableCategories.find(
+        (c) => getCategoryOptionValue(c) === categoryId
+      );
       const imageFiles = images.map((img) => img.file).filter(Boolean);
       const localUrls = images.map((img) => img.url).filter(Boolean);
 
@@ -207,7 +220,7 @@ export default function AddProduct({
         {
           name: name.trim(),
           categoryId,
-          categoryName: categoryObj?.name || "General",
+          categoryName: categoryObj?.name || "Campus Item",
           description: description.trim(),
           price: parseFloat(price),
           stockQuantity: parseInt(stockQuantity, 10),
@@ -328,11 +341,14 @@ export default function AddProduct({
                   {availableCategories.length === 0 ? (
                     <option value="">Loading categories...</option>
                   ) : (
-                    availableCategories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </option>
-                    ))
+                    availableCategories.map((cat) => {
+                      const val = getCategoryOptionValue(cat);
+                      return (
+                        <option key={val} value={val}>
+                          {cat.name}
+                        </option>
+                      );
+                    })
                   )}
                 </select>
                 {fieldErrors.categoryId && (
@@ -669,7 +685,9 @@ export default function AddProduct({
             {/* Live Product Card */}
             <ProductCardPreview
               name={name}
-              categoryName={availableCategories.find((c) => c.id === categoryId)?.name}
+              categoryName={
+                availableCategories.find((c) => getCategoryOptionValue(c) === categoryId)?.name
+              }
               description={description}
               price={price}
               stockQuantity={stockQuantity}

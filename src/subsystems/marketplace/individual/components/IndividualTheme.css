@@ -93,45 +93,6 @@ html.seller-portal.seller-portal-individual input[type="radio"] {
   accent-color: #0369A1;
 }
 
-/* Light mode: SellerMessages Individual Cerulean & Ice-Sky tokens */
-html.seller-portal.seller-portal-individual .seller-messages {
-  --sm-primary: #0369A1;
-  --sm-link: #0284C7;
-}
-
-html.seller-portal.seller-portal-individual .seller-messages .sm-unread-count,
-html.seller-portal.seller-portal-individual .seller-messages .sm-student-badge,
-html.seller-portal.seller-portal-individual .seller-messages .sm-status-badge {
-  background: #E0F2FE;
-  border-color: #8ACFF8;
-  color: #0369A1;
-}
-
-html.seller-portal.seller-portal-individual .seller-messages .sm-conversation.active {
-  background: #F0F9FF;
-  border-color: #8ACFF8;
-  box-shadow: inset 0 0 0 1px rgba(2, 132, 199, 0.25);
-}
-
-html.seller-portal.seller-portal-individual .seller-messages .sm-filters button.selected,
-html.seller-portal.seller-portal-individual .seller-messages .outgoing .sm-bubble,
-html.seller-portal.seller-portal-individual .seller-messages .sm-send {
-  background: #0369A1;
-  border-color: #0369A1;
-  color: #FFFFFF;
-}
-
-html.seller-portal.seller-portal-individual .seller-messages .sm-order-icon {
-  background: #E0F2FE;
-  border-color: #8ACFF8;
-  color: #0369A1;
-}
-
-html.seller-portal.seller-portal-individual .seller-messages .sm-open-order {
-  border-color: #0369A1;
-  color: #0369A1;
-}
-
 /* ============================================================================
    Dark Mode: BizzyQCU Deep Slate Canvas & Luminous Sky-Blue Accents
    ============================================================================ */
@@ -235,69 +196,4 @@ html.seller-portal.seller-portal-individual.dark .seller-sidebar ~ * .overflow-x
 
 html.seller-portal.seller-portal-individual.dark .seller-sidebar ~ * .overflow-x-auto::-webkit-scrollbar-thumb {
   background: rgba(56, 189, 248, 0.35);
-}
-
-/* Dark mode SellerMessages overrides */
-html.seller-portal.seller-portal-individual.dark .seller-messages {
-  --sm-primary: #38BDF8;
-  --sm-link: #38BDF8;
-  --sm-canvas: #0B1120;
-}
-
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-panel,
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-conversation {
-  background: rgba(15, 23, 42, 0.92);
-}
-
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-conversation:hover {
-  border-color: rgba(56, 189, 248, 0.35);
-}
-
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-conversation.active {
-  background: rgba(14, 165, 233, 0.16);
-  border-color: rgba(56, 189, 248, 0.5);
-  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
-}
-
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-order-id,
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-view-order,
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-location-pin {
-  color: #38BDF8;
-}
-
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-unread-count,
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-student-badge,
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-status-badge {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(125, 211, 252, 0.3);
-  color: #7DD3FC;
-}
-
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-order-icon {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(125, 211, 252, 0.3);
-  color: #7DD3FC;
-}
-
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-filters button.selected {
-  background: #38BDF8;
-  border-color: #38BDF8;
-  color: #020617;
-}
-
-html.seller-portal.seller-portal-individual.dark .seller-messages .outgoing .sm-bubble,
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-send {
-  background: #38BDF8;
-  border-color: #0EA5E9;
-  color: #020617 !important;
-  font-weight: 600;
-}
-
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-open-order {
-  border-color: rgba(56, 189, 248, 0.45);
-  color: #7DD3FC !important;
-}
-
-html.seller-portal.seller-portal-individual.dark .seller-messages .sm-open-order:hover {
-  background: rgba(14, 165, 233, 0.14);
 }

@@ -13,11 +13,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
+import { resolveProductCategoryName } from "../../../../../lib/categories.js";
 
 export default function ProductDetailsModal({
   product,
   onClose,
   onEditProduct,
+  onToggleAvailability,
 }) {
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [galleryErrors, setGalleryErrors] = useState({});
@@ -129,7 +131,7 @@ export default function ProductDetailsModal({
           <div className="space-y-3 pb-5 border-b border-slate-200/80">
             <div className="flex items-center space-x-2">
               <span className="inline-block text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md">
-                {product.categoryName || product.category?.name || "General"}
+                {resolveProductCategoryName(product, "Campus Item")}
               </span>
             </div>
 
@@ -327,6 +329,22 @@ export default function ProductDetailsModal({
             >
               Close
             </button>
+            {onToggleAvailability && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await onToggleAvailability(product.id, !product.isAvailable);
+                  onClose();
+                }}
+                className={`px-4 py-2 border rounded-lg text-sm font-semibold transition-colors ${
+                  product.isAvailable
+                    ? "border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800"
+                    : "border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800"
+                }`}
+              >
+                {product.isAvailable ? "Pause Listing" : "Activate Listing"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ConfirmDialog from "../../components/Dialogs/ConfirmDialog.jsx";
 import FullScreenPage from "../../components/MobileUI/FullScreenPage.jsx";
@@ -7,6 +7,7 @@ import EmptyState from "../../../../components/EmptyState.jsx";
 import SelectCircle from "../../components/Cart/SelectCircle.jsx";
 import { useToast } from "../../../../components/toast";
 import { useCart } from "../../../../lib/CartContext.jsx";
+import { computeMaxCartQty, isCartItemSelectable } from "../../../../lib/cartHelpers.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 
 export default function MB_CartPage() {
@@ -15,10 +16,19 @@ export default function MB_CartPage() {
   const toast = useToast();
   const goBack = () => (location.key !== "default" ? navigate(-1) : navigate("/marketplace"));
   const {
-    items, count, allSelected, selectedCount, selectedTotal,
+    items, count, allSelected, selected, selectedCount, selectedTotal,
+    priceChanges, dismissPriceChanges, refreshCart,
     setQty, remove, removeSelected, clear, toggleSelected, setAllSelected, isChecked,
   } = useCart();
   const [confirm, setConfirm] = useState(null);
+
+  useEffect(() => {
+    refreshCart({ silent: true });
+  }, [refreshCart]);
+
+  const hasOverStockSelected = selected.some(
+    (i) => typeof i.stockQuantity === "number" && i.qty > i.stockQuantity
+  );
 
   const header = (
     <div className="flex items-center justify-between px-4 py-3">
@@ -68,10 +78,14 @@ export default function MB_CartPage() {
           <button
             type="button"
             onClick={() => navigate("/checkout")}
-            disabled={selectedCount === 0}
+            disabled={selectedCount === 0 || hasOverStockSelected}
             className="mt-3 w-full rounded-full bg-[#0284C7] dark:bg-amber-400 py-3 text-xs font-semibold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#0369A1] disabled:opacity-50"
           >
-            {selectedCount === 0 ? "Select items to checkout" : `Checkout · ₱${selectedTotal.toFixed(2)}`}
+            {selectedCount === 0
+              ? "Select items to checkout"
+              : hasOverStockSelected
+                ? "Quantity exceeds stock"
+                : `Checkout · ₱${selectedTotal.toFixed(2)}`}
           </button>
         </>
       }
@@ -135,19 +149,44 @@ export default function MB_CartPage() {
           </div>
         </div>
 
+        {priceChanges.length > 0 && (
+          <div className="mt-3 flex items-start justify-between gap-2 rounded-2xl border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2.5 text-[11px] text-amber-900 dark:text-amber-200">
+            <div>
+              <p className="font-bold">Prices updated</p>
+              <p className="mt-0.5 text-[10px]">
+                {priceChanges
+                  .map((c) => `${c.name}: ₱${c.oldPrice.toFixed(2)} → ₱${c.newPrice.toFixed(2)}`)
+                  .join(" · ")}
+              </p>
+            </div>
+            <button type="button" onClick={dismissPriceChanges} aria-label="Dismiss price alert" className="p-0.5">
+              <Icon name="x" className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         <ul className="mt-3 space-y-3">
           {items.map((i) => {
+            const selectable = isCartItemSelectable(i);
             const checked = isChecked(i);
+            const maxQty = computeMaxCartQty(i);
+            const overStock = selectable && typeof i.stockQuantity === "number" && i.qty > i.stockQuantity;
             const rawImg = i.imageUrl || i.image;
             const imgSrc = rawImg ? resolveMediaUrl(rawImg) || rawImg : null;
             return (
               <li
                 key={i.id}
                 className={`flex items-center gap-3 rounded-2xl border bg-white dark:bg-slate-900 p-3 transition-all ${
-                  checked ? "border-sky-300 dark:border-sky-700 shadow-sm" : "border-slate-200 dark:border-slate-800 opacity-70"
+                  !selectable
+                    ? "border-rose-200 dark:border-rose-900/60 opacity-75"
+                    : checked
+                      ? "border-sky-300 dark:border-sky-700 shadow-sm"
+                      : "border-slate-200 dark:border-slate-800 opacity-70"
                 }`}
               >
-                <SelectCircle checked={checked} onToggle={() => toggleSelected(i.id)} label={`Select ${i.title}`} />
+                <div className={!selectable ? "pointer-events-none opacity-40" : ""}>
+                  <SelectCircle checked={checked} onToggle={() => selectable && toggleSelected(i.id)} label={`Select ${i.title}`} />
+                </div>
                 <span className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-sky-100 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300">
                   {imgSrc ? (
                     <img
@@ -197,13 +236,24 @@ export default function MB_CartPage() {
                       <Icon name="trash" className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
                     {i.meta && <span className="truncate">{i.meta}</span>}
-                    {i.stockQuantity !== undefined && i.stockQuantity > 0 && i.stockQuantity <= 5 && (
-                      <span className="shrink-0 font-semibold text-amber-600 dark:text-amber-400">Only {i.stockQuantity} left</span>
+                    {i.unavailableReason === "store_closed" && (
+                      <span className="shrink-0 font-semibold text-rose-600 dark:text-rose-400">Store closed</span>
                     )}
-                    {i.stockQuantity === 0 && (
+                    {i.unavailableReason === "unavailable" && (
+                      <span className="shrink-0 font-semibold text-rose-600 dark:text-rose-400">Unavailable</span>
+                    )}
+                    {i.unavailableReason === "out_of_stock" && (
                       <span className="shrink-0 font-semibold text-rose-600 dark:text-rose-400">Out of stock</span>
+                    )}
+                    {overStock && (
+                      <span className="shrink-0 font-semibold text-rose-600 dark:text-rose-400">
+                        Max {i.stockQuantity} left
+                      </span>
+                    )}
+                    {selectable && !overStock && i.stockQuantity > 0 && i.stockQuantity <= 5 && (
+                      <span className="shrink-0 font-semibold text-amber-600 dark:text-amber-400">Only {i.stockQuantity} left</span>
                     )}
                   </div>
                   <div className="mt-2 flex items-center justify-between">
@@ -212,7 +262,7 @@ export default function MB_CartPage() {
                       <button
                         type="button"
                         aria-label="Decrease quantity"
-                        disabled={i.qty <= 1}
+                        disabled={!selectable || i.qty <= 1}
                         onClick={() => setQty(i.id, i.qty - 1)}
                         className="flex h-7 w-7 items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-40"
                       >
@@ -224,8 +274,9 @@ export default function MB_CartPage() {
                       <button
                         type="button"
                         aria-label="Increase quantity"
+                        disabled={!selectable || i.qty >= maxQty}
                         onClick={() => setQty(i.id, i.qty + 1)}
-                        className="flex h-7 w-7 items-center justify-center text-slate-600 dark:text-slate-300"
+                        className="flex h-7 w-7 items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-40"
                       >
                         +
                       </button>

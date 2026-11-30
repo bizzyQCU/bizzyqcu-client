@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { getComplaints, resolveComplaint } from "../api";
+import AdminRefundsTab from "./AdminRefundsTab";
 import { useToast } from "../../../components/toast";
 import Pagination from "../../../components/Pagination.jsx";
 import EmptyState from "../../../components/EmptyState.jsx";
@@ -49,6 +50,7 @@ export default function ComplaintsTab() {
   const [loading, setLoading] = useState(true);
 
   const [statusFilter, setStatusFilter] = useState("");
+  const [sectionTab, setSectionTab] = useState("tickets");
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedComplaint, setSelectedComplaint] = useState(null);
@@ -191,6 +193,30 @@ export default function ComplaintsTab() {
 
   return (
     <div className="space-y-6">
+      <div className="inline-flex rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1 shadow-sm">
+        {[
+          { id: "tickets", label: "Support Tickets" },
+          { id: "refunds", label: "Refund Requests" },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setSectionTab(tab.id)}
+            className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors ${
+              sectionTab === tab.id
+                ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm"
+                : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {sectionTab === "refunds" ? (
+        <AdminRefundsTab />
+      ) : (
+        <>
       {/* Accurate Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white/95 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 rounded-2xl shadow-sm flex items-center justify-between">
@@ -698,6 +724,8 @@ export default function ComplaintsTab() {
             </form>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

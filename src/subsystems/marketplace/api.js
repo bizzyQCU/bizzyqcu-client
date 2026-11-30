@@ -159,6 +159,19 @@ export const getCategoryById = async (categoryId) => {
 // ============================================================================
 
 /**
+ * GET /marketplace/stores (public, paginated)
+ */
+export const getStores = async (filters = {}) => {
+  const params = Object.fromEntries(
+    Object.entries(filters).filter(
+      ([, v]) => v !== "" && v !== null && v !== undefined,
+    ),
+  );
+  const response = await apiClient.get("/marketplace/stores", { params });
+  return response.data;
+};
+
+/**
  * GET /marketplace/stores/:id (public)
  * Returns the store with its VERIFIED products.
  */
@@ -234,10 +247,10 @@ export const updateStoreSettings = async (storeData) => {
   } catch (error) {
     if (error.response?.status === 404) {
       const payload = {
-        name: storeData.name || "Organization Store",
+        name: storeData.name || "Campus Seller Store",
         description:
           storeData.description ||
-          "Student Organization Store at Quezon City University",
+          "Verified Seller Store at Quezon City University",
         pickupLocation: storeData.pickupLocation,
         logoUrl: storeData.logoUrl,
         bannerUrl: storeData.bannerUrl,
@@ -322,12 +335,14 @@ export const getOrderById = async (orderId) => {
 
 /**
  * PATCH /orders/:id/status
- * Advances (or cancels) an order through the state machine.
+ * Advances (or cancels/rejects) an order through the state machine.
  */
-export const updateOrderStatus = async (orderId, status) => {
-  const response = await apiClient.patch(`/orders/${orderId}/status`, {
-    status,
-  });
+export const updateOrderStatus = async (orderId, status, reason) => {
+  const payload = { status };
+  if (reason && String(reason).trim()) {
+    payload.reason = String(reason).trim();
+  }
+  const response = await apiClient.patch(`/orders/${orderId}/status`, payload);
   return response.data;
 };
 
@@ -380,6 +395,22 @@ export const getSellerPaymongoStatus = async () => {
  */
 export const onboardSellerPaymongo = async (payload) => {
   const response = await apiClient.post("/orders/seller/paymongo-onboard", payload);
+  return response.data;
+};
+
+/**
+ * GET /refunds/seller
+ */
+export const getSellerRefunds = async (params = {}) => {
+  const response = await apiClient.get("/refunds/seller", { params });
+  return response.data;
+};
+
+/**
+ * PATCH /refunds/:id/seller-decision
+ */
+export const submitSellerRefundDecision = async (refundId, payload) => {
+  const response = await apiClient.patch(`/refunds/${refundId}/seller-decision`, payload);
   return response.data;
 };
 
@@ -530,6 +561,11 @@ export const getSettingsData = async () => {
       location: org?.location || store?.pickupLocation || "",
       bio: org?.bio || store?.description || "",
     },
+    storeStatus: {
+      approvalStatus: store?.approvalStatus || org?.approvalStatus || null,
+      rejectionReason: store?.rejectionReason || org?.rejectionReason || null,
+      isOpen: store?.isOpen ?? org?.isOpen ?? true,
+    },
     credentials: {
       email: org?.email || user?.email || "",
       contact:
@@ -537,6 +573,7 @@ export const getSettingsData = async () => {
     },
     cooldowns: org?.cooldowns || null,
     avatarPreview: org?.logoUrl || store?.logoUrl || null,
+    bannerPreview: store?.bannerUrl || org?.bannerUrl || null,
   };
 };
 

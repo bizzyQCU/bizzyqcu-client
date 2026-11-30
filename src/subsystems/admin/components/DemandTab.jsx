@@ -5,6 +5,7 @@ import { useToast } from "../../../components/toast";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonCard } from "../../../components/Skeleton.jsx";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import { getDisplayCategoryName } from "../../../lib/categories.js";
 
 export default function DemandTab() {
   const toast = useToast();
@@ -89,7 +90,9 @@ export default function DemandTab() {
                     className="bg-slate-50/90 dark:bg-slate-950/70 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2"
                   >
                     <div className="flex flex-wrap justify-between items-center gap-2 text-xs sm:text-sm">
-                      <span className="font-bold text-slate-900 dark:text-white">{cat.name || "Uncategorized"}</span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {getDisplayCategoryName(cat.name, "Campus Items")}
+                      </span>
                       <span className="text-slate-600 dark:text-slate-300 font-semibold">
                         {cat.unitsSold || 0} sold • ₱{Number(cat.revenue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                       </span>

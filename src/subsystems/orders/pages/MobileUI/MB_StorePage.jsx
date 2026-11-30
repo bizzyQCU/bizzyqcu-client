@@ -18,6 +18,7 @@ import { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
+import { resolveProductCategoryName } from "../../../../lib/categories.js";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
@@ -142,10 +143,14 @@ export default function MB_StorePage() {
     .map((w) => w[0])
     .join("")
     .toUpperCase();
-  const products = Array.isArray(store.products) ? store.products : [];
+  const rawProducts = Array.isArray(store.products) ? store.products : [];
+  const products = rawProducts.filter(
+    (p) => p.isAvailable !== false && (!p.approvalStatus || p.approvalStatus === "VERIFIED")
+  );
   const selected = products.find((p) => p.id === selectedId) ?? products[0];
   const bannerSrc = store.bannerUrl ? resolveMediaUrl(store.bannerUrl) : null;
   const logoSrc = store.logoUrl ? resolveMediaUrl(store.logoUrl) : null;
+  const storeVerified = !store.approvalStatus || store.approvalStatus === "VERIFIED";
   const storeIsOpen = store.isOpen !== false;
   const isPaymongoVerified = Boolean(store.sellerProfile?.isPaymongoVerified);
 
@@ -158,13 +163,16 @@ export default function MB_StorePage() {
       pickupLocation: store.pickupLocation || "Campus Pickup Counter",
       isPaymongoVerified,
       storeOpen: storeIsOpen,
+      storeVerified,
+      isAvailable: p.isAvailable !== false,
       title: p.name,
       name: p.name,
-      meta: typeof p.category === "string" ? p.category : p.category?.name ?? "",
+      meta: resolveProductCategoryName(p, ""),
       price: parseFloat(p.price),
       quantity: 1,
       qty: 1,
       stockQuantity: p.stockQuantity,
+      imageUrls: Array.isArray(p.imageUrls) ? p.imageUrls.filter(Boolean) : [],
       imageUrl: p.imageUrls?.[0] || null,
     };
   }
@@ -214,10 +222,13 @@ export default function MB_StorePage() {
             pickupLocation: store.pickupLocation || "Campus Pickup Counter",
             isPaymongoVerified,
             storeOpen: storeIsOpen,
+            storeVerified,
+            isAvailable: selected.isAvailable !== false,
             name: selected.name,
             price: parseFloat(selected.price),
             quantity: 1,
             stockQuantity: selected.stockQuantity,
+            imageUrls: Array.isArray(selected.imageUrls) ? selected.imageUrls.filter(Boolean) : [],
             imageUrl: selected.imageUrls?.[0] || null,
           },
         ],
@@ -315,7 +326,7 @@ export default function MB_StorePage() {
         </div>
         <div className="mt-3 flex items-center gap-1.5">
           <h1 className="text-lg font-extrabold leading-tight text-slate-900 dark:text-slate-100">{store.name}</h1>
-          <VerifiedSeal className="h-4 w-4" />
+          {storeVerified && <VerifiedSeal className="h-4 w-4" />}
         </div>
         <p className="mt-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
           {SELLER_TYPE_LABELS[store.sellerProfile?.sellerType] ??
@@ -333,6 +344,12 @@ export default function MB_StorePage() {
           />
           <Stat value={SELLER_TYPE_LABELS[store.sellerProfile?.sellerType] ?? "Verified"} label="Seller type" />
         </div>
+
+        {!storeIsOpen && (
+          <div className="mt-4 rounded-2xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 px-3.5 py-2.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+            This store is temporarily closed and not accepting new orders right now.
+          </div>
+        )}
 
         {!isAuthenticated && (
           <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-500/10 px-3.5 py-2.5 text-[11px] text-amber-800 dark:text-amber-200">
@@ -360,7 +377,7 @@ export default function MB_StorePage() {
             const thumb = p.imageUrls?.[0]
               ? resolveMediaUrl(p.imageUrls[0]) || p.imageUrls[0]
               : makeProductSvg(p.name, "#0F2756", "#0284C7");
-            const catName = typeof p.category === "string" ? p.category : p.category?.name ?? "";
+            const catName = resolveProductCategoryName(p, "");
             return (
               <li key={p.id}>
                 <button
@@ -378,7 +395,11 @@ export default function MB_StorePage() {
                     <span className="block truncate text-sm font-bold text-slate-900 dark:text-slate-100">{p.name}</span>
                     <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
                       {catName}
-                      {typeof p.stockQuantity === "number" ? ` · ${p.stockQuantity} left` : ""}
+                      {typeof p.stockQuantity === "number"
+                        ? `${catName ? " · " : ""}${
+                            p.stockQuantity <= 0 ? "Out of stock" : `${p.stockQuantity} left`
+                          }`
+                        : ""}
                     </span>
                   </span>
                   <span className="text-sm font-extrabold text-slate-900 dark:text-amber-300">

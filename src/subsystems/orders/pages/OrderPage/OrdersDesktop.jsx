@@ -28,26 +28,42 @@ function readRatedMap() {
 
 function getOrderTone(orderStatus) {
   if (orderStatus === "COMPLETED") return "emerald";
-  if (orderStatus === "CANCELLED") return "rose";
+  if (orderStatus === "CANCELLED" || orderStatus === "REJECTED" || orderStatus === "FAILED") return "rose";
+  if (orderStatus === "EXPIRED") return "slate";
   if (orderStatus === "PENDING_PAYMENT" || orderStatus === "PENDING_CONFIRMATION") return "amber";
   return "sky";
 }
 
 function mapOrders(list) {
-  return list.map((order) => ({
-    id: order.id,
-    orderNumber: order.orderNumber,
-    seller: order.store?.name || "Campus Store",
-    status: ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus,
-    rawStatus: order.orderStatus,
-    paymentStatusRaw: order.payment?.status || "PENDING",
-    paymentStatusLabel: PAYMENT_STATUS_LABELS[order.payment?.status] || order.payment?.status || "Pending",
-    paymentMethod: order.paymentMethod,
-    tone: getOrderTone(order.orderStatus),
-    total: Number(order.totalAmount || 0),
-    fulfillment: order.deliveryMethod === "ROOM_TO_ROOM" ? "Room-to-room delivery" : "Pickup",
-    createdAt: order.createdAt,
-  }));
+  return list.map((order) => {
+    const rawItems = Array.isArray(order.items) ? order.items : [];
+    const itemNames = rawItems
+      .map((i) => i.productNameSnapshot || i.product?.name)
+      .filter(Boolean);
+    const firstItemName = itemNames[0];
+    const itemsSummary = firstItemName
+      ? `${firstItemName}${rawItems.length > 1 ? ` + ${rawItems.length - 1} more` : ""}`
+      : null;
+
+    return {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      seller: order.store?.name || "Campus Store",
+      status: ORDER_STATUS_LABELS[order.orderStatus] || order.orderStatus,
+      rawStatus: order.orderStatus,
+      paymentStatusRaw: order.payment?.status || "PENDING",
+      paymentStatusLabel: PAYMENT_STATUS_LABELS[order.payment?.status] || order.payment?.status || "Pending",
+      paymentMethod: order.paymentMethod,
+      refundedAmount: Number(order.payment?.refundedAmount || 0),
+      hasRefundRequest: Array.isArray(order.refundRequests) && order.refundRequests.length > 0,
+      itemsSummary,
+      itemNames: itemNames.join(" "),
+      tone: getOrderTone(order.orderStatus),
+      total: Number(order.totalAmount || 0),
+      fulfillment: order.deliveryMethod === "ROOM_TO_ROOM" ? "Room-to-room delivery" : "Pickup",
+      createdAt: order.createdAt,
+    };
+  });
 }
 
 export default function OrdersDesktop() {
@@ -106,7 +122,9 @@ export default function OrdersDesktop() {
       orders
         .filter(current.match)
         .filter((o) =>
-          `${o.orderNumber} ${o.seller} ${o.status}`.toLowerCase().includes(query.toLowerCase())
+          `${o.orderNumber} ${o.seller} ${o.status} ${o.itemNames || ""}`
+            .toLowerCase()
+            .includes(query.toLowerCase())
         ),
     [orders, current, query]
   );

@@ -1,18 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Icon from "../../../../components/Icon.jsx";
 import VerifiedSeal from "../../../../components/VerifiedSeal.jsx";
 import { SkeletonGrid } from "../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../components/EmptyState.jsx";
+import Pagination from "../../../../components/Pagination.jsx";
 import { useToast } from "../../../../components/toast";
 import { useAuth } from "../../../../hooks/useAuth";
 import { useCart } from "../../../../lib/CartContext.jsx";
 import { PRODUCT_SORT } from "../../../../lib/constants.js";
-import { getProducts } from "../../../marketplace/api.js";
+import { getCategories, getProducts } from "../../../marketplace/api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
+import { buildMarketplaceCategories, resolveProductCategoryName } from "../../../../lib/categories.js";
+import Lightbox from "../../components/MarketPage/Lightbox.jsx";
+import { galleryFor } from "../../components/MarketPage/ProductArt.jsx";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
@@ -21,21 +25,91 @@ const SELLER_TYPE_LABELS = {
 };
 const SELLER_TYPE_ENUMS = ["STUDENT_ENTERPRISE", "RECOGNIZED_ORGANIZATION", "INDEPENDENT_SELLER"];
 
-function MobileProductThumb({ product }) {
-  const [imgErr, setImgErr] = useState(false);
-  const rawFirst = Array.isArray(product.imageUrls) ? product.imageUrls[0] : null;
+function MobileProductThumb({ product, onOpenGallery }) {
+  const images = useMemo(
+    () =>
+      Array.isArray(product.imageUrls)
+        ? product.imageUrls.map((u) => resolveMediaUrl(u) || u).filter(Boolean)
+        : [],
+    [product.imageUrls]
+  );
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [failedMap, setFailedMap] = useState({});
+
+  useEffect(() => {
+    setActiveIndex(0);
+    setFailedMap({});
+  }, [product.id]);
+
+  const safeIndex = images.length > 0 ? Math.min(activeIndex, images.length - 1) : 0;
+  const currentUrl = images[safeIndex];
   const src =
-    !imgErr && rawFirst
-      ? resolveMediaUrl(rawFirst) || rawFirst
+    currentUrl && !failedMap[safeIndex]
+      ? currentUrl
       : makeProductSvg(product.name, "#0F2756", "#0284C7");
 
   return (
-    <img
-      src={src}
-      alt={product.name}
-      onError={() => setImgErr(true)}
-      className="h-28 w-full object-cover"
-    />
+    <div>
+      <div className="relative h-28 w-full overflow-hidden">
+        <img
+          src={src}
+          alt={product.name}
+          onError={() => setFailedMap((prev) => ({ ...prev, [safeIndex]: true }))}
+          className="h-28 w-full object-cover"
+        />
+        {images.length > 1 && (
+          <button
+            type="button"
+            aria-label={`View all ${images.length} photos of ${product.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenGallery?.(product, safeIndex);
+            }}
+            className="absolute bottom-1.5 right-1.5 rounded-full bg-slate-900/75 px-1.5 py-0.5 text-[9px] font-bold text-white"
+          >
+            {safeIndex + 1}/{images.length}
+          </button>
+        )}
+      </div>
+      {images.length > 1 && (
+        <div className="flex gap-1 overflow-x-auto border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-1.5 no-scrollbar">
+          {images.map((url, idx) => {
+            const isSelected = idx === safeIndex;
+            const thumbSrc = failedMap[idx]
+              ? makeProductSvg(product.name, "#0F2756", "#0284C7")
+              : url;
+            return (
+              <button
+                key={`${product.id}-mthumb-${idx}`}
+                type="button"
+                aria-label={`View photo ${idx + 1} of ${product.name}`}
+                aria-pressed={isSelected}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isSelected) {
+                    onOpenGallery?.(product, idx);
+                  } else {
+                    setActiveIndex(idx);
+                  }
+                }}
+                className={`h-8 w-8 shrink-0 overflow-hidden rounded-md border-2 transition ${
+                  isSelected
+                    ? "border-[#0284C7] dark:border-amber-400"
+                    : "border-transparent opacity-70"
+                }`}
+              >
+                <img
+                  src={thumbSrc}
+                  alt={`${product.name} photo ${idx + 1}`}
+                  onError={() => setFailedMap((prev) => ({ ...prev, [idx]: true }))}
+                  className="h-full w-full object-cover"
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -51,6 +125,9 @@ export default function MB_MarketPage() {
   const urlCategory = searchParams.get("category") || "";
 
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState(() => buildMarketplaceCategories());
+  const [page, setPage] = useState(1);
+  const [paginationMeta, setPaginationMeta] = useState({ total: 0, totalPages: 1 });
   const [sellerType, setSellerType] = useState(null);
   const [query, setQuery] = useState(urlSearch);
   const [debouncedQuery, setDebouncedQuery] = useState(urlSearch);
@@ -58,51 +135,87 @@ export default function MB_MarketPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [addingId, setAddingId] = useState(null);
+  const [zoomState, setZoomState] = useState(null);
+
+  useEffect(() => {
+    getCategories()
+      .then((res) => {
+        const list = res?.data ?? [];
+        setCategories(buildMarketplaceCategories(list));
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setQuery(urlSearch);
     setDebouncedQuery(urlSearch);
-  }, [urlSearch]);
+    setPage(1);
+  }, [urlSearch, urlCategory]);
 
   const debounceRef = useRef(null);
   useEffect(() => {
     clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => setDebouncedQuery(query), 300);
+    debounceRef.current = setTimeout(() => {
+      setDebouncedQuery(query);
+      setPage(1);
+    }, 300);
     return () => clearTimeout(debounceRef.current);
   }, [query]);
+
+  const activeCategoryObj = urlCategory
+    ? categories.find(
+        (c) =>
+          c.id &&
+          (c.name?.toLowerCase() === urlCategory.toLowerCase() ||
+            c.slug?.toLowerCase() === urlCategory.toLowerCase())
+      )
+    : null;
 
   const loadProducts = useCallback(
     async ({ silent = false, background = false } = {}) => {
       if (silent && !background) setRefreshing(true);
       else if (!silent && !background) setLoading(true);
 
-      const filters = { limit: 50, sort };
+      const filters = { page, limit: 12, sort };
       if (debouncedQuery) filters.search = debouncedQuery;
+      if (activeCategoryObj?.id) filters.categoryId = activeCategoryObj.id;
       if (sellerType) filters.sellerType = sellerType;
 
       try {
         const data = await getProducts(filters);
         const items = Array.isArray(data?.items) ? data.items : [];
+        const serverPag = data?.pagination || {};
         let filtered = items.filter((p) => {
           if (p.approvalStatus && p.approvalStatus !== "VERIFIED") return false;
           if (p.isAvailable === false) return false;
           if (typeof p.stockQuantity === "number" && p.stockQuantity <= 0) return false;
           return true;
         });
-        if (urlCategory) {
+        if (urlCategory && !activeCategoryObj?.id) {
           const lower = urlCategory.toLowerCase();
           filtered = filtered.filter((p) => {
-            const c = typeof p.category === "string" ? p.category : p.category?.name || "";
+            const c = resolveProductCategoryName(p, "");
             return c.toLowerCase().includes(lower);
           });
+          setProducts(filtered);
+          setPaginationMeta({
+            total: filtered.length,
+            totalPages: 1,
+          });
+        } else {
+          setProducts(filtered);
+          setPaginationMeta({
+            total: Number(serverPag.total ?? filtered.length),
+            totalPages: Math.max(1, Number(serverPag.totalPages ?? 1)),
+          });
         }
-        setProducts(filtered);
       } catch (err) {
         if (!background) {
           if (silent) {
             toast.error(getErrorMessage(err, "Could not refresh products."));
           } else {
             setProducts([]);
+            setPaginationMeta({ total: 0, totalPages: 1 });
             toast.error(getErrorMessage(err, "Could not load products."));
           }
         }
@@ -113,7 +226,7 @@ export default function MB_MarketPage() {
         }
       }
     },
-    [debouncedQuery, urlCategory, sellerType, sort, toast]
+    [page, debouncedQuery, urlCategory, activeCategoryObj, sellerType, sort, toast]
   );
 
   useEffect(() => {
@@ -154,6 +267,54 @@ export default function MB_MarketPage() {
     } finally {
       setAddingId(null);
     }
+  };
+
+  const handleProductCheckout = (product) => {
+    if (typeof window !== "undefined" && window.getSelection?.()?.toString()) return;
+    if (addingId === product.id) return;
+
+    if (!isAuthenticated) {
+      toast.info("Please sign in to proceed to checkout.");
+      navigate("/login", { state: { from: location.pathname + location.search } });
+      return;
+    }
+    if (product.store?.isOpen === false) {
+      toast.warning(`${product.store?.name || "This store"} is currently closed.`);
+      return;
+    }
+    if (typeof product.stockQuantity === "number" && product.stockQuantity <= 0) {
+      toast.warning(`${product.name} is currently out of stock.`);
+      return;
+    }
+
+    const storeId = product.storeId || product.store?.id;
+    const isPaymongoVerified = product.store?.sellerProfile?.isPaymongoVerified;
+    navigate("/checkout", {
+      state: {
+        items: [
+          {
+            id: product.id,
+            productId: product.id,
+            storeId,
+            storeName: product.store?.name || "Campus Store",
+            pickupLocation: product.store?.pickupLocation || "Campus Pickup Counter",
+            ...(typeof isPaymongoVerified === "boolean" ? { isPaymongoVerified } : {}),
+            storeOpen: product.store?.isOpen !== false,
+            storeVerified:
+              !product.store?.approvalStatus || product.store.approvalStatus === "VERIFIED",
+            isAvailable: product.isAvailable !== false,
+            name: product.name,
+            price: Number(product.price) || 0,
+            quantity: 1,
+            stockQuantity: product.stockQuantity,
+            imageUrls: Array.isArray(product.imageUrls) ? product.imageUrls.filter(Boolean) : [],
+            imageUrl: product.imageUrls?.[0] || null,
+          },
+        ],
+        storeId,
+        from: location.pathname + location.search,
+      },
+    });
   };
 
   return (
@@ -219,7 +380,10 @@ export default function MB_MarketPage() {
               key={enumVal}
               type="button"
               aria-pressed={selected}
-              onClick={() => setSellerType(selected ? null : enumVal)}
+              onClick={() => {
+                setSellerType(selected ? null : enumVal);
+                setPage(1);
+              }}
               className={`flex-1 rounded-full px-2 py-1.5 text-[11px] font-bold transition ${
                 selected
                   ? "bg-[#0284C7] text-white shadow-sm dark:bg-amber-400 dark:text-slate-950"
@@ -232,17 +396,67 @@ export default function MB_MarketPage() {
         })}
       </div>
 
+      {categories.length > 0 && (
+        <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar" role="group" aria-label="Product categories">
+          <button
+            type="button"
+            onClick={() => {
+              const next = new URLSearchParams(searchParams);
+              next.delete("category");
+              setSearchParams(next, { replace: true });
+              setPage(1);
+            }}
+            className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+              !urlCategory
+                ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+            }`}
+          >
+            All Categories
+          </button>
+          {categories.map((cat) => {
+            const lowerCat = urlCategory.toLowerCase();
+            const selected =
+              lowerCat === cat.name?.toLowerCase() ||
+              Boolean(cat.slug && lowerCat === cat.slug.toLowerCase());
+            return (
+              <button
+                key={cat.id || cat.slug || cat.name}
+                type="button"
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  if (selected) next.delete("category");
+                  else next.set("category", cat.name);
+                  setSearchParams(next, { replace: true });
+                  setPage(1);
+                }}
+                className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                  selected
+                    ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
+                    : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                {cat.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="flex items-center justify-between text-[11px]">
         <span className="flex items-center gap-1.5 font-semibold text-[#0284C7] dark:text-amber-400">
           <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-amber-400" />
           {loading
             ? "Loading products…"
-            : `${products.length} approved ${products.length === 1 ? "product" : "products"}`}
+            : `${paginationMeta.total} approved ${paginationMeta.total === 1 ? "product" : "products"}`}
         </span>
         <select
           aria-label="Sort products"
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
+          onChange={(e) => {
+            setSort(e.target.value);
+            setPage(1);
+          }}
           className="rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300"
         >
           <option value={PRODUCT_SORT.NEWEST}>Newest</option>
@@ -273,6 +487,7 @@ export default function MB_MarketPage() {
           }
         />
       ) : (
+        <>
         <div className="grid grid-cols-2 gap-3">
           {products.map((p) => {
             const storeId = p.storeId || p.store?.id;
@@ -282,10 +497,23 @@ export default function MB_MarketPage() {
             return (
               <article
                 key={p.id}
-                className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm"
+                tabIndex={0}
+                onClick={() => handleProductCheckout(p)}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    handleProductCheckout(p);
+                  }
+                }}
+                className="flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition hover:border-[#8ACFF8] dark:hover:border-amber-400/60 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
               >
                 <div className="relative bg-slate-100 dark:bg-slate-800">
-                  <MobileProductThumb product={p} />
+                  <MobileProductThumb
+                    product={p}
+                    onOpenGallery={(prod, idx) =>
+                      setZoomState({ product: prod, initialIndex: idx })
+                    }
+                  />
                   <span className="absolute right-2 top-2 rounded-full bg-slate-900/75 px-2 py-0.5 text-[9px] font-bold text-white">
                     {isClosed ? "Closed" : `${stockQty} left`}
                   </span>
@@ -297,6 +525,7 @@ export default function MB_MarketPage() {
                   {storeId ? (
                     <Link
                       to={`/stores/${storeId}`}
+                      onClick={(e) => e.stopPropagation()}
                       className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold text-[#0369A1] dark:text-sky-400"
                     >
                       <VerifiedSeal className="h-3 w-3 shrink-0" />
@@ -312,7 +541,10 @@ export default function MB_MarketPage() {
                     <button
                       type="button"
                       disabled={addingId === p.id || isClosed || stockQty <= 0}
-                      onClick={() => handleAddToCart(p)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleAddToCart(p);
+                      }}
                       className="mt-2 w-full rounded-full bg-[#0284C7] dark:bg-amber-400 py-1.5 text-[11px] font-bold text-white dark:text-slate-950 disabled:opacity-50"
                     >
                       {addingId === p.id ? "Adding…" : "Add to Cart"}
@@ -323,7 +555,30 @@ export default function MB_MarketPage() {
             );
           })}
         </div>
+        {paginationMeta.totalPages > 1 && (
+          <Pagination
+            page={page}
+            totalPages={paginationMeta.totalPages}
+            onPageChange={setPage}
+            totalItems={paginationMeta.total}
+            pageSize={12}
+          />
+        )}
+        </>
       )}
+
+      <Lightbox
+        key={zoomState ? `${zoomState.product.id}-${zoomState.initialIndex}` : "closed"}
+        open={!!zoomState}
+        onClose={() => setZoomState(null)}
+        title={zoomState?.product?.name}
+        initialIndex={zoomState?.initialIndex ?? 0}
+        images={
+          zoomState
+            ? galleryFor(zoomState.product.id, zoomState.product.imageUrls, zoomState.product.name)
+            : []
+        }
+      />
     </div>
   );
 }
