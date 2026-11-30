@@ -169,7 +169,7 @@ export default function Analytics() {
             </div>
           ) : data ? (
             <>
-              <KpiRow kpis={data.kpis} critical={data.criticalStock} />
+              <KpiRow kpis={data.kpis} critical={data.criticalStock} hasComparison={data.hasComparison ?? false} />
 
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                 {data.weeklySales && data.weeklySales.length > 0 ? (
@@ -178,10 +178,10 @@ export default function Analytics() {
                     projected={data.projectedNovember}
                   />
                 ) : (
-                  <div className="lg:col-span-7 bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6 shadow-sm flex flex-col justify-between">
+                  <div className="lg:col-span-7 bg-white dark:bg-slate-900/80 rounded-lg border border-slate-200 dark:border-white/10 p-5 flex flex-col justify-between">
                     <div>
                       <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
-                        Weekly Sales Trajectory
+                        Weekly sales trajectory
                       </h3>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         Weekly store sales trends and momentum over time
@@ -189,7 +189,7 @@ export default function Analytics() {
                     </div>
                     <div className="py-10 text-center">
                       <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                        No sales recorded for this period yet.
+                        No sales data yet
                       </p>
                     </div>
                   </div>
@@ -204,10 +204,10 @@ export default function Analytics() {
                 {data.traffic && data.traffic.channels && data.traffic.channels.length > 0 ? (
                   <TrafficChannels traffic={data.traffic} />
                 ) : (
-                  <div className="bg-white dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-white/10 p-6 shadow-sm flex flex-col justify-between">
+                  <div className="bg-white dark:bg-slate-900/80 rounded-lg border border-slate-200 dark:border-white/10 p-5 flex flex-col justify-between">
                     <div>
                       <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
-                        Primary Traffic Channels
+                        Primary traffic channels
                       </h3>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         Visitor attribution across campus discovery channels
@@ -215,7 +215,7 @@ export default function Analytics() {
                     </div>
                     <div className="py-8 text-center">
                       <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                        No traffic channel visits recorded for this period yet.
+                        No visitor data yet
                       </p>
                     </div>
                   </div>

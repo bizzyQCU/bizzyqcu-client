@@ -15,23 +15,23 @@ export default function WeeklySalesChart({ weeks, projected }) {
   const peakIndex = peak ? weeks.indexOf(peak) : -1;
 
   return (
-    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm lg:col-span-7">
+    <div className="bg-white dark:bg-slate-900 p-5 rounded-lg border border-slate-200 dark:border-slate-800 lg:col-span-7">
       <div className="flex items-center justify-between mb-1">
         <div>
-          <h3 className="text-base font-bold text-slate-900">Weekly Sales Trajectory</h3>
-          <p className="text-xs text-slate-500">
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">Weekly sales trajectory</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Weekly store sales trends and momentum over time
           </p>
         </div>
         <div className="text-right">
           {hasSales ? (
             <>
-              <span className="text-xs font-bold text-slate-800">Peak: Week {peakIndex + 1}</span>
-              <span className="block text-[11px] text-emerald-600 font-bold">{peso(peakRevenue)}</span>
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">Peak: Week {peakIndex + 1}</span>
+              <span className="block text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">{peso(peakRevenue)}</span>
             </>
           ) : (
             <>
-              <span className="text-xs font-medium text-slate-500">Peak: None</span>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Peak: None</span>
               <span className="block text-[11px] text-slate-400">₱0.00</span>
             </>
           )}
@@ -42,9 +42,9 @@ export default function WeeklySalesChart({ weeks, projected }) {
         {/* Gridlines */}
         <div className="absolute inset-0 flex flex-col justify-between pointer-events-none opacity-25">
           {[...Array(3)].map((_, i) => (
-            <div key={i} className="border-b border-dashed border-slate-300 w-full" />
+            <div key={i} className="border-b border-dashed border-slate-300 dark:border-slate-700 w-full" />
           ))}
-          <div className="border-b border-slate-200 w-full" />
+          <div className="border-b border-slate-200 dark:border-slate-700 w-full" />
         </div>
 
         {/* Bars */}
@@ -54,17 +54,17 @@ export default function WeeklySalesChart({ weeks, projected }) {
             const revenue = w?.revenue || 0;
             const height = hasSales ? Math.max(4, Math.round((revenue / peakRevenue) * MAX_BAR_HEIGHT)) : 4;
             const barStyle = isPeak 
-              ? "bg-[#0284C7] hover:bg-[#0369A1] shadow-md ring-2 ring-sky-100" 
+              ? "bg-[#0284C7] hover:bg-[#0369A1] shadow-md" 
               : hasSales
               ? BAR_STYLES[i % BAR_STYLES.length]
-              : "bg-slate-200";
+              : "bg-slate-200 dark:bg-slate-700";
 
             return (
               <div key={w.id} className="flex flex-col items-center gap-2 group">
                 <div className={`text-[10px] font-semibold transition-opacity ${
-                  isPeak ? "text-[#0284C7] font-bold" : "text-slate-500 opacity-0 group-hover:opacity-100"
+                  isPeak ? "text-[#0284C7] dark:text-sky-400 font-bold" : "text-slate-500 dark:text-slate-400 opacity-0 group-hover:opacity-100"
                 }`}>
-                  {isPeak && "★ "}{peso(revenue, 0)}
+                  {peso(revenue, 0)}
                 </div>
                 <div
                   className={`w-10 rounded-t transition-all ${barStyle}`}
@@ -73,10 +73,10 @@ export default function WeeklySalesChart({ weeks, projected }) {
                   aria-label={`${w.label}: ${peso(revenue)}`}
                 />
                 <div className="text-center">
-                  <span className={`text-[11px] block ${isPeak ? "font-bold text-slate-900" : "font-semibold text-slate-700"}`}>
+                  <span className={`text-[11px] block ${isPeak ? "font-bold text-slate-900 dark:text-white" : "font-semibold text-slate-700 dark:text-slate-300"}`}>
                     {w.label}
                   </span>
-                  <span className={`text-[10px] ${isPeak ? "font-semibold text-[#0284C7]" : "text-slate-400"}`}>
+                  <span className={`text-[10px] ${isPeak ? "font-semibold text-[#0284C7] dark:text-sky-400" : "text-slate-400"}`}>
                     {w.tag}
                   </span>
                 </div>
@@ -84,15 +84,6 @@ export default function WeeklySalesChart({ weeks, projected }) {
             );
           })}
         </div>
-      </div>
-
-      <div className="bg-slate-50 p-3 rounded-lg border border-slate-100 flex items-center justify-between text-xs">
-        <span className="text-slate-600">
-          Projected Monthly Momentum: <strong className="text-slate-900">{peso(projected || 0, 0)}+</strong>
-        </span>
-        <span className="text-emerald-700 font-semibold bg-emerald-100 px-2 py-0.5 rounded">
-          {projected > 0 ? "Active Demand" : "Healthy Pipeline"}
-        </span>
       </div>
     </div>
   );

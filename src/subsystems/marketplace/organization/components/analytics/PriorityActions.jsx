@@ -38,19 +38,13 @@ export default function PriorityActions({ actions = [], nextReview, onGenerateRe
   const basePrefix = brand.basePrefix;
 
   return (
-    <div className="bg-white dark:bg-slate-900/90 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+    <div className="bg-white dark:bg-slate-900/90 p-5 rounded-lg border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
       <div>
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Priority Actions</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Inventory &amp; sales priorities requiring attention</p>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">Priority actions</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Inventory and sales priorities requiring attention</p>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-1 rounded">
-            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            Action Queue
-          </span>
         </div>
 
         <div className="space-y-3">
@@ -88,14 +82,14 @@ export default function PriorityActions({ actions = [], nextReview, onGenerateRe
         </div>
       </div>
 
-      <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+      <div className="mt-4 pt-4 border-t border-slate-200/50 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
         <span className="text-slate-500 dark:text-slate-400">
           Latest review: <strong className="text-slate-900 dark:text-slate-100">{nextReview}</strong>
         </span>
         <button
           type="button"
           onClick={onGenerateReport}
-          className="text-[#0284C7] dark:text-amber-400 hover:text-[#0369A1] font-semibold hover:underline"
+          className="text-[#0284C7] dark:text-sky-400 hover:text-[#0369A1] font-semibold hover:underline"
         >
           {brand.reportActionLabel} →
         </button>

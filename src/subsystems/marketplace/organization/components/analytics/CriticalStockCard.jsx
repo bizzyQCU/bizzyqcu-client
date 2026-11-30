@@ -16,7 +16,7 @@ export default function CriticalStockCard({ isCritical, productName, unitsLeft, 
         isHealthy
           ? 'bg-emerald-50/50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30'
           : 'bg-amber-50/50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30'
-      } p-5 rounded-xl border shadow-sm flex flex-col justify-between h-full`}
+      } p-5 rounded-lg border flex flex-col justify-between h-full`}
     >
       <div>
         <div className="flex items-center justify-between gap-2">
@@ -25,7 +25,7 @@ export default function CriticalStockCard({ isCritical, productName, unitsLeft, 
               isHealthy ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'
             }`}
           >
-            {isHealthy ? 'Inventory Health' : 'Critical Stock Alert'}
+            {isHealthy ? 'Inventory health' : 'Critical stock alert'}
           </span>
           <span
             className={`w-8 h-8 ${
@@ -90,7 +90,7 @@ export default function CriticalStockCard({ isCritical, productName, unitsLeft, 
               : 'text-amber-900 dark:text-amber-200 hover:text-amber-800'
           } hover:underline`}
         >
-          {isHealthy ? 'View Inventory →' : 'Restock Now →'}
+          {isHealthy ? 'View inventory →' : 'Restock now →'}
         </Link>
       </div>
     </div>

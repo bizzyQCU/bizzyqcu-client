@@ -114,6 +114,20 @@ export function useAnalytics(range, brand = SELLER_BRANDS.organization) {
         const totalRevenue =
           res.kpis.grossRevenue ?? res.kpis.totalRevenue ?? 0
 
+        const revenueChangePct = res.kpis.revenueChangePct ?? 0
+        const ordersChangePct = res.kpis.ordersChangePct ?? 0
+        const conversionChangePct = res.kpis.conversionChangePct ?? 0
+        
+        // Detect whether we have real comparison data
+        // When all change percentages are zero AND there's no explicit prior period signal,
+        // assume no comparison data exists (first period or no prior data)
+        const hasComparison = !(
+          revenueChangePct === 0 &&
+          ordersChangePct === 0 &&
+          conversionChangePct === 0 &&
+          totalRevenue > 0 // Only mark as "no comparison" when we have current data but zero deltas
+        )
+
         const transformedData = {
           org: { name: orgName, location: orgLocation },
           period: res.period || {
@@ -121,16 +135,17 @@ export function useAnalytics(range, brand = SELLER_BRANDS.organization) {
             start: range.start,
             end: range.end,
           },
+          hasComparison,
           kpis: {
             grossRevenue: totalRevenue,
             netRevenue: res.kpis.netRevenue ?? totalRevenue,
-            revenueChangePct: res.kpis.revenueChangePct ?? 0,
+            revenueChangePct,
             completedOrders: res.kpis.completedOrders ?? 0,
-            ordersChangePct: res.kpis.ordersChangePct ?? 0,
+            ordersChangePct,
             avgOrderValue:
               res.kpis.avgOrderValue ?? res.kpis.averageOrderValue ?? 0,
             conversionRatePct: res.kpis.conversionRatePct ?? 0,
-            conversionChangePct: res.kpis.conversionChangePct ?? 0,
+            conversionChangePct,
             uniqueVisitors: res.kpis.uniqueVisitors ?? 0,
             pendingOrders: res.kpis.pendingOrders ?? 0,
           },
@@ -204,6 +219,7 @@ export function useAnalytics(range, brand = SELLER_BRANDS.organization) {
             start: range.start,
             end: range.end,
           },
+          hasComparison: false,
           kpis: {
             grossRevenue: totalRevenue,
             netRevenue: totalRevenue,
