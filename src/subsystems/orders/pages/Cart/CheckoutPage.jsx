@@ -225,6 +225,7 @@ export default function CheckoutPage() {
       return {
         ...orig,
         name: p.name || orig.name,
+        description: p.description ?? orig.description ?? "",
         storeName: liveStore.name || orig.storeName,
         pickupLocation: liveStore.pickupLocation || orig.pickupLocation,
         price: livePrice,
@@ -1129,6 +1130,11 @@ export default function CheckoutPage() {
                                 <div>
                                   <h3 className="text-xs font-bold leading-snug text-slate-800 dark:text-slate-100">{item.name}</h3>
                                   <p className="text-[10px] text-slate-400 dark:text-slate-500">{item.storeName}</p>
+                                  {item.description && (
+                                    <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                                      {item.description}
+                                    </p>
+                                  )}
                                   {overStock && !isOutOfStock && !isUnavailable && (
                                     <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
                                       Max {item.stockQuantity} available
@@ -1211,6 +1217,11 @@ export default function CheckoutPage() {
                                 <div>
                                   <h3 className="text-xs font-bold leading-snug text-slate-800 dark:text-slate-100">{itemTitle}</h3>
                                   <p className="text-[10px] text-slate-400 dark:text-slate-500">{itemSub}</p>
+                                  {i.description && (
+                                    <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                                      {i.description}
+                                    </p>
+                                  )}
                                   {itemClosed && (
                                     <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">Store closed</p>
                                   )}

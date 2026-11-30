@@ -70,6 +70,7 @@ export function mapServerCartItems(serverItems = [], checkedMap = {}) {
       storeVerified,
       title: product.name || "Campus Product",
       name: product.name || "Campus Product",
+      description: product.description || "",
       meta: "",
       price: Number(product.price || 0),
       qty: Number(ci.quantity || 1),

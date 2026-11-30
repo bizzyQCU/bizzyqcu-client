@@ -59,6 +59,7 @@ export function buildBuyNowCheckoutState(
           product.store.approvalStatus === "VERIFIED",
         isAvailable: product?.isAvailable !== false,
         name: product?.name,
+        description: product?.description || "",
         price: Number(product?.price) || 0,
         quantity: safeQuantity,
         stockQuantity: product?.stockQuantity,

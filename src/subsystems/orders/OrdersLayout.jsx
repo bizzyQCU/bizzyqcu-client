@@ -131,14 +131,8 @@ export default function OrdersLayout({ children }) {
     )
   }
 
-  // Dual-role users (SELLER with a sellerProfile) can also browse the buyer marketplace —
-  // they applied as a seller from their buyer account and retain shopping access.
-  // Pure sellers who registered directly as SELLER without prior buyer access are still allowed
-  // to browse (canPurchase on the server allows SELLER role).
-  // Admin accounts are redirected away from the buyer shell.
-  if (isAuthenticated && isAdmin) {
-    return <Navigate to="/admin" replace />
-  }
+  // Dual-role users (SELLER with a sellerProfile) can also browse the buyer marketplace.
+  // Admin accounts can browse the public marketplace in read-only mode (buyer-only routes are blocked in routes/index.jsx).
 
   const initials = isAuthenticated ? getInitials(user?.fullName, 'Q') : '?'
   const displayName = isAuthenticated ? user?.fullName || 'QCU User' : 'Guest'
@@ -181,39 +175,43 @@ export default function OrdersLayout({ children }) {
           </div>
           {isAuthenticated ? (
             <>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false)
-                  navigate('/profile')
-                }}
-                className="w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                Profile
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false)
-                  navigate('/account')
-                }}
-                className="w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                Account Settings
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false)
-                  navigate('/orders')
-                }}
-                className="w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                My Orders
-              </button>
+              {!isAdmin && (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      navigate('/profile')
+                    }}
+                    className="w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    Profile
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      navigate('/account')
+                    }}
+                    className="w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    Account Settings
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      navigate('/orders')
+                    }}
+                    className="w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    My Orders
+                  </button>
+                </>
+              )}
               {isAdmin && (
                 <button
                   type="button"
@@ -307,20 +305,22 @@ export default function OrdersLayout({ children }) {
             <ThemeToggleButton />
             {isAuthenticated ? (
               <>
-                <button
-                  type="button"
-                  id="cart-button"
-                  aria-label={`Cart (${count} items)`}
-                  onClick={() => navigate('/cart')}
-                  className="relative rounded-full p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <Icon name="cart" className="h-5 w-5" strokeWidth={1.8} />
-                  {count > 0 && (
-                    <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0284C7] dark:bg-amber-400 px-1 text-[10px] font-bold text-white dark:text-slate-950 ring-2 ring-white dark:ring-slate-900">
-                      {count}
-                    </span>
-                  )}
-                </button>
+                {!isAdmin && (
+                  <button
+                    type="button"
+                    id="cart-button"
+                    aria-label={`Cart (${count} items)`}
+                    onClick={() => navigate('/cart')}
+                    className="relative rounded-full p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <Icon name="cart" className="h-5 w-5" strokeWidth={1.8} />
+                    {count > 0 && (
+                      <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0284C7] dark:bg-amber-400 px-1 text-[10px] font-bold text-white dark:text-slate-950 ring-2 ring-white dark:ring-slate-900">
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                )}
                 {profileMenu}
               </>
             ) : (
@@ -347,7 +347,7 @@ export default function OrdersLayout({ children }) {
             <nav aria-label="Marketplace navigation" className="flex items-center gap-5 lg:gap-6 text-xs font-bold uppercase tracking-wider">
               <NavLink to="/marketplace" end className={navClass}>Marketplace</NavLink>
               <NavLink to="/stores" className={navClass}>Sellers</NavLink>
-              {isAuthenticated && <NavLink to="/orders" className={navClass}>Orders</NavLink>}
+              {isAuthenticated && !isAdmin && <NavLink to="/orders" className={navClass}>Orders</NavLink>}
               <NavLink to="/marketplace/support" className={navClass}>Support</NavLink>
               {isAdmin && (
                 <NavLink to="/admin" className={navClass}>Admin</NavLink>
@@ -379,57 +379,61 @@ export default function OrdersLayout({ children }) {
             <div className="flex shrink-0 items-center gap-2.5">
               {isAuthenticated ? (
                 <>
-                  <button
-                    type="button"
-                    aria-label="Messages"
-                    title="Messages"
-                    onClick={() => navigate('/messages')}
-                    className={`rounded-full p-2 transition hover:bg-slate-100 dark:hover:bg-slate-800 ${
-                      pathname.startsWith('/messages')
-                        ? 'text-[#0284C7] dark:text-amber-400 bg-sky-50 dark:bg-slate-800'
-                        : 'text-slate-500 dark:text-slate-300'
-                    }`}
-                  >
-                    <Icon name="chat" className="h-5 w-5" strokeWidth={1.8} />
-                  </button>
+                  {!isAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Messages"
+                        title="Messages"
+                        onClick={() => navigate('/messages')}
+                        className={`rounded-full p-2 transition hover:bg-slate-100 dark:hover:bg-slate-800 ${
+                          pathname.startsWith('/messages')
+                            ? 'text-[#0284C7] dark:text-amber-400 bg-sky-50 dark:bg-slate-800'
+                            : 'text-slate-500 dark:text-slate-300'
+                        }`}
+                      >
+                        <Icon name="chat" className="h-5 w-5" strokeWidth={1.8} />
+                      </button>
 
-                  <button
-                    type="button"
-                    aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
-                    title="Notifications"
-                    onClick={() => navigate('/notifications')}
-                    className={`relative rounded-full p-2 transition hover:bg-slate-100 dark:hover:bg-slate-800 ${
-                      pathname.startsWith('/notifications')
-                        ? 'text-[#0284C7] dark:text-amber-400 bg-sky-50 dark:bg-slate-800'
-                        : 'text-slate-500 dark:text-slate-300'
-                    }`}
-                  >
-                    <Icon name="bell" className="h-5 w-5" strokeWidth={1.8} />
-                    {unreadCount > 0 && (
-                      <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-white dark:ring-slate-900">
-                        {unreadCount > 9 ? '9+' : unreadCount}
-                      </span>
-                    )}
-                  </button>
+                      <button
+                        type="button"
+                        aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
+                        title="Notifications"
+                        onClick={() => navigate('/notifications')}
+                        className={`relative rounded-full p-2 transition hover:bg-slate-100 dark:hover:bg-slate-800 ${
+                          pathname.startsWith('/notifications')
+                            ? 'text-[#0284C7] dark:text-amber-400 bg-sky-50 dark:bg-slate-800'
+                            : 'text-slate-500 dark:text-slate-300'
+                        }`}
+                      >
+                        <Icon name="bell" className="h-5 w-5" strokeWidth={1.8} />
+                        {unreadCount > 0 && (
+                          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-white dark:ring-slate-900">
+                            {unreadCount > 9 ? '9+' : unreadCount}
+                          </span>
+                        )}
+                      </button>
 
-                  <button
-                    type="button"
-                    id="cart-button"
-                    aria-label={`Cart (${count} items)`}
-                    onClick={() => navigate('/cart')}
-                    className={`relative rounded-full p-2 transition hover:bg-slate-100 dark:hover:bg-slate-800 ${
-                      pathname.startsWith('/cart')
-                        ? 'text-[#0284C7] dark:text-amber-400 bg-sky-50 dark:bg-slate-800'
-                        : 'text-slate-500 dark:text-slate-300'
-                    }`}
-                  >
-                    <Icon name="cart" className="h-5 w-5" strokeWidth={1.8} />
-                    {count > 0 && (
-                      <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0284C7] dark:bg-amber-400 px-1 text-[10px] font-bold text-white dark:text-slate-950 ring-2 ring-white dark:ring-slate-900">
-                        {count}
-                      </span>
-                    )}
-                  </button>
+                      <button
+                        type="button"
+                        id="cart-button"
+                        aria-label={`Cart (${count} items)`}
+                        onClick={() => navigate('/cart')}
+                        className={`relative rounded-full p-2 transition hover:bg-slate-100 dark:hover:bg-slate-800 ${
+                          pathname.startsWith('/cart')
+                            ? 'text-[#0284C7] dark:text-amber-400 bg-sky-50 dark:bg-slate-800'
+                            : 'text-slate-500 dark:text-slate-300'
+                        }`}
+                      >
+                        <Icon name="cart" className="h-5 w-5" strokeWidth={1.8} />
+                        {count > 0 && (
+                          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#0284C7] dark:bg-amber-400 px-1 text-[10px] font-bold text-white dark:text-slate-950 ring-2 ring-white dark:ring-slate-900">
+                            {count}
+                          </span>
+                        )}
+                      </button>
+                    </>
+                  )}
 
                   <ThemeToggleButton />
                   {profileMenu}
@@ -458,13 +462,28 @@ export default function OrdersLayout({ children }) {
       )}
 
       <main className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
+        {isAuthenticated && isAdmin && (
+          <div className="border-b border-amber-200 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-500/10 px-4 py-2 text-xs text-amber-900 dark:text-amber-200">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-2 lg:px-4">
+              <span className="font-medium">
+                <strong>Admin Read-Only Preview</strong> — browsing marketplace without cart or purchasing permissions.
+              </span>
+              <Link
+                to="/admin"
+                className="rounded-full bg-amber-500/20 px-3 py-1 text-[11px] font-bold text-amber-950 dark:text-amber-200 hover:bg-amber-500/30 transition-colors"
+              >
+                Back to Admin Console
+              </Link>
+            </div>
+          </div>
+        )}
         <div className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 md:pb-12 sm:px-6 lg:px-8">
           {children ?? <Outlet />}
         </div>
       </main>
 
-      {mobile && !fullScreen && isAuthenticated && <MobileTabBar unread={unreadCount} />}
-      {!mobile && isAuthenticated && !onMessagesPage && <MessageWidget />}
+      {mobile && !fullScreen && isAuthenticated && !isAdmin && <MobileTabBar unread={unreadCount} />}
+      {!mobile && isAuthenticated && !isAdmin && !onMessagesPage && <MessageWidget />}
     </div>
   )
 }
