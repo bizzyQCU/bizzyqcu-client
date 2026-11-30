@@ -1,7 +1,7 @@
 import useIsMobile from "../../../../hooks/useIsMobile.js";
 import MB_StoresPage from "../MobileUI/MB_StoresPage.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import Icon from "../../../../components/Icon.jsx";
 import VerifiedSeal from "../../../../components/VerifiedSeal.jsx";
 import { SkeletonGrid } from "../../../../components/Skeleton.jsx";
@@ -12,7 +12,9 @@ import { getStores } from "../../../marketplace/api.js";
 import apiClient, { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
+import { useFilterParams } from "../../../../hooks/useFilterParams.js";
 import { buildMarketplaceCategoryOptions, resolveStoreCategories } from "../../../../lib/categories.js";
+import { ActiveFilterChips, FilterBar, FilterMenu } from "../../../../components/filters";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
@@ -20,6 +22,20 @@ const SELLER_TYPE_LABELS = {
   INDEPENDENT_SELLER: "Independent Seller",
 };
 const SELLER_TYPE_ENUMS = ["STUDENT_ENTERPRISE", "RECOGNIZED_ORGANIZATION", "INDEPENDENT_SELLER"];
+const STORE_SORT_OPTIONS = [
+  { value: "newest", label: "Newest" },
+  { value: "name_asc", label: "Name A–Z" },
+  { value: "products_desc", label: "Most Products" },
+];
+const STORE_FILTER_DEFAULTS = {
+  search: "",
+  category: "",
+  sellerType: "",
+  openOnly: false,
+  paymongoVerified: false,
+  sort: "newest",
+  page: 1,
+};
 const PAGE_SIZE = 8;
 
 function mapServerStores(items = []) {
@@ -54,24 +70,22 @@ async function fetchCategories() {
 }
 
 function StoresDesktop() {
-  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
-  const urlQuery = searchParams.get("search") || "";
-  const urlCategory = searchParams.get("category") || "";
+  const {
+    values,
+    searchInput,
+    setSearchInput,
+    clearSearch,
+    setFilter,
+    resetFilters,
+  } = useFilterParams(STORE_FILTER_DEFAULTS);
 
   const [stores, setStores] = useState([]);
   const [paginationMeta, setPaginationMeta] = useState({ total: 0, totalPages: 1 });
   const [categories, setCategories] = useState(() => buildMarketplaceCategoryOptions());
-  const [selectedCategoryName, setSelectedCategoryName] = useState(urlCategory);
-  const [sellerType, setSellerType] = useState(null);
-  const [page, setPage] = useState(1);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [openBadge, setOpenBadge] = useState(null);
-
-  useEffect(() => {
-    setSelectedCategoryName(urlCategory);
-    setPage(1);
-  }, [urlCategory, urlQuery]);
 
   useEffect(() => {
     fetchCategories()
@@ -79,29 +93,37 @@ function StoresDesktop() {
         const list = data?.data ?? [];
         setCategories(buildMarketplaceCategoryOptions(list));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setCategoriesLoaded(true));
   }, []);
 
   const activeCategoryObj = useMemo(() => {
-    if (!selectedCategoryName) return null;
-    const lower = selectedCategoryName.toLowerCase();
+    if (!values.category) return null;
+    const lower = values.category.toLowerCase();
     return (
       categories.find(
         (c) => !c.isAll && c.id && (c.name.toLowerCase() === lower || c.slug?.toLowerCase() === lower)
       ) || null
     );
-  }, [categories, selectedCategoryName]);
+  }, [categories, values.category]);
 
   const loadStores = useCallback(
     async ({ silent = false, background = false } = {}) => {
+      if (values.category && !categoriesLoaded) return;
       if (!silent && !background) setLoading(true);
 
-      const filters = { page, limit: PAGE_SIZE };
-      if (urlQuery) filters.search = urlQuery;
+      const filters = {
+        page: values.page,
+        limit: PAGE_SIZE,
+        sort: values.sort,
+      };
+      if (values.search) filters.search = values.search;
       if (activeCategoryObj?.id) {
         filters.categoryId = activeCategoryObj.id;
       }
-      if (sellerType) filters.sellerType = sellerType;
+      if (values.sellerType) filters.sellerType = values.sellerType;
+      if (values.openOnly) filters.openOnly = "true";
+      if (values.paymongoVerified) filters.paymongoVerified = "true";
 
       try {
         const data = await getStores(filters);
@@ -109,8 +131,8 @@ function StoresDesktop() {
         const serverPag = data?.pagination || {};
         let mapped = mapServerStores(items);
 
-        if (selectedCategoryName && !activeCategoryObj?.id) {
-          const catLower = selectedCategoryName.toLowerCase();
+        if (values.category && !activeCategoryObj?.id) {
+          const catLower = values.category.toLowerCase();
           mapped = mapped.filter((s) => s.category.toLowerCase().includes(catLower));
           setStores(mapped);
           setPaginationMeta({
@@ -136,7 +158,18 @@ function StoresDesktop() {
         }
       }
     },
-    [page, urlQuery, activeCategoryObj, selectedCategoryName, sellerType, toast]
+    [
+      values.page,
+      values.sort,
+      values.search,
+      values.category,
+      values.sellerType,
+      values.openOnly,
+      values.paymongoVerified,
+      categoriesLoaded,
+      activeCategoryObj,
+      toast,
+    ]
   );
 
   useEffect(() => {
@@ -151,28 +184,51 @@ function StoresDesktop() {
   );
 
   const handleCategoryClick = (cat) => {
-    const next = new URLSearchParams(searchParams);
-    if (cat.isAll) {
-      next.delete("category");
-    } else {
-      next.set("category", cat.name);
-    }
-    setSearchParams(next, { replace: true });
-    setPage(1);
+    setFilter("category", cat.isAll ? "" : cat.name);
   };
 
-  const clearAllFilters = () => {
-    setSellerType(null);
-    setPage(1);
-    setSearchParams({}, { replace: true });
-  };
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (values.search) {
+      list.push({ key: "search", label: `Search: "${values.search}"`, onRemove: clearSearch });
+    }
+    if (values.category) {
+      list.push({
+        key: "category",
+        label: `Category: ${values.category}`,
+        onRemove: () => setFilter("category", ""),
+      });
+    }
+    if (values.sellerType) {
+      list.push({
+        key: "sellerType",
+        label: `Seller: ${SELLER_TYPE_LABELS[values.sellerType] || values.sellerType}`,
+        onRemove: () => setFilter("sellerType", ""),
+      });
+    }
+    if (values.openOnly) {
+      list.push({
+        key: "openOnly",
+        label: "Open Only",
+        onRemove: () => setFilter("openOnly", false),
+      });
+    }
+    if (values.paymongoVerified) {
+      list.push({
+        key: "paymongoVerified",
+        label: "GCash Verified",
+        onRemove: () => setFilter("paymongoVerified", false),
+      });
+    }
+    return list;
+  }, [values, clearSearch, setFilter]);
 
   const totalPages = paginationMeta.totalPages;
   const totalItems = paginationMeta.total;
   const paginatedStores = stores;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
@@ -182,82 +238,102 @@ function StoresDesktop() {
             Explore verified QCU student organizations, enterprises, and independent seller profiles
           </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {urlQuery && (
-            <span className="inline-flex items-center gap-2 rounded-full border border-sky-200 dark:border-amber-500/40 bg-sky-50 dark:bg-amber-500/10 px-3.5 py-1.5 text-xs font-semibold text-sky-800 dark:text-amber-300">
-              <span>Search: &ldquo;{urlQuery}&rdquo;</span>
-              <button
-                type="button"
-                aria-label="Clear search filter"
-                onClick={() => {
-                  const next = new URLSearchParams(searchParams);
-                  next.delete("search");
-                  setSearchParams(next, { replace: true });
-                }}
-                className="rounded-full p-0.5 hover:bg-sky-200/70 dark:hover:bg-amber-400/20"
-              >
-                <Icon name="x" className="h-3.5 w-3.5" />
-              </button>
-            </span>
-          )}
-        </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-5">
-        <div className="flex flex-wrap gap-2">
-          {categories.map((c) => {
-            const lowerSelected = selectedCategoryName.toLowerCase();
-            const selected = c.isAll
-              ? !selectedCategoryName
-              : lowerSelected === c.name.toLowerCase() ||
-                Boolean(c.slug && lowerSelected === c.slug.toLowerCase());
-            return (
-              <button
-                key={c.id || c.slug || c.name}
-                type="button"
-                aria-pressed={Boolean(selected)}
-                onClick={() => handleCategoryClick(c)}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                  selected
-                    ? "bg-slate-900 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950"
-                    : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-sky-200 dark:hover:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-800"
-                }`}
-              >
-                {c.name}
-              </button>
-            );
-          })}
-        </div>
+      <FilterBar
+        searchValue={searchInput}
+        onSearchChange={setSearchInput}
+        onClearSearch={clearSearch}
+        searchPlaceholder="Search campus sellers by store name or description..."
+        searchLabel="Search campus sellers"
+        sortControl={
+          <FilterMenu
+            prefix="Sort:"
+            label="Sort"
+            ariaLabel="Sort campus sellers"
+            value={values.sort}
+            options={STORE_SORT_OPTIONS}
+            onChange={(nextSort) => setFilter("sort", nextSort)}
+            align="right"
+          />
+        }
+      >
+        <FilterMenu
+          label="Seller Type"
+          ariaLabel="Filter by seller type"
+          value={values.sellerType}
+          options={[
+            { value: "", label: "All Seller Types" },
+            ...SELLER_TYPE_ENUMS.map((enumVal) => ({
+              value: enumVal,
+              label: SELLER_TYPE_LABELS[enumVal],
+            })),
+          ]}
+          onChange={(val) => setFilter("sellerType", val)}
+        />
 
-        {/* Seller-type dropdown */}
-        <select
-          aria-label="Filter by seller type"
-          value={sellerType || ""}
-          onChange={(e) => {
-            setSellerType(e.target.value || null);
-            setPage(1);
-          }}
-          className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm focus:border-sky-500 focus:outline-none"
+        <button
+          type="button"
+          aria-pressed={Boolean(values.openOnly)}
+          onClick={() => setFilter("openOnly", !values.openOnly)}
+          className={`h-10 inline-flex items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400 ${
+            values.openOnly
+              ? "bg-sky-50 border-[#0284C7]/50 text-[#0369A1] dark:bg-amber-400/15 dark:border-amber-400/40 dark:text-amber-300"
+              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-slate-950/80 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          }`}
         >
-          <option value="">All Seller Types</option>
-          {SELLER_TYPE_ENUMS.map((enumVal) => (
-            <option key={enumVal} value={enumVal}>
-              {SELLER_TYPE_LABELS[enumVal]}
-            </option>
-          ))}
-        </select>
+          Open Now
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={Boolean(values.paymongoVerified)}
+          onClick={() => setFilter("paymongoVerified", !values.paymongoVerified)}
+          className={`h-10 inline-flex items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400 ${
+            values.paymongoVerified
+              ? "bg-sky-50 border-[#0284C7]/50 text-[#0369A1] dark:bg-amber-400/15 dark:border-amber-400/40 dark:text-amber-300"
+              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-slate-950/80 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          }`}
+        >
+          GCash Verified
+        </button>
+      </FilterBar>
+
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-4" role="group" aria-label="Store categories">
+        {categories.map((c) => {
+          const lowerSelected = String(values.category || "").toLowerCase();
+          const selected = c.isAll
+            ? !values.category
+            : lowerSelected === c.name.toLowerCase() ||
+              Boolean(c.slug && lowerSelected === c.slug.toLowerCase());
+          return (
+            <button
+              key={c.id || c.slug || c.name}
+              type="button"
+              aria-pressed={Boolean(selected)}
+              onClick={() => handleCategoryClick(c)}
+              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                selected
+                  ? "bg-slate-900 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950"
+                  : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-sky-200 dark:hover:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-800"
+              }`}
+            >
+              {c.name}
+            </button>
+          );
+        })}
       </div>
 
       {loading ? (
         <SkeletonGrid count={8} columns="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
       ) : (
         <>
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              {totalItems} verified campus {totalItems === 1 ? "store" : "stores"}
-            </span>
-          </div>
+          <ActiveFilterChips
+            chips={activeChips}
+            totalCount={totalItems}
+            resultLabel={totalItems === 1 ? "verified campus store" : "verified campus stores"}
+            onClearAll={resetFilters}
+          />
 
           {stores.length === 0 ? (
             <EmptyState
@@ -267,7 +343,7 @@ function StoresDesktop() {
               action={
                 <button
                   type="button"
-                  onClick={clearAllFilters}
+                  onClick={resetFilters}
                   className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition hover:opacity-90"
                 >
                   Reset Filters
@@ -353,9 +429,9 @@ function StoresDesktop() {
               </div>
 
               <Pagination
-                page={page}
+                page={values.page}
                 totalPages={totalPages}
-                onPageChange={setPage}
+                onPageChange={(nextPage) => setFilter("page", nextPage)}
                 totalItems={totalItems}
                 pageSize={PAGE_SIZE}
               />

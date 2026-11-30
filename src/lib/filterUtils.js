@@ -133,3 +133,106 @@ export function countActiveFilters(values = {}, defaults = {}, { ignoreKeys = ["
   }
   return count;
 }
+
+/**
+ * Pure helper for filtering & sorting a store's approved product catalog client-side.
+ */
+export function filterAndSortStoreProducts(
+  products = [],
+  { search = "", category = "", minPrice = "", maxPrice = "", inStockOnly = false, sort = "newest" } = {},
+  resolveCategoryName = (p) => p?.category?.name || p?.categoryName || ""
+) {
+  const q = String(search || "").trim().toLowerCase();
+  const catLower = String(category || "").trim().toLowerCase();
+  const minVal = String(minPrice ?? "").trim() !== "" ? Number(minPrice) : null;
+  const maxVal = String(maxPrice ?? "").trim() !== "" ? Number(maxPrice) : null;
+
+  const filtered = products.filter((p) => {
+    const catName = String(resolveCategoryName(p) || "");
+    if (q) {
+      const nameMatch = String(p?.name || "").toLowerCase().includes(q);
+      const descMatch = String(p?.description || "").toLowerCase().includes(q);
+      const catMatch = catName.toLowerCase().includes(q);
+      if (!nameMatch && !descMatch && !catMatch) return false;
+    }
+    if (catLower && catName.toLowerCase() !== catLower) return false;
+    const priceNum = Number(p?.price ?? 0);
+    if (minVal !== null && Number.isFinite(minVal) && priceNum < minVal) return false;
+    if (maxVal !== null && Number.isFinite(maxVal) && priceNum > maxVal) return false;
+    if (inStockOnly && typeof p?.stockQuantity === "number" && p.stockQuantity <= 0) return false;
+    return true;
+  });
+
+  const sorted = [...filtered];
+  if (sort === "price_asc") {
+    sorted.sort((a, b) => Number(a?.price ?? 0) - Number(b?.price ?? 0));
+  } else if (sort === "price_desc") {
+    sorted.sort((a, b) => Number(b?.price ?? 0) - Number(a?.price ?? 0));
+  } else if (sort === "name_asc") {
+    sorted.sort((a, b) => String(a?.name || "").localeCompare(String(b?.name || "")));
+  } else if (sort === "newest") {
+    sorted.sort((a, b) => {
+      const tA = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tB = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return tB - tA;
+    });
+  }
+  return sorted;
+}
+
+/**
+ * Pure helper for filtering & sorting mapped buyer/seller orders by search, paymentMethod,
+ * deliveryMethod, inclusive local date range (from/to YYYY-MM-DD), and sort order.
+ */
+export function filterAndSortOrders(
+  orders = [],
+  {
+    search = "",
+    paymentMethod = "",
+    paymentStatus = "",
+    deliveryMethod = "",
+    from = "",
+    to = "",
+    sort = "newest",
+  } = {},
+  categoryMatch = () => true
+) {
+  const q = String(search || "").trim().toLowerCase();
+  const fromMs = from ? new Date(`${from}T00:00:00`).getTime() : null;
+  const toMs = to ? new Date(`${to}T23:59:59.999`).getTime() : null;
+
+  const filtered = orders.filter((o) => {
+    if (typeof categoryMatch === "function" && !categoryMatch(o)) return false;
+    if (q) {
+      const hay = `${o?.orderNumber || ""} ${o?.seller || ""} ${o?.buyerName || ""} ${o?.studentId || ""} ${o?.status || ""} ${o?.itemNames || ""} ${o?.itemsSummary || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (paymentMethod && String(o?.paymentMethod || "").toUpperCase() !== String(paymentMethod).toUpperCase()) {
+      return false;
+    }
+    if (paymentStatus && String(o?.paymentStatusRaw || o?.paymentStatus || "").toUpperCase() !== String(paymentStatus).toUpperCase()) {
+      return false;
+    }
+    if (deliveryMethod) {
+      const rawDeliv = o?.deliveryMethod || (String(o?.fulfillment || "").toLowerCase().includes("room") ? "ROOM_TO_ROOM" : "PICKUP");
+      if (String(rawDeliv).toUpperCase() !== String(deliveryMethod).toUpperCase()) return false;
+    }
+    if (fromMs !== null || toMs !== null) {
+      const createdMs = o?.createdAt ? new Date(o.createdAt).getTime() : NaN;
+      if (!Number.isFinite(createdMs)) return false;
+      if (fromMs !== null && createdMs < fromMs) return false;
+      if (toMs !== null && createdMs > toMs) return false;
+    }
+    return true;
+  });
+
+  const sorted = [...filtered];
+  sorted.sort((a, b) => {
+    if (sort === "amount_desc") return Number(b?.total ?? 0) - Number(a?.total ?? 0);
+    if (sort === "amount_asc") return Number(a?.total ?? 0) - Number(b?.total ?? 0);
+    const tA = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const tB = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return sort === "oldest" ? tA - tB : tB - tA;
+  });
+  return sorted;
+}

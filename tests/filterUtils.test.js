@@ -6,6 +6,8 @@ import {
   computeDatePresetRange,
   validatePriceRange,
   countActiveFilters,
+  filterAndSortStoreProducts,
+  filterAndSortOrders,
 } from "../src/lib/filterUtils.js";
 
 test("parseFilterSearchParams parses typed defaults (string, number, boolean, array)", () => {
@@ -88,5 +90,60 @@ test("countActiveFilters ignores page and default sort while counting active fil
   assert.equal(
     countActiveFilters({ ...defaults, sellerType: "STUDENT_ENTERPRISE", openOnly: true }, defaults),
     2
+  );
+});
+
+test("filterAndSortStoreProducts filters by search, category, price range, stock, and sorts", () => {
+  const items = [
+    { id: "1", name: "QCU Lanyard", price: 85, stockQuantity: 10, category: { name: "Merch" } },
+    { id: "2", name: "Org Polo Shirt", price: 350, stockQuantity: 0, category: { name: "Apparel" } },
+    { id: "3", name: "Sticker Pack", price: 45, stockQuantity: 5, category: { name: "Merch" } },
+  ];
+
+  const inStockMerch = filterAndSortStoreProducts(items, {
+    category: "Merch",
+    inStockOnly: true,
+    sort: "price_asc",
+  });
+  assert.deepEqual(
+    inStockMerch.map((i) => i.id),
+    ["3", "1"]
+  );
+
+  const byPrice = filterAndSortStoreProducts(items, { minPrice: "80", maxPrice: "400", sort: "name_asc" });
+  assert.deepEqual(
+    byPrice.map((i) => i.id),
+    ["2", "1"]
+  );
+});
+
+test("filterAndSortOrders filters by search, paymentMethod, date range, and sorts by amount/date", () => {
+  const orders = [
+    {
+      id: "o1",
+      orderNumber: "BQ-101",
+      seller: "Tech Guild",
+      paymentMethod: "ONLINE",
+      total: 150,
+      createdAt: "2026-11-10T09:00:00.000Z",
+    },
+    {
+      id: "o2",
+      orderNumber: "BQ-102",
+      seller: "Cafe QCU",
+      paymentMethod: "CASH",
+      total: 420,
+      createdAt: "2026-11-28T14:30:00.000Z",
+    },
+  ];
+
+  const cashOnly = filterAndSortOrders(orders, { paymentMethod: "CASH" });
+  assert.equal(cashOnly.length, 1);
+  assert.equal(cashOnly[0].id, "o2");
+
+  const sortedByAmount = filterAndSortOrders(orders, { sort: "amount_desc" });
+  assert.deepEqual(
+    sortedByAmount.map((o) => o.id),
+    ["o2", "o1"]
   );
 });
