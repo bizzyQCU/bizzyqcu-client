@@ -9,10 +9,26 @@ import { toast } from "../../../../../components/toast";
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../../../../lib/constants.js";
 import { emitLiveSync } from "../../../../../lib/liveSync.js";
 import useLiveSync from "../../../../../hooks/useLiveSync.js";
+import { useFilterParams } from "../../../../../hooks/useFilterParams.js";
+import { computeDatePresetRange } from "../../../../../lib/filterUtils.js";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 import { resolveProductCategoryName } from "../../../../../lib/categories.js";
 
 const PAGE_SIZE = 6;
+
+const SELLER_ORDERS_FILTER_DEFAULTS = {
+  search: "",
+  categories: [],
+  statuses: [],
+  paymentStatuses: [],
+  deliveryMethod: "",
+  paymentMethod: "",
+  datePreset: "all",
+  from: "",
+  to: "",
+  sort: "newest",
+  page: 1,
+};
 
 function normaliseOrder(raw) {
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
@@ -67,6 +83,7 @@ function normaliseOrder(raw) {
     }),
     category: firstProductCategory,
     categories: itemCategories,
+    totalAmountNum: Number(raw.totalAmount || 0),
     total: `₱${Number(raw.totalAmount || 0).toFixed(2)}`,
     paymentStatus: PAYMENT_STATUS_LABELS[rawPaymentStatus] ?? rawPaymentStatus,
     _rawPaymentStatus: rawPaymentStatus,
@@ -112,11 +129,20 @@ function isThisWeek(dateInput) {
 
 export function useSellerOrders() {
   const brand = useSellerBrand();
-  const [searchTerm, setSearchTermState] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [thisWeekOnly, setThisWeekOnlyState] = useState(false);
+
+  const {
+    values,
+    searchInput,
+    setSearchInput,
+    clearSearch,
+    setFilter,
+    setFilters,
+    resetFilters,
+  } = useFilterParams(SELLER_ORDERS_FILTER_DEFAULTS, {
+    ignoreCountKeys: ["page", "sort", "datePreset"],
+  });
 
   const [rawOrders, setRawOrders] = useState([]);
   const [storeInfo, setStoreInfo] = useState({
@@ -127,26 +153,74 @@ export function useSellerOrders() {
   const [error, setError] = useState(null);
   const [updating, setUpdating] = useState(false);
 
-  const [appliedFilters, setAppliedFiltersState] = useState({
-    selectedCategories: [],
-    selectedStatuses: [],
-    selectedPaymentStatuses: [],
-  });
+  const searchTerm = searchInput;
+  const setSearchTerm = useCallback(
+    (val) => {
+      if (!val) clearSearch();
+      else setSearchInput(val);
+    },
+    [clearSearch, setSearchInput]
+  );
 
-  const setSearchTerm = useCallback((val) => {
-    setSearchTermState(val);
-    setCurrentPage(1);
-  }, []);
+  const appliedFilters = useMemo(
+    () => ({
+      selectedCategories: Array.isArray(values.categories) ? values.categories : [],
+      selectedStatuses: Array.isArray(values.statuses) ? values.statuses : [],
+      selectedPaymentStatuses: Array.isArray(values.paymentStatuses) ? values.paymentStatuses : [],
+      deliveryMethod: values.deliveryMethod || "",
+      paymentMethod: values.paymentMethod || "",
+    }),
+    [
+      values.categories,
+      values.statuses,
+      values.paymentStatuses,
+      values.deliveryMethod,
+      values.paymentMethod,
+    ]
+  );
 
-  const setAppliedFilters = useCallback((filters) => {
-    setAppliedFiltersState(filters);
-    setCurrentPage(1);
-  }, []);
+  const setAppliedFilters = useCallback(
+    (filters) => {
+      setFilters({
+        categories: Array.isArray(filters.selectedCategories) ? filters.selectedCategories : [],
+        statuses: Array.isArray(filters.selectedStatuses) ? filters.selectedStatuses : [],
+        paymentStatuses: Array.isArray(filters.selectedPaymentStatuses)
+          ? filters.selectedPaymentStatuses
+          : [],
+        deliveryMethod: filters.deliveryMethod ?? values.deliveryMethod ?? "",
+        paymentMethod: filters.paymentMethod ?? values.paymentMethod ?? "",
+      });
+    },
+    [setFilters, values.deliveryMethod, values.paymentMethod]
+  );
 
-  const setThisWeekOnly = useCallback((updater) => {
-    setThisWeekOnlyState(updater);
-    setCurrentPage(1);
-  }, []);
+  const datePreset = values.datePreset || "all";
+  const from = values.from || "";
+  const to = values.to || "";
+  const setDateRange = useCallback(
+    ({ preset = "all", from: nextFrom = "", to: nextTo = "" } = {}) => {
+      setFilters({ datePreset: preset, from: nextFrom, to: nextTo });
+    },
+    [setFilters]
+  );
+
+  const thisWeekOnly = datePreset === "7d";
+  const setThisWeekOnly = useCallback(
+    (updater) => {
+      const nextBool = typeof updater === "function" ? updater(thisWeekOnly) : Boolean(updater);
+      if (nextBool) {
+        setDateRange(computeDatePresetRange("7d"));
+      } else {
+        setDateRange({ preset: "all", from: "", to: "" });
+      }
+    },
+    [thisWeekOnly, setDateRange]
+  );
+
+  const sortBy = values.sort || "newest";
+  const setSortBy = useCallback((val) => setFilter("sort", val), [setFilter]);
+  const currentPage = values.page || 1;
+  const setCurrentPage = useCallback((p) => setFilter("page", p), [setFilter]);
 
   const fetchStore = useCallback(async () => {
     try {
@@ -285,14 +359,24 @@ export function useSellerOrders() {
   );
 
   const filteredOrders = useMemo(() => {
-    const { selectedCategories, selectedStatuses, selectedPaymentStatuses } = appliedFilters;
+    const {
+      selectedCategories,
+      selectedStatuses,
+      selectedPaymentStatuses,
+      deliveryMethod,
+      paymentMethod,
+    } = appliedFilters;
 
-    return allOrders.filter((order) => {
-      const q = searchTerm.toLowerCase();
+    const q = String(values.search || "").trim().toLowerCase();
+    const fromMs = from ? new Date(`${from}T00:00:00`).getTime() : null;
+    const toMs = to ? new Date(`${to}T23:59:59.999`).getTime() : null;
+
+    const filtered = allOrders.filter((order) => {
       const matchesSearch =
         !q ||
         String(order.id).toLowerCase().includes(q) ||
         order.buyer.toLowerCase().includes(q) ||
+        String(order.studentId || "").toLowerCase().includes(q) ||
         order.items.toLowerCase().includes(q);
 
       const matchesCategory =
@@ -309,17 +393,47 @@ export function useSellerOrders() {
         selectedPaymentStatuses.length === 0 ||
         selectedPaymentStatuses.includes(order.paymentStatus);
 
-      const matchesWeek = !thisWeekOnly || isThisWeek(order.createdAtIso || order.date);
+      const matchesDelivery =
+        !deliveryMethod ||
+        String(order.deliveryMethod || "").toUpperCase() === String(deliveryMethod).toUpperCase();
+
+      const matchesPaymentMethod =
+        !paymentMethod ||
+        (paymentMethod === "ONLINE"
+          ? order._rawPaymentMethod === "GCASH_PAYMONGO" || order._rawPaymentMethod === "ONLINE"
+          : order._rawPaymentMethod === paymentMethod);
+
+      let matchesDate = true;
+      if (fromMs !== null || toMs !== null) {
+        const createdMs = order.createdAtIso ? new Date(order.createdAtIso).getTime() : NaN;
+        if (!Number.isFinite(createdMs)) matchesDate = false;
+        else {
+          if (fromMs !== null && createdMs < fromMs) matchesDate = false;
+          if (toMs !== null && createdMs > toMs) matchesDate = false;
+        }
+      }
 
       return (
         matchesSearch &&
         matchesCategory &&
         matchesStatus &&
         matchesPayment &&
-        matchesWeek
+        matchesDelivery &&
+        matchesPaymentMethod &&
+        matchesDate
       );
     });
-  }, [allOrders, searchTerm, appliedFilters, thisWeekOnly]);
+
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      if (sortBy === "amount_desc") return (b.totalAmountNum || 0) - (a.totalAmountNum || 0);
+      if (sortBy === "amount_asc") return (a.totalAmountNum || 0) - (b.totalAmountNum || 0);
+      const tA = a.createdAtIso ? new Date(a.createdAtIso).getTime() : 0;
+      const tB = b.createdAtIso ? new Date(b.createdAtIso).getTime() : 0;
+      return sortBy === "oldest" ? tA - tB : tB - tA;
+    });
+    return sorted;
+  }, [allOrders, values.search, appliedFilters, from, to, sortBy]);
 
   const totalFiltered = filteredOrders.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
@@ -337,6 +451,7 @@ export function useSellerOrders() {
     allOrders,
     searchTerm,
     setSearchTerm,
+    clearSearch,
     currentPage,
     setCurrentPage,
     orders: pagedOrders,
@@ -351,6 +466,13 @@ export function useSellerOrders() {
     setSelectedOrder,
     appliedFilters,
     setAppliedFilters,
+    datePreset,
+    from,
+    to,
+    setDateRange,
+    sortBy,
+    setSortBy,
+    resetAllFilters: resetFilters,
     thisWeekOnly,
     setThisWeekOnly,
     loading,

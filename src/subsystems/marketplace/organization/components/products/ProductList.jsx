@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   Plus,
   Search,
@@ -23,10 +23,44 @@ import { makeProductSvg } from "../../../../../lib/productPlaceholder.js";
 import ProductDetailsModal from "./ProductDetailsModal";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 import ConfirmDialog from "../../../../orders/components/Dialogs/ConfirmDialog.jsx";
+import ModalShell from "../../../../orders/components/Dialogs/ModalShell.jsx";
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterMenu,
+  PriceRangeControl,
+} from "../../../../../components/filters";
 import {
   getCategoryOptionValue,
   resolveProductCategoryName,
 } from "../../../../../lib/categories.js";
+
+const APPROVAL_OPTIONS = [
+  { value: "APPROVED", label: "Approved / Verified" },
+  { value: "PENDING", label: "Pending Approval" },
+  { value: "REJECTED", label: "Rejected" },
+];
+
+const AVAILABILITY_OPTIONS = [
+  { value: "AVAILABLE", label: "Available" },
+  { value: "UNAVAILABLE", label: "Unavailable / Paused" },
+];
+
+const STOCK_LEVEL_OPTIONS = [
+  { value: "IN_STOCK", label: "In Stock (6+)" },
+  { value: "LOW_STOCK", label: "Low Stock (1–5)" },
+  { value: "OUT_OF_STOCK", label: "Out of Stock (0)" },
+];
+
+const PRODUCT_SORT_OPTIONS = [
+  { value: "newest", label: "Newest to Oldest" },
+  { value: "oldest", label: "Oldest to Newest" },
+  { value: "price_asc", label: "Price: Low to High" },
+  { value: "price_desc", label: "Price: High to Low" },
+  { value: "name_asc", label: "Name A–Z" },
+  { value: "stock_asc", label: "Stock: Low to High" },
+  { value: "stock_desc", label: "Stock: High to Low" },
+];
 
 // Helper for subtle stock level indicators and effects
 const getStockDetails = (quantity) => {
@@ -156,11 +190,100 @@ export default function ProductList({
       approvalStatuses: [],
       availabilities: [],
       stockLevels: [],
+      minPrice: "",
+      maxPrice: "",
     };
     setDraftFilters(emptyFilters);
     applyFilters(emptyFilters);
     setIsFilterModalOpen(false);
   };
+
+  const categoryMenuOptions = useMemo(
+    () =>
+      (categories || []).map((cat) => ({
+        value: getCategoryOptionValue(cat),
+        label: cat.name,
+      })),
+    [categories]
+  );
+
+  const activeChips = useMemo(() => {
+    const chips = [];
+    if (searchTerm && searchTerm.trim()) {
+      chips.push({
+        key: "search",
+        label: `Search: "${searchTerm.trim()}"`,
+        onRemove: () => setSearchTerm(""),
+      });
+    }
+    (appliedFilters.categories || []).forEach((catVal) => {
+      const match = categoryMenuOptions.find((o) => String(o.value) === String(catVal));
+      chips.push({
+        key: `cat-${catVal}`,
+        label: `Category: ${match?.label || catVal}`,
+        onRemove: () =>
+          applyFilters({
+            ...appliedFilters,
+            categories: appliedFilters.categories.filter((c) => c !== catVal),
+          }),
+      });
+    });
+    (appliedFilters.approvalStatuses || []).forEach((st) => {
+      const label = APPROVAL_OPTIONS.find((o) => o.value === st)?.label || st;
+      chips.push({
+        key: `st-${st}`,
+        label: `Approval: ${label}`,
+        onRemove: () =>
+          applyFilters({
+            ...appliedFilters,
+            approvalStatuses: appliedFilters.approvalStatuses.filter((v) => v !== st),
+          }),
+      });
+    });
+    (appliedFilters.availabilities || []).forEach((av) => {
+      const label = AVAILABILITY_OPTIONS.find((o) => o.value === av)?.label || av;
+      chips.push({
+        key: `av-${av}`,
+        label: `Availability: ${label}`,
+        onRemove: () =>
+          applyFilters({
+            ...appliedFilters,
+            availabilities: appliedFilters.availabilities.filter((v) => v !== av),
+          }),
+      });
+    });
+    (appliedFilters.stockLevels || []).forEach((sl) => {
+      const label = STOCK_LEVEL_OPTIONS.find((o) => o.value === sl)?.label || sl;
+      chips.push({
+        key: `sl-${sl}`,
+        label: `Stock: ${label}`,
+        onRemove: () =>
+          applyFilters({
+            ...appliedFilters,
+            stockLevels: appliedFilters.stockLevels.filter((v) => v !== sl),
+          }),
+      });
+    });
+    if (appliedFilters.minPrice || appliedFilters.maxPrice) {
+      const priceLabel =
+        appliedFilters.minPrice && appliedFilters.maxPrice
+          ? `₱${appliedFilters.minPrice} – ₱${appliedFilters.maxPrice}`
+          : appliedFilters.minPrice
+            ? `₱${appliedFilters.minPrice}+`
+            : `Up to ₱${appliedFilters.maxPrice}`;
+      chips.push({
+        key: "price",
+        label: `Price: ${priceLabel}`,
+        onRemove: () =>
+          applyFilters({
+            ...appliedFilters,
+            minPrice: "",
+            maxPrice: "",
+          }),
+      });
+    }
+    return chips;
+  }, [searchTerm, setSearchTerm, appliedFilters, applyFilters, categoryMenuOptions]);
 
   return (
     <div className="space-y-6">
@@ -257,67 +380,94 @@ export default function ProductList({
       </div>
 
       {/* ================= 3. SEARCH, FILTER, AND SORTING TOOLBAR ================= */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-stretch md:items-center gap-3.5">
-        {/* Search Field: expanded to utilize available horizontal space, close to Filter */}
-        <div className="relative flex-1 min-w-[260px]">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search products by name..."
-            className="w-full h-10 pl-9 pr-9 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all"
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        onClearSearch={() => setSearchTerm("")}
+        searchPlaceholder="Search products by name, description, or category..."
+        searchLabel="Search seller products"
+        sortControl={
+          <FilterMenu
+            prefix="Sort:"
+            label="Sort"
+            ariaLabel="Sort seller products"
+            value={sortBy}
+            options={PRODUCT_SORT_OPTIONS}
+            onChange={setSortBy}
+            align="right"
           />
-          {searchTerm && (
-            <button
-              onClick={() => setSearchTerm("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded"
-              title="Clear search"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-
-        {/* Filter Button & Sorting Dropdown with balanced dimensions and consistent h-10 height */}
-        <div className="flex items-center gap-3 w-full md:w-auto shrink-0 flex-wrap sm:flex-nowrap">
-          {/* Filter Button */}
+        }
+        rightActions={
           <button
             type="button"
             onClick={() => setIsFilterModalOpen(true)}
-            className={`h-10 flex items-center justify-center space-x-2 px-4 border rounded-lg text-sm font-semibold transition-colors shrink-0 min-w-[100px] ${
+            className={`h-10 inline-flex items-center justify-center gap-2 px-3.5 border rounded-xl text-xs font-bold transition-colors shrink-0 ${
               activeFiltersCount > 0
-                ? "bg-sky-50 border-sky-300 text-[#0284C7] hover:bg-sky-100/60"
-                : "border-slate-200 text-slate-700 bg-slate-50 hover:bg-slate-100"
+                ? "bg-sky-50 border-[#0284C7]/50 text-[#0369A1]"
+                : "border-slate-200 text-slate-700 bg-white hover:bg-slate-50"
             }`}
           >
-            <SlidersHorizontal className="w-4 h-4 shrink-0" />
-            <span>Filter</span>
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>All Filters</span>
             {activeFiltersCount > 0 && (
-              <span className="w-5 h-5 rounded-full bg-[#0284C7] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+              <span className="w-5 h-5 rounded-full bg-[#0284C7] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                 {activeFiltersCount}
               </span>
             )}
           </button>
+        }
+      >
+        <FilterMenu
+          multiple
+          label="Category"
+          ariaLabel="Filter by product category"
+          value={appliedFilters.categories}
+          options={categoryMenuOptions}
+          onChange={(categories) => applyFilters({ ...appliedFilters, categories })}
+        />
 
-          {/* Sorting Dropdown with custom chevron and clipping prevention */}
-          <div className="relative flex-1 sm:flex-initial min-w-[190px]">
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="w-full h-10 appearance-none pl-3.5 pr-8 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 cursor-pointer"
-            >
-              <option value="newest">Newest to Oldest</option>
-              <option value="oldest">Oldest to Newest</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-            </select>
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-              <ChevronDown className="w-4 h-4" />
-            </div>
-          </div>
-        </div>
-      </div>
+        <FilterMenu
+          multiple
+          label="Approval"
+          ariaLabel="Filter by approval status"
+          value={appliedFilters.approvalStatuses}
+          options={APPROVAL_OPTIONS}
+          onChange={(approvalStatuses) => applyFilters({ ...appliedFilters, approvalStatuses })}
+        />
+
+        <FilterMenu
+          multiple
+          label="Availability"
+          ariaLabel="Filter by product availability"
+          value={appliedFilters.availabilities}
+          options={AVAILABILITY_OPTIONS}
+          onChange={(availabilities) => applyFilters({ ...appliedFilters, availabilities })}
+        />
+
+        <FilterMenu
+          multiple
+          label="Stock Level"
+          ariaLabel="Filter by stock level"
+          value={appliedFilters.stockLevels}
+          options={STOCK_LEVEL_OPTIONS}
+          onChange={(stockLevels) => applyFilters({ ...appliedFilters, stockLevels })}
+        />
+
+        <PriceRangeControl
+          minPrice={appliedFilters.minPrice || ""}
+          maxPrice={appliedFilters.maxPrice || ""}
+          onApply={({ minPrice, maxPrice }) =>
+            applyFilters({ ...appliedFilters, minPrice, maxPrice })
+          }
+        />
+      </FilterBar>
+
+      <ActiveFilterChips
+        chips={activeChips}
+        totalCount={loading ? undefined : totalItems}
+        resultLabel={totalItems === 1 ? "product" : "products"}
+        onClearAll={clearAllFilters}
+      />
 
       {/* Backend Error Banner with Retry */}
       {error && !loading && (
@@ -578,9 +728,13 @@ export default function ProductList({
       )}
 
       {/* ================= 7. FILTER PRODUCTS MODAL ================= */}
-      {isFilterModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <ModalShell
+        open={Boolean(isFilterModalOpen)}
+        onClose={() => setIsFilterModalOpen(false)}
+        label="Filter Products"
+        overlayClassName="bg-slate-900/50 backdrop-blur-sm"
+        panelClassName="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
+      >
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center space-x-2">
@@ -588,8 +742,10 @@ export default function ProductList({
                 <h3 className="text-lg font-bold text-slate-900">Filter Products</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setIsFilterModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+                aria-label="Close filter modal"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -744,9 +900,7 @@ export default function ProductList({
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+      </ModalShell>
 
       {/* ================= 8. DELETE CONFIRMATION MODAL ================= */}
       <ConfirmDialog

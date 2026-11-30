@@ -1,48 +1,160 @@
-import FilterDropdown from './FilterDropdown';
-import { FilterLinesIcon, SearchIcon, XIcon } from './icons';
-import { SORT_OPTIONS, STOCK_STATUS_OPTIONS } from '../inventory-functions/inventoryUtils';
+import { useMemo } from 'react';
+import {
+  ActiveFilterChips,
+  FilterBar,
+  FilterMenu,
+} from '../../../../../../components/filters';
+import {
+  AVAILABILITY_OPTIONS,
+  SORT_OPTIONS,
+  STOCK_STATUS,
+  STOCK_STATUS_OPTIONS,
+  VERIFICATION_OPTIONS,
+} from '../inventory-functions/inventoryUtils';
 
-/** Search box + category / stock-status / sort dropdowns. */
+/** Search box + category / stock-status / approval / availability / sort menus + active filter chips. */
 export default function InventoryFilters({
-  search, onSearchChange,
-  category, onCategoryChange, categories,
-  stockStatus, onStockStatusChange,
-  sortKey, onSortChange,
+  search,
+  onSearchChange,
+  category,
+  onCategoryChange,
+  categories = [],
+  stockStatus,
+  onStockStatusChange,
+  verification = 'all',
+  onVerificationChange,
+  availability = 'all',
+  onAvailabilityChange,
+  sortKey,
+  onSortChange,
+  totalResults,
+  onResetFilters,
 }) {
-  const categoryOptions = [
-    { value: 'all', label: 'All Categories' },
-    ...categories.map((c) => ({ value: c, label: c })),
-  ];
+  const categoryOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All Categories' },
+      ...categories.map((c) => ({ value: c, label: c })),
+    ],
+    [categories]
+  );
+
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (search && search.trim()) {
+      list.push({
+        key: 'search',
+        label: `Search: "${search.trim()}"`,
+        onRemove: () => onSearchChange(''),
+      });
+    }
+    if (category && category !== 'all') {
+      list.push({
+        key: 'category',
+        label: `Category: ${category}`,
+        onRemove: () => onCategoryChange('all'),
+      });
+    }
+    if (stockStatus && stockStatus !== STOCK_STATUS.ALL) {
+      const label = STOCK_STATUS_OPTIONS.find((o) => o.value === stockStatus)?.label || stockStatus;
+      list.push({
+        key: 'stockStatus',
+        label: `Stock: ${label}`,
+        onRemove: () => onStockStatusChange(STOCK_STATUS.ALL),
+      });
+    }
+    if (verification && verification !== 'all' && onVerificationChange) {
+      const label = VERIFICATION_OPTIONS.find((o) => o.value === verification)?.label || verification;
+      list.push({
+        key: 'verification',
+        label: `Approval: ${label}`,
+        onRemove: () => onVerificationChange('all'),
+      });
+    }
+    if (availability && availability !== 'all' && onAvailabilityChange) {
+      const label = AVAILABILITY_OPTIONS.find((o) => o.value === availability)?.label || availability;
+      list.push({
+        key: 'availability',
+        label: `Availability: ${label}`,
+        onRemove: () => onAvailabilityChange('all'),
+      });
+    }
+    return list;
+  }, [
+    search,
+    onSearchChange,
+    category,
+    onCategoryChange,
+    stockStatus,
+    onStockStatusChange,
+    verification,
+    onVerificationChange,
+    availability,
+    onAvailabilityChange,
+  ]);
 
   return (
-    <section
-      aria-label="Filter inventory"
-      className="relative z-20 flex flex-col gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 lg:flex-row lg:items-center"
-    >
-      <label className="relative flex-1">
-        <span className="sr-only">Search products</span>
-        <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search by product name, SKU, or category..."
-          className="inv-search h-[38px] w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-8 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-[#0284C7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284C7]/20"
+    <section aria-label="Filter inventory" className="space-y-2.5">
+      <FilterBar
+        searchValue={search}
+        onSearchChange={onSearchChange}
+        onClearSearch={() => onSearchChange('')}
+        searchPlaceholder="Search by product name, SKU, or category..."
+        searchLabel="Search inventory products"
+        sortControl={
+          <FilterMenu
+            prefix="Sort:"
+            label="Sort"
+            ariaLabel="Sort products"
+            value={sortKey}
+            options={SORT_OPTIONS}
+            onChange={onSortChange}
+            align="right"
+          />
+        }
+      >
+        <FilterMenu
+          label="Category"
+          ariaLabel="Filter by category"
+          value={category}
+          options={categoryOptions}
+          onChange={onCategoryChange}
         />
-        {search && (
-          <button type="button" onClick={() => onSearchChange('')} aria-label="Clear search"
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-600">
-            <XIcon className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </label>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:flex lg:gap-2">
-        <FilterDropdown ariaLabel="Filter by category"    value={category}    options={categoryOptions}    onChange={onCategoryChange}    className="lg:w-[150px]" />
-        <FilterDropdown ariaLabel="Filter by stock status" value={stockStatus} options={STOCK_STATUS_OPTIONS} onChange={onStockStatusChange} className="lg:w-[160px]" menuClassName="w-[170px]" />
-        <FilterDropdown ariaLabel="Sort products"          value={sortKey}     options={SORT_OPTIONS}        onChange={onSortChange}
-          prefix="Sort:" leadingIcon={<FilterLinesIcon className="h-3.5 w-3.5 shrink-0 text-slate-500" />} className="lg:w-[200px]" align="right" />
-      </div>
+        <FilterMenu
+          label="Stock Status"
+          ariaLabel="Filter by stock status"
+          value={stockStatus}
+          options={STOCK_STATUS_OPTIONS}
+          onChange={onStockStatusChange}
+        />
+
+        {onVerificationChange && (
+          <FilterMenu
+            label="Approval"
+            ariaLabel="Filter by approval status"
+            value={verification}
+            options={VERIFICATION_OPTIONS}
+            onChange={onVerificationChange}
+          />
+        )}
+
+        {onAvailabilityChange && (
+          <FilterMenu
+            label="Availability"
+            ariaLabel="Filter by product availability"
+            value={availability}
+            options={AVAILABILITY_OPTIONS}
+            onChange={onAvailabilityChange}
+          />
+        )}
+      </FilterBar>
+
+      <ActiveFilterChips
+        chips={activeChips}
+        totalCount={totalResults}
+        resultLabel={totalResults === 1 ? 'item' : 'items'}
+        onClearAll={onResetFilters}
+      />
     </section>
   );
 }
