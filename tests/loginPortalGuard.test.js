@@ -50,53 +50,44 @@ describe('Login Portal Validation Guard', () => {
     })
   })
 
-  describe('Strict matrix across all 4 sign-in cards', () => {
-    it('allows Buyer & Admin only on the Buyer card and denies all Seller accounts there', () => {
+  describe('Portal validation matrix across all 4 sign-in cards', () => {
+    it('allows Buyer, Admin, and dual-role Sellers on the Buyer card', () => {
       assert.strictEqual(validateLoginPortal(buyerUser, LOGIN_PORTALS.BUYER).allowed, true)
       assert.strictEqual(validateLoginPortal(adminUser, LOGIN_PORTALS.BUYER).allowed, true)
-
-      const entCheck = validateLoginPortal(enterpriseUser, LOGIN_PORTALS.BUYER)
-      assert.strictEqual(entCheck.allowed, false)
-      assert.match(entCheck.message, /Enterprise Seller/i)
-
-      const orgCheck = validateLoginPortal(organizationUser, LOGIN_PORTALS.BUYER)
-      assert.strictEqual(orgCheck.allowed, false)
-      assert.match(orgCheck.message, /Organization Seller/i)
-
-      const indCheck = validateLoginPortal(individualUser, LOGIN_PORTALS.BUYER)
-      assert.strictEqual(indCheck.allowed, false)
-      assert.match(indCheck.message, /Individual Seller/i)
+      assert.strictEqual(validateLoginPortal(enterpriseUser, LOGIN_PORTALS.BUYER).allowed, true)
+      assert.strictEqual(validateLoginPortal(organizationUser, LOGIN_PORTALS.BUYER).allowed, true)
+      assert.strictEqual(validateLoginPortal(individualUser, LOGIN_PORTALS.BUYER).allowed, true)
     })
 
-    it('allows Enterprise Seller only on Enterprise card and denies Buyer, Admin, Org, Individual', () => {
+    it('allows Enterprise Seller & Admin on Enterprise card and denies Buyer, Org, Individual', () => {
       assert.strictEqual(validateLoginPortal(enterpriseUser, LOGIN_PORTALS.STUDENT_ENTERPRISE).allowed, true)
+      assert.strictEqual(validateLoginPortal(adminUser, LOGIN_PORTALS.STUDENT_ENTERPRISE).allowed, true)
       assert.strictEqual(validateLoginPortal(organizationUser, LOGIN_PORTALS.STUDENT_ENTERPRISE).allowed, false)
       assert.strictEqual(validateLoginPortal(individualUser, LOGIN_PORTALS.STUDENT_ENTERPRISE).allowed, false)
       assert.strictEqual(validateLoginPortal(buyerUser, LOGIN_PORTALS.STUDENT_ENTERPRISE).allowed, false)
-      assert.strictEqual(validateLoginPortal(adminUser, LOGIN_PORTALS.STUDENT_ENTERPRISE).allowed, false)
     })
 
-    it('allows Organization Seller only on Organization card and denies Buyer, Admin, Enterprise, Individual', () => {
+    it('allows Organization Seller & Admin on Organization card and denies Buyer, Enterprise, Individual', () => {
       assert.strictEqual(validateLoginPortal(organizationUser, LOGIN_PORTALS.RECOGNIZED_ORGANIZATION).allowed, true)
+      assert.strictEqual(validateLoginPortal(adminUser, LOGIN_PORTALS.RECOGNIZED_ORGANIZATION).allowed, true)
       assert.strictEqual(validateLoginPortal(enterpriseUser, LOGIN_PORTALS.RECOGNIZED_ORGANIZATION).allowed, false)
       assert.strictEqual(validateLoginPortal(individualUser, LOGIN_PORTALS.RECOGNIZED_ORGANIZATION).allowed, false)
       assert.strictEqual(validateLoginPortal(buyerUser, LOGIN_PORTALS.RECOGNIZED_ORGANIZATION).allowed, false)
-      assert.strictEqual(validateLoginPortal(adminUser, LOGIN_PORTALS.RECOGNIZED_ORGANIZATION).allowed, false)
     })
 
-    it('allows Individual Seller only on Individual card and denies Buyer, Admin, Enterprise, Organization', () => {
+    it('allows Individual Seller & Admin on Individual card and denies Buyer, Enterprise, Organization', () => {
       assert.strictEqual(validateLoginPortal(individualUser, LOGIN_PORTALS.INDEPENDENT_SELLER).allowed, true)
+      assert.strictEqual(validateLoginPortal(adminUser, LOGIN_PORTALS.INDEPENDENT_SELLER).allowed, true)
       assert.strictEqual(validateLoginPortal(enterpriseUser, LOGIN_PORTALS.INDEPENDENT_SELLER).allowed, false)
       assert.strictEqual(validateLoginPortal(organizationUser, LOGIN_PORTALS.INDEPENDENT_SELLER).allowed, false)
       assert.strictEqual(validateLoginPortal(buyerUser, LOGIN_PORTALS.INDEPENDENT_SELLER).allowed, false)
-      assert.strictEqual(validateLoginPortal(adminUser, LOGIN_PORTALS.INDEPENDENT_SELLER).allowed, false)
     })
   })
 
   describe('Fail-closed edge cases', () => {
-    it('denies sellers with missing/unrecognized sellerType on all cards', () => {
+    it('allows untyped sellers on BUYER card (dual-role) but denies them on Seller cards', () => {
       const untypedSeller = { role: USER_ROLES.SELLER }
-      assert.strictEqual(validateLoginPortal(untypedSeller, LOGIN_PORTALS.BUYER).allowed, false)
+      assert.strictEqual(validateLoginPortal(untypedSeller, LOGIN_PORTALS.BUYER).allowed, true)
       assert.strictEqual(validateLoginPortal(untypedSeller, LOGIN_PORTALS.STUDENT_ENTERPRISE).allowed, false)
       assert.strictEqual(validateLoginPortal(untypedSeller, LOGIN_PORTALS.RECOGNIZED_ORGANIZATION).allowed, false)
       assert.strictEqual(validateLoginPortal(untypedSeller, LOGIN_PORTALS.INDEPENDENT_SELLER).allowed, false)
@@ -114,20 +105,21 @@ describe('Login Portal Validation Guard', () => {
         sellerProfile: { sellerType: SELLER_TYPES.INDEPENDENT_SELLER },
       }
       assert.strictEqual(resolveUserAccountType(upgradedBuyer).kind, 'SELLER')
-      assert.strictEqual(validateLoginPortal(upgradedBuyer, LOGIN_PORTALS.BUYER).allowed, false)
+      assert.strictEqual(validateLoginPortal(upgradedBuyer, LOGIN_PORTALS.BUYER).allowed, true)
       assert.strictEqual(validateLoginPortal(upgradedBuyer, LOGIN_PORTALS.INDEPENDENT_SELLER).allowed, true)
       assert.strictEqual(validateLoginPortal(upgradedBuyer, LOGIN_PORTALS.STUDENT_ENTERPRISE).allowed, false)
     })
   })
 
   describe('hasDefinitivePortalMismatch (early OTP step)', () => {
-    it('flags definitive conflicts early without blocking partial/empty payloads', () => {
+    it('flags definitive conflicts early without blocking partial/empty payloads or Admin convenience login', () => {
       assert.strictEqual(hasDefinitivePortalMismatch(null, LOGIN_PORTALS.BUYER).mismatch, false)
       assert.strictEqual(hasDefinitivePortalMismatch({ role: USER_ROLES.SELLER }, LOGIN_PORTALS.STUDENT_ENTERPRISE).mismatch, false)
 
       assert.strictEqual(hasDefinitivePortalMismatch(buyerUser, LOGIN_PORTALS.STUDENT_ENTERPRISE).mismatch, true)
-      assert.strictEqual(hasDefinitivePortalMismatch(adminUser, LOGIN_PORTALS.RECOGNIZED_ORGANIZATION).mismatch, true)
-      assert.strictEqual(hasDefinitivePortalMismatch(enterpriseUser, LOGIN_PORTALS.BUYER).mismatch, true)
+      assert.strictEqual(hasDefinitivePortalMismatch(adminUser, LOGIN_PORTALS.BUYER).mismatch, false)
+      assert.strictEqual(hasDefinitivePortalMismatch(adminUser, LOGIN_PORTALS.RECOGNIZED_ORGANIZATION).mismatch, false)
+      assert.strictEqual(hasDefinitivePortalMismatch(enterpriseUser, LOGIN_PORTALS.BUYER).mismatch, false)
       assert.strictEqual(hasDefinitivePortalMismatch(enterpriseUser, LOGIN_PORTALS.INDEPENDENT_SELLER).mismatch, true)
       assert.strictEqual(hasDefinitivePortalMismatch(enterpriseUser, LOGIN_PORTALS.STUDENT_ENTERPRISE).mismatch, false)
     })
