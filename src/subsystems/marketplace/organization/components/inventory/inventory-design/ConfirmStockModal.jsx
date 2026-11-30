@@ -1,33 +1,65 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  acquireBodyScrollLock,
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  releaseBodyScrollLock,
+  unregisterModal,
+} from '../../../../../../lib/modalStack.js';
 import { StockLevelBadge } from './StatusBadge';
 import { getCategoryStyle } from './categoryStyles';
 import { AlertTriangleIcon, ArrowRightIcon, SpinnerIcon, XIcon } from './icons';
 import { STOCK_STATUS, getStockStatus } from '../inventory-functions/inventoryUtils';
 
 export default function ConfirmStockModal({ open, product, proposedStock, saving, error, onCancel, onConfirm }) {
+  const reactId = useId();
   const confirmRef = useRef(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
+  const savingRef = useRef(saving);
+  savingRef.current = saving;
+  const [zIndex, setZIndex] = useState(60);
 
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape' && !saving) onCancel(); };
-    document.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    confirmRef.current?.focus();
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
-  }, [open, saving, onCancel]);
+    const prevFocus = document.activeElement;
+    const stackIdx = registerModal(reactId);
+    setZIndex(60 + stackIdx * 2);
+    acquireBodyScrollLock();
 
-  if (!open || !product) return null;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && isTopModal(reactId) && !savingRef.current) {
+        e.stopPropagation();
+        onCancelRef.current?.();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    const focusTimer = requestAnimationFrame(() => confirmRef.current?.focus());
+
+    return () => {
+      cancelAnimationFrame(focusTimer);
+      window.removeEventListener('keydown', onKey);
+      unregisterModal(reactId);
+      releaseBodyScrollLock();
+      if (prevFocus && typeof prevFocus.focus === 'function' && document.contains(prevFocus)) {
+        prevFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [open, reactId]);
+
+  if (!open || !product || typeof document === 'undefined') return null;
 
   const current = product.stock;
   const diff = proposedStock - current;
   const currentLevel = getStockStatus(current);
   const nextLevel = getStockStatus(proposedStock);
   const { Icon, tile, icon } = getCategoryStyle(product.category);
+  const computedZ = Math.max(zIndex, 60 + getModalStackIndex(reactId) * 2);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div style={{ zIndex: computedZ }} className="fixed inset-0 flex items-center justify-center p-4">
       <div className="inv-backdrop-enter absolute inset-0 bg-slate-900/45 backdrop-blur-[2px]" onClick={() => !saving && onCancel()} aria-hidden="true" />
       <div role="dialog" aria-modal="true" aria-labelledby="confirm-stock-title" className="inv-modal-enter relative w-full max-w-[420px] rounded-2xl bg-white shadow-2xl shadow-slate-900/20">
         <div className="flex items-start justify-between px-5 pb-1 pt-5">

@@ -8,8 +8,10 @@ import {
   FileText,
   IdCard,
   ImageOff,
+  Mail,
   MapPin,
   Package,
+  Phone,
   RefreshCw,
   Search,
   Store,
@@ -36,6 +38,7 @@ import ConfirmDialog from "../../orders/components/Dialogs/ConfirmDialog.jsx";
 import { isPdfUrl, resolveMediaUrl } from "../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import AdminModal from "./AdminModal.jsx";
 
 function MediaViewer({ url, alt, label, className = "", onInspect }) {
   const [failed, setFailed] = useState(false);
@@ -208,20 +211,6 @@ export default function VerificationTab() {
     },
     { topics: ["verifications", "products"], intervalMs: 8000 }
   );
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        if (rejectionModal) setRejectionModal(null);
-        else if (inspectModal) setInspectModal(null);
-      }
-    };
-    if (rejectionModal || inspectModal) {
-      window.addEventListener("keydown", onKey);
-      return () => window.removeEventListener("keydown", onKey);
-    }
-    return undefined;
-  }, [rejectionModal, inspectModal]);
 
   const filteredItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -593,19 +582,53 @@ export default function VerificationTab() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <h3 className="font-extrabold text-base text-slate-900 dark:text-white truncate">
-                      {seller.businessOrOrgName || seller.user?.fullName || "Seller Applicant"}
+                      {seller.store?.name || seller.businessOrOrgName || seller.user?.fullName || "Seller Applicant"}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                       {seller.user?.fullName ? `${seller.user.fullName} • ` : ""}
                       {seller.user?.qcuIdNumber || seller.user?.email || ""}
                     </p>
-                    <span className="inline-block mt-1.5 text-[11px] font-bold text-[#0284C7] dark:text-amber-300 bg-sky-50 dark:bg-amber-500/15 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-amber-500/30">
-                      {seller.sellerType}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                      <span className="inline-block text-[11px] font-bold text-[#0284C7] dark:text-amber-300 bg-sky-50 dark:bg-amber-500/15 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-amber-500/30">
+                        {seller.sellerType}
+                      </span>
+                      {seller.store && (
+                        <span className="inline-block text-[11px] font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 px-2.5 py-0.5 rounded-full border border-amber-200 dark:border-amber-500/30">
+                          Updated Info Re-verification
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <span className="text-[11px] font-mono text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 px-2.5 py-0.5 rounded-full font-bold shrink-0">
                     PENDING SELLER
                   </span>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/60 p-3 text-xs space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                      <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Email</span>
+                    </span>
+                    <span className="font-semibold text-slate-900 dark:text-white truncate">
+                      {seller.user?.email || "—"}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                      <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Contact</span>
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                      {seller.user?.contactNumber || seller.store?.contactNumber || "Not provided"}
+                    </span>
+                  </div>
+                  {seller.updatedAt && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>Last Modified</span>
+                      <span>{new Date(seller.updatedAt).toLocaleString()}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -691,19 +714,55 @@ export default function VerificationTab() {
             ))}
 
           {activeQueue === "store" &&
-            filteredItems.map((store) => (
+            filteredItems.map((store) => {
+              const sellerVerified = store.sellerProfile?.verificationStatus === "VERIFIED";
+              const storeOwner = store.sellerProfile?.user;
+              const storeContact = store.contactNumber || storeOwner?.contactNumber;
+              return (
               <article
                 key={store.id}
                 className="bg-white/95 dark:bg-slate-900/85 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4"
               >
                 <div>
-                  <h3 className="font-extrabold text-base text-slate-900 dark:text-white">{store.name}</h3>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h3 className="font-extrabold text-base text-slate-900 dark:text-white">{store.name}</h3>
+                    <span className="text-[11px] font-mono text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 px-2.5 py-0.5 rounded-full font-bold shrink-0">
+                      PENDING STORE
+                    </span>
+                  </div>
                   <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 line-clamp-2">{store.description}</p>
                   <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0284C7] dark:text-amber-300 mt-2">
                     <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Pickup: {store.pickupLocation || "Campus Lobby"}</span>
                   </div>
                 </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/60 p-3 text-xs space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Seller Owner</span>
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {storeOwner?.fullName || "Seller"} ({storeOwner?.qcuIdNumber || "Verified"})
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Email &amp; Contact</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {storeOwner?.email || "—"} {storeContact ? `• ${storeContact}` : ""}
+                    </span>
+                  </div>
+                  {store.updatedAt && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>Last Modified</span>
+                      <span>{new Date(store.updatedAt).toLocaleString()}</span>
+                    </div>
+                  )}
+                </div>
+
+                {!sellerVerified && (
+                  <div className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                    Approve Seller Endorsement first before approving this store profile.
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <MediaViewer
@@ -741,7 +800,8 @@ export default function VerificationTab() {
                 <div className="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
                   <button
                     type="button"
-                    disabled={processingId === store.id}
+                    disabled={processingId === store.id || !sellerVerified}
+                    title={!sellerVerified ? "Approve the Seller Endorsement first" : undefined}
                     onClick={() =>
                       setConfirmApprove({
                         id: store.id,
@@ -763,7 +823,8 @@ export default function VerificationTab() {
                   </button>
                 </div>
               </article>
-            ))}
+              );
+            })}
 
           {activeQueue === "paymongo" &&
             filteredItems.map((seller) => (
@@ -912,285 +973,245 @@ export default function VerificationTab() {
       />
 
       {/* Lightbox Modal */}
-      {inspectModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="inspect-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-md animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setInspectModal(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-4xl max-h-[92vh] overflow-y-auto shadow-2xl p-6 space-y-4">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div>
-                <span className="text-xs font-mono text-emerald-600 dark:text-emerald-400 uppercase font-bold">
-                  {inspectModal.subtitle}
-                </span>
-                <h3 id="inspect-modal-title" className="text-lg sm:text-xl font-black text-slate-900 dark:text-white mt-0.5">
-                  {inspectModal.title}
-                </h3>
-              </div>
+      <AdminModal
+        open={Boolean(inspectModal)}
+        onClose={() => setInspectModal(null)}
+        maxWidth="max-w-4xl"
+        titleId="inspect-modal-title"
+        subtitle={inspectModal?.subtitle || ""}
+        title={inspectModal?.title || ""}
+        footer={
+          inspectModal?.type === "user" ? (
+            <>
               <button
                 type="button"
-                aria-label="Close inspection dialog"
-                onClick={() => setInspectModal(null)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+                disabled={processingId === inspectModal.data.id}
+                onClick={() => openRejectDialog(inspectModal.data, "user")}
+                className="px-5 py-2 rounded-full bg-rose-50 hover:bg-rose-600 dark:bg-rose-600/20 text-rose-700 hover:text-white dark:text-rose-300 dark:hover:bg-rose-600 dark:hover:text-white border border-rose-200 dark:border-rose-500/40 text-xs font-extrabold disabled:opacity-50"
               >
-                <X className="w-5 h-5" aria-hidden="true" />
+                Reject Applicant
               </button>
-            </div>
-
-            {inspectModal.type === "user" && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-bold text-[#0284C7] dark:text-amber-300 uppercase tracking-wider">
-                        <IdCard className="w-4 h-4" aria-hidden="true" /> QCU Student / Faculty ID
-                      </span>
-                      {inspectModal.data.qcuIdPhotoUrl && (
-                        <a
-                          href={resolveMediaUrl(inspectModal.data.qcuIdPhotoUrl)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white underline text-xs inline-flex items-center gap-1"
-                        >
-                          Open Raw <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                        </a>
-                      )}
-                    </div>
-                    <div className="rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2 flex items-center justify-center min-h-[220px]">
-                      {renderLightboxMedia(inspectModal.data.qcuIdPhotoUrl, "QCU ID Card")}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-bold text-[#0369A1] dark:text-sky-300 uppercase tracking-wider">
-                        <Camera className="w-4 h-4" aria-hidden="true" /> Live Camera Selfie
-                      </span>
-                      {inspectModal.data.liveSelfieUrl && (
-                        <a
-                          href={resolveMediaUrl(inspectModal.data.liveSelfieUrl)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white underline text-xs inline-flex items-center gap-1"
-                        >
-                          Open Raw <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                        </a>
-                      )}
-                    </div>
-                    <div className="rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2 flex items-center justify-center min-h-[220px]">
-                      {renderLightboxMedia(inspectModal.data.liveSelfieUrl, "Live Camera Selfie")}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 dark:bg-slate-950/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div>
-                    <span className="text-slate-500 dark:text-slate-400 block">Full Name</span>
-                    <span className="font-bold text-slate-900 dark:text-white text-sm">{inspectModal.data.fullName}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 dark:text-slate-400 block">QCU ID Number</span>
-                    <span className="font-mono text-[#0284C7] dark:text-amber-300 font-bold">{inspectModal.data.qcuIdNumber}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 dark:text-slate-400 block">Member Type</span>
-                    <span className="font-semibold text-slate-900 dark:text-white">{inspectModal.data.memberType || "STUDENT"}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 dark:text-slate-400 block">Submitted</span>
-                    <span className="text-slate-700 dark:text-slate-200">{new Date(inspectModal.data.createdAt).toLocaleDateString()}</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap justify-end gap-3 pt-2">
-                  <button
-                    type="button"
-                    disabled={processingId === inspectModal.data.id}
-                    onClick={() => openRejectDialog(inspectModal.data, "user")}
-                    className="px-5 py-2 rounded-full bg-rose-50 hover:bg-rose-600 dark:bg-rose-600/20 text-rose-700 hover:text-white dark:text-rose-300 dark:hover:bg-rose-600 dark:hover:text-white border border-rose-200 dark:border-rose-500/40 text-xs font-extrabold disabled:opacity-50"
-                  >
-                    Reject Applicant
-                  </button>
-                  <button
-                    type="button"
-                    disabled={processingId === inspectModal.data.id}
-                    onClick={() =>
-                      setConfirmApprove({
-                        id: inspectModal.data.id,
-                        type: "user",
-                        name: inspectModal.data.fullName || inspectModal.data.qcuIdNumber || "student",
-                      })
-                    }
-                    className="px-6 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-extrabold shadow-sm disabled:opacity-50"
-                  >
-                    {processingId === inspectModal.data.id ? "Approving…" : "Confirm & Approve Identity"}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {inspectModal.type === "seller" && (
-              <div className="space-y-4">
-                <div className="rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-center">
-                  {renderLightboxMedia(inspectModal.data.supportingDocumentUrl, "Seller Endorsement Document")}
-                </div>
-
-                {(inspectModal.data.user?.qcuIdPhotoUrl || inspectModal.data.user?.liveSelfieUrl) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {inspectModal.data.user.qcuIdPhotoUrl && (
-                      <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2">
-                        <p className="text-xs font-bold text-[#0284C7] dark:text-amber-300 mb-1.5">Applicant QCU ID</p>
-                        {renderLightboxMedia(inspectModal.data.user.qcuIdPhotoUrl, "Applicant QCU ID")}
-                      </div>
-                    )}
-                    {inspectModal.data.user.liveSelfieUrl && (
-                      <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2">
-                        <p className="text-xs font-bold text-[#0369A1] dark:text-sky-300 mb-1.5">Applicant Live Selfie</p>
-                        {renderLightboxMedia(inspectModal.data.user.liveSelfieUrl, "Applicant Live Selfie")}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap justify-between items-center gap-3 pt-2">
-                  {inspectModal.data.supportingDocumentUrl && (
+              <button
+                type="button"
+                disabled={processingId === inspectModal.data.id}
+                onClick={() =>
+                  setConfirmApprove({
+                    id: inspectModal.data.id,
+                    type: "user",
+                    name: inspectModal.data.fullName || inspectModal.data.qcuIdNumber || "student",
+                  })
+                }
+                className="px-6 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-extrabold shadow-sm disabled:opacity-50"
+              >
+                {processingId === inspectModal.data.id ? "Approving…" : "Confirm & Approve Identity"}
+              </button>
+            </>
+          ) : inspectModal?.type === "seller" ? (
+            <>
+              {inspectModal.data.supportingDocumentUrl && (
+                <a
+                  href={resolveMediaUrl(inspectModal.data.supportingDocumentUrl)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#0284C7] dark:text-amber-300 hover:underline mr-auto"
+                >
+                  <span>Open Document in New Tab</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              )}
+              <button
+                type="button"
+                disabled={processingId === inspectModal.data.id}
+                onClick={() => openRejectDialog(inspectModal.data, "seller")}
+                className="px-5 py-2 rounded-full bg-rose-50 hover:bg-rose-600 dark:bg-rose-600/20 text-rose-700 hover:text-white dark:text-rose-300 dark:hover:bg-rose-600 dark:hover:text-white border border-rose-200 dark:border-rose-500/40 text-xs font-extrabold disabled:opacity-50"
+              >
+                Reject
+              </button>
+              <button
+                type="button"
+                disabled={processingId === inspectModal.data.id}
+                onClick={() =>
+                  setConfirmApprove({
+                    id: inspectModal.data.id,
+                    type: "seller",
+                    name: inspectModal.data.businessOrOrgName || inspectModal.data.user?.fullName || "seller",
+                  })
+                }
+                className="px-6 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-extrabold disabled:opacity-50"
+              >
+                {processingId === inspectModal.data.id ? "Approving…" : "Approve Seller"}
+              </button>
+            </>
+          ) : inspectModal?.type === "image" ? (
+            <button
+              type="button"
+              onClick={() => setInspectModal(null)}
+              className="px-5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+            >
+              Close
+            </button>
+          ) : null
+        }
+      >
+        {inspectModal?.type === "user" && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#0284C7] dark:text-amber-300 uppercase tracking-wider">
+                    <IdCard className="w-4 h-4" aria-hidden="true" /> QCU Student / Faculty ID
+                  </span>
+                  {inspectModal.data.qcuIdPhotoUrl && (
                     <a
-                      href={resolveMediaUrl(inspectModal.data.supportingDocumentUrl)}
+                      href={resolveMediaUrl(inspectModal.data.qcuIdPhotoUrl)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#0284C7] dark:text-amber-300 hover:underline"
+                      className="text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white underline text-xs inline-flex items-center gap-1"
                     >
-                      <span>Open Document in New Tab</span>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      Open Raw <ExternalLink className="w-3 h-3" aria-hidden="true" />
                     </a>
                   )}
-                  <div className="flex gap-2 ml-auto">
-                    <button
-                      type="button"
-                      disabled={processingId === inspectModal.data.id}
-                      onClick={() => openRejectDialog(inspectModal.data, "seller")}
-                      className="px-5 py-2 rounded-full bg-rose-50 hover:bg-rose-600 dark:bg-rose-600/20 text-rose-700 hover:text-white dark:text-rose-300 dark:hover:bg-rose-600 dark:hover:text-white border border-rose-200 dark:border-rose-500/40 text-xs font-extrabold disabled:opacity-50"
-                    >
-                      Reject
-                    </button>
-                    <button
-                      type="button"
-                      disabled={processingId === inspectModal.data.id}
-                      onClick={() =>
-                        setConfirmApprove({
-                          id: inspectModal.data.id,
-                          type: "seller",
-                          name: inspectModal.data.businessOrOrgName || inspectModal.data.user?.fullName || "seller",
-                        })
-                      }
-                      className="px-6 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-extrabold disabled:opacity-50"
-                    >
-                      {processingId === inspectModal.data.id ? "Approving…" : "Approve Seller"}
-                    </button>
-                  </div>
+                </div>
+                <div className="rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2 flex items-center justify-center min-h-[220px]">
+                  {renderLightboxMedia(inspectModal.data.qcuIdPhotoUrl, "QCU ID Card")}
                 </div>
               </div>
-            )}
 
-            {inspectModal.type === "image" && (
-              <div className="space-y-3">
-                <div className="rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-center">
-                  {renderLightboxMedia(inspectModal.data.url, inspectModal.title)}
+              <div className="space-y-2">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#0369A1] dark:text-sky-300 uppercase tracking-wider">
+                    <Camera className="w-4 h-4" aria-hidden="true" /> Live Camera Selfie
+                  </span>
+                  {inspectModal.data.liveSelfieUrl && (
+                    <a
+                      href={resolveMediaUrl(inspectModal.data.liveSelfieUrl)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white underline text-xs inline-flex items-center gap-1"
+                    >
+                      Open Raw <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  )}
                 </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setInspectModal(null)}
-                    className="px-5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-                  >
-                    Close
-                  </button>
+                <div className="rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2 flex items-center justify-center min-h-[220px]">
+                  {renderLightboxMedia(inspectModal.data.liveSelfieUrl, "Live Camera Selfie")}
                 </div>
               </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Rejection Modal */}
-      {rejectionModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reject-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setRejectionModal(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
-            <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div>
-                <h3 id="reject-modal-title" className="text-lg font-black text-slate-900 dark:text-white">
-                  Reject Verification
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{rejectionModal.name}</p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close rejection modal"
-                onClick={() => setRejectionModal(null)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
             </div>
 
-            <form onSubmit={handleConfirmReject} className="space-y-4">
+            <div className="bg-slate-50 dark:bg-slate-950/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div>
-                <label
-                  htmlFor="rejection-reason-input"
-                  className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-1.5"
-                >
-                  Rejection Reason <span className="text-rose-500 dark:text-rose-400">*</span>
-                </label>
-                <textarea
-                  id="rejection-reason-input"
-                  rows={4}
-                  required
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
-                  placeholder="Explain clearly why the document was rejected so the applicant can resubmit (min 5 chars)…"
-                  className="w-full bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder-slate-400 p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-rose-500"
-                />
+                <span className="text-slate-500 dark:text-slate-400 block">Full Name</span>
+                <span className="font-bold text-slate-900 dark:text-white text-sm">{inspectModal.data.fullName}</span>
               </div>
-
-              {rejectionError && (
-                <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-red-950/40 border border-rose-200 dark:border-red-500/40 text-xs text-rose-700 dark:text-red-300">
-                  {rejectionError}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setRejectionModal(null)}
-                  className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingReject}
-                  className="px-5 py-2 rounded-full text-xs font-extrabold bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-50"
-                >
-                  {submittingReject ? "Rejecting…" : "Confirm Rejection"}
-                </button>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block">QCU ID Number</span>
+                <span className="font-mono text-[#0284C7] dark:text-amber-300 font-bold">{inspectModal.data.qcuIdNumber}</span>
               </div>
-            </form>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block">Member Type</span>
+                <span className="font-semibold text-slate-900 dark:text-white">{inspectModal.data.memberType || "STUDENT"}</span>
+              </div>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400 block">Submitted</span>
+                <span className="text-slate-700 dark:text-slate-200">{new Date(inspectModal.data.createdAt).toLocaleDateString()}</span>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+
+        {inspectModal?.type === "seller" && (
+          <div className="space-y-4">
+            <div className="rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-center">
+              {renderLightboxMedia(inspectModal.data.supportingDocumentUrl, "Seller Endorsement Document")}
+            </div>
+
+            {(inspectModal.data.user?.qcuIdPhotoUrl || inspectModal.data.user?.liveSelfieUrl) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {inspectModal.data.user.qcuIdPhotoUrl && (
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2">
+                    <p className="text-xs font-bold text-[#0284C7] dark:text-amber-300 mb-1.5">Applicant QCU ID</p>
+                    {renderLightboxMedia(inspectModal.data.user.qcuIdPhotoUrl, "Applicant QCU ID")}
+                  </div>
+                )}
+                {inspectModal.data.user.liveSelfieUrl && (
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2">
+                    <p className="text-xs font-bold text-[#0369A1] dark:text-sky-300 mb-1.5">Applicant Live Selfie</p>
+                    {renderLightboxMedia(inspectModal.data.user.liveSelfieUrl, "Applicant Live Selfie")}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {inspectModal?.type === "image" && (
+          <div className="rounded-2xl overflow-hidden bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-center">
+            {renderLightboxMedia(inspectModal.data.url, inspectModal.title)}
+          </div>
+        )}
+      </AdminModal>
+
+      {/* Rejection Modal */}
+      <AdminModal
+        open={Boolean(rejectionModal)}
+        onClose={() => setRejectionModal(null)}
+        closeDisabled={submittingReject}
+        maxWidth="max-w-md"
+        titleId="reject-modal-title"
+        title="Reject Verification"
+        subtitle={rejectionModal?.name || ""}
+        footer={
+          rejectionModal && (
+            <>
+              <button
+                type="button"
+                disabled={submittingReject}
+                onClick={() => setRejectionModal(null)}
+                className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="verification-reject-form"
+                disabled={submittingReject}
+                className="px-5 py-2 rounded-full text-xs font-extrabold bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-50"
+              >
+                {submittingReject ? "Rejecting…" : "Confirm Rejection"}
+              </button>
+            </>
+          )
+        }
+      >
+        {rejectionModal && (
+          <form id="verification-reject-form" onSubmit={handleConfirmReject} className="space-y-4">
+            <div>
+              <label
+                htmlFor="rejection-reason-input"
+                className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-1.5"
+              >
+                Rejection Reason <span className="text-rose-500 dark:text-rose-400">*</span>
+              </label>
+              <textarea
+                id="rejection-reason-input"
+                rows={4}
+                required
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder="Explain clearly why the document was rejected so the applicant can resubmit (min 5 chars)…"
+                className="w-full bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder-slate-400 p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-rose-500"
+              />
+            </div>
+
+            {rejectionError && (
+              <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-red-950/40 border border-rose-200 dark:border-red-500/40 text-xs text-rose-700 dark:text-red-300">
+                {rejectionError}
+              </div>
+            )}
+          </form>
+        )}
+      </AdminModal>
     </div>
   );
 }

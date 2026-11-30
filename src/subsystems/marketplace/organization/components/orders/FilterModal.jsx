@@ -1,7 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, SlidersHorizontal } from 'lucide-react';
 import { getCategories } from '../../../api';
 import { MARKETPLACE_CATEGORIES, buildMarketplaceCategories } from '../../../../../lib/categories.js';
+import {
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  unregisterModal,
+} from '../../../../../lib/modalStack.js';
+import { useScrollLock } from '../../../shared/hooks/useScrollLock.js';
 
 const DEFAULT_CATEGORIES = MARKETPLACE_CATEGORIES.map((c) => c.name);
 
@@ -35,8 +43,14 @@ const DEFAULT_FILTERS = {
 };
 
 export default function FilterModal({ isOpen, onClose, onApply, initialFilters }) {
+  const reactId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [zIndex, setZIndex] = useState(60);
   const [localFilters, setLocalFilters] = useState(DEFAULT_FILTERS);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+
+  useScrollLock(isOpen);
 
   useEffect(() => {
     getCategories()
@@ -57,14 +71,24 @@ export default function FilterModal({ isOpen, onClose, onApply, initialFilters }
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    const stackIdx = registerModal(reactId);
+    setZIndex(60 + stackIdx * 2);
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape' && isTopModal(reactId)) {
+        e.stopPropagation();
+        onCloseRef.current?.();
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unregisterModal(reactId);
+    };
+  }, [isOpen, reactId]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  const computedZ = Math.max(zIndex, 60 + getModalStackIndex(reactId) * 2);
 
   function toggle(key, value) {
     setLocalFilters((prev) => {
@@ -92,17 +116,18 @@ export default function FilterModal({ isOpen, onClose, onApply, initialFilters }
     localFilters.selectedStatuses.length +
     localFilters.selectedPaymentStatuses.length;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Filter Orders"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+      style={{ zIndex: computedZ }}
+      className="fixed inset-0 flex items-center justify-center bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm p-4 modal-overlay"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 w-full max-w-md rounded-2xl shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 w-full max-w-md rounded-2xl shadow-2xl flex flex-col max-h-[min(90vh,calc(100dvh-2rem))] overflow-hidden modal-spring">
         <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <SlidersHorizontal className="w-4 h-4 text-slate-500 dark:text-amber-400" />
@@ -123,7 +148,7 @@ export default function FilterModal({ isOpen, onClose, onApply, initialFilters }
           </button>
         </div>
 
-        <div className="px-6 py-5 space-y-6 overflow-y-auto flex-1">
+        <div className="px-6 py-5 space-y-6 overflow-y-auto overscroll-contain flex-1">
           <section>
             <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-3">
               Product Category
@@ -218,6 +243,7 @@ export default function FilterModal({ isOpen, onClose, onApply, initialFilters }
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -9,6 +9,7 @@ import { REFUND_STATUS_LABELS } from "../../../lib/constants.js";
 import { resolveMediaUrl } from "../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import AdminModal from "./AdminModal.jsx";
 
 const STATUS_BADGE = {
   REQUESTED: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
@@ -257,115 +258,115 @@ export default function AdminRefundsTab() {
         onPageChange={(nextPage) => fetchRefunds(nextPage)}
       />
 
-      {resolving && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setResolving(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-lg shadow-2xl p-6 space-y-4">
-            <h3 className="text-lg font-black text-slate-900 dark:text-white">
-              Resolve Refund — Order #{resolving.order?.orderNumber}
-            </h3>
-
-            <form onSubmit={handleResolveSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-2.5">
-                {[
-                  { id: "APPROVE", label: "Approve & Process Refund" },
-                  { id: "REJECT", label: "Reject Refund" },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setDecision(opt.id)}
-                    className={`py-2.5 px-3 rounded-xl text-xs font-extrabold border ${
-                      decision === opt.id
-                        ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 border-transparent"
-                        : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              {decision === "APPROVE" && (
-                <>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Approved Refund Amount (₱)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      max={Math.max(
-                        0.01,
-                        Number(resolving.order?.payment?.amount ?? 0) -
-                          Number(resolving.order?.payment?.refundedAmount ?? 0)
-                      )}
-                      required
-                      value={approvedAmount}
-                      onChange={(e) => setApprovedAmount(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-2.5 text-sm text-slate-900 dark:text-white"
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={restoreStock}
-                      onChange={(e) => setRestoreStock(e.target.checked)}
-                      className="h-4 w-4 rounded accent-[#0284C7]"
-                    />
-                    <span>Restore order inventory (full refunds only)</span>
-                  </label>
-                </>
-              )}
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Admin Resolution Note (min 5 chars)
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={adminNote}
-                  onChange={(e) => setAdminNote(e.target.value)}
-                  placeholder="Record verification and payout notes..."
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs text-slate-900 dark:text-white"
-                />
-              </div>
-
-              {errorMsg && (
-                <p className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/40 p-3 text-xs text-rose-700 dark:text-rose-300">
-                  {errorMsg}
-                </p>
-              )}
-
-              <div className="flex justify-end gap-2">
+      <AdminModal
+        open={Boolean(resolving)}
+        onClose={() => setResolving(null)}
+        closeDisabled={submitting}
+        maxWidth="max-w-lg"
+        title="Resolve Refund"
+        subtitle={
+          resolving ? `Order #${resolving.order?.orderNumber || ""}` : ""
+        }
+        footer={
+          resolving && (
+            <>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setResolving(null)}
+                className="px-4 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="admin-refund-resolve-form"
+                disabled={submitting}
+                className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:text-slate-950 text-white disabled:opacity-50"
+              >
+                {submitting ? "Saving…" : "Confirm Resolution"}
+              </button>
+            </>
+          )
+        }
+      >
+        {resolving && (
+          <form id="admin-refund-resolve-form" onSubmit={handleResolveSubmit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                { id: "APPROVE", label: "Approve & Process Refund" },
+                { id: "REJECT", label: "Reject Refund" },
+              ].map((opt) => (
                 <button
+                  key={opt.id}
                   type="button"
-                  disabled={submitting}
-                  onClick={() => setResolving(null)}
-                  className="px-4 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+                  onClick={() => setDecision(opt.id)}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-extrabold border ${
+                    decision === opt.id
+                      ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 border-transparent"
+                      : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                  }`}
                 >
-                  Cancel
+                  {opt.label}
                 </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:text-slate-950 text-white"
-                >
-                  {submitting ? "Saving…" : "Confirm Resolution"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+              ))}
+            </div>
+
+            {decision === "APPROVE" && (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Approved Refund Amount (₱)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max={Math.max(
+                      0.01,
+                      Number(resolving.order?.payment?.amount ?? 0) -
+                        Number(resolving.order?.payment?.refundedAmount ?? 0)
+                    )}
+                    required
+                    value={approvedAmount}
+                    onChange={(e) => setApprovedAmount(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-2.5 text-sm text-slate-900 dark:text-white"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={restoreStock}
+                    onChange={(e) => setRestoreStock(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[#0284C7]"
+                  />
+                  <span>Restore order inventory (full refunds only)</span>
+                </label>
+              </>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Admin Resolution Note (min 5 chars)
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={adminNote}
+                onChange={(e) => setAdminNote(e.target.value)}
+                placeholder="Record verification and payout notes..."
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
+
+            {errorMsg && (
+              <p className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/40 p-3 text-xs text-rose-700 dark:text-rose-300">
+                {errorMsg}
+              </p>
+            )}
+          </form>
+        )}
+      </AdminModal>
     </div>
   );
 }

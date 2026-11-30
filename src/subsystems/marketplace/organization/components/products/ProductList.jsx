@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useId } from "react";
+import { createPortal } from "react-dom";
 import {
   Plus,
   Search,
@@ -20,6 +21,13 @@ import { SkeletonGrid } from "../../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../../components/EmptyState.jsx";
 import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
 import { makeProductSvg } from "../../../../../lib/productPlaceholder.js";
+import {
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  unregisterModal,
+} from "../../../../../lib/modalStack.js";
+import { useScrollLock } from "../../../shared/hooks/useScrollLock.js";
 import ProductDetailsModal from "./ProductDetailsModal";
 import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 import ConfirmDialog from "../../../../orders/components/Dialogs/ConfirmDialog.jsx";
@@ -101,14 +109,35 @@ export default function ProductList({
   error = null,
   onRefresh,
 }) {
+  const filterModalId = useId();
   const [imageErrors, setImageErrors] = useState({});
   const [deletingProduct, setDeletingProduct] = useState(null);
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [selectedProductDetails, setSelectedProductDetails] = useState(null);
+  const [filterModalZ, setFilterModalZ] = useState(60);
 
   // Local state for filter modal before applying
   const brand = useSellerBrand();
   const [draftFilters, setDraftFilters] = useState(appliedFilters);
+
+  useScrollLock(isFilterModalOpen);
+
+  useEffect(() => {
+    if (!isFilterModalOpen) return undefined;
+    const stackIdx = registerModal(filterModalId);
+    setFilterModalZ(60 + stackIdx * 2);
+    const onKey = (e) => {
+      if (e.key === "Escape" && isTopModal(filterModalId)) {
+        e.stopPropagation();
+        setIsFilterModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      unregisterModal(filterModalId);
+    };
+  }, [isFilterModalOpen, filterModalId]);
 
   // Sync draft filters when modal opens
   useEffect(() => {
@@ -578,9 +607,18 @@ export default function ProductList({
       )}
 
       {/* ================= 7. FILTER PRODUCTS MODAL ================= */}
-      {isFilterModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      {isFilterModalOpen && typeof document !== "undefined" && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Filter Products"
+          style={{ zIndex: Math.max(filterModalZ, 60 + getModalStackIndex(filterModalId) * 2) }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setIsFilterModalOpen(false);
+          }}
+          className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 modal-overlay"
+        >
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[min(90vh,calc(100dvh-2rem))] flex flex-col shadow-2xl border border-slate-200 overflow-hidden modal-spring">
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center space-x-2">
@@ -588,6 +626,8 @@ export default function ProductList({
                 <h3 className="text-lg font-bold text-slate-900">Filter Products</h3>
               </div>
               <button
+                type="button"
+                aria-label="Close filter modal"
                 onClick={() => setIsFilterModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
               >
@@ -596,7 +636,7 @@ export default function ProductList({
             </div>
 
             {/* Modal Body: Filter Groups */}
-            <div className="px-6 py-5 overflow-y-auto space-y-6 flex-1 text-sm">
+            <div className="px-6 py-5 overflow-y-auto overscroll-contain space-y-6 flex-1 text-sm">
               {/* Group 1: PRODUCT CATEGORY */}
               <div>
                 <span className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
@@ -745,7 +785,8 @@ export default function ProductList({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ================= 8. DELETE CONFIRMATION MODAL ================= */}

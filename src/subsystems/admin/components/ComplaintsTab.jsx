@@ -18,6 +18,7 @@ import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import { resolveMediaUrl } from "../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import AdminModal from "./AdminModal.jsx";
 
 const STATUS_CONFIG = {
   OPEN: {
@@ -127,20 +128,6 @@ export default function ComplaintsTab() {
     },
     { topics: ["complaints"], intervalMs: 8000 }
   );
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        if (resolvingComplaint) setResolvingComplaint(null);
-        else if (selectedComplaint) setSelectedComplaint(null);
-      }
-    };
-    if (resolvingComplaint || selectedComplaint) {
-      window.addEventListener("keydown", onKey);
-      return () => window.removeEventListener("keydown", onKey);
-    }
-    return undefined;
-  }, [resolvingComplaint, selectedComplaint]);
 
   const handleOpenResolveModal = (complaint) => {
     setResolvingComplaint(complaint);
@@ -448,36 +435,38 @@ export default function ComplaintsTab() {
       />
 
       {/* Detail Modal */}
-      {selectedComplaint && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="complaint-detail-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelectedComplaint(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
-              <div>
-                <span className="text-xs font-mono text-[#0284C7] dark:text-amber-400 uppercase tracking-wider font-bold">
-                  Complaint #{selectedComplaint.id.slice(0, 8)}
-                </span>
-                <h3 id="complaint-detail-title" className="text-lg sm:text-xl font-black text-slate-900 dark:text-white mt-1">
-                  {selectedComplaint.subject}
-                </h3>
-              </div>
+      <AdminModal
+        open={Boolean(selectedComplaint)}
+        onClose={() => setSelectedComplaint(null)}
+        maxWidth="max-w-2xl"
+        titleId="complaint-detail-title"
+        subtitle={
+          selectedComplaint ? `Complaint #${selectedComplaint.id.slice(0, 8)}` : ""
+        }
+        title={selectedComplaint?.subject || ""}
+        footer={
+          selectedComplaint && (
+            <>
               <button
                 type="button"
-                aria-label="Close detail dialog"
                 onClick={() => setSelectedComplaint(null)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
               >
-                <X className="w-5 h-5" aria-hidden="true" />
+                Close
               </button>
-            </div>
-
+              <button
+                type="button"
+                onClick={() => handleOpenResolveModal(selectedComplaint)}
+                className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 shadow-sm"
+              >
+                Update Resolution Status
+              </button>
+            </>
+          )
+        }
+      >
+        {selectedComplaint && (
+          <div className="space-y-5">
             <div className="bg-slate-50 dark:bg-slate-950/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5 text-sm">
               <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Complainant Profile</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm">
@@ -586,145 +575,114 @@ export default function ComplaintsTab() {
                 <p className="text-emerald-800 dark:text-emerald-200 leading-relaxed">{selectedComplaint.adminResolutionNote}</p>
               </div>
             )}
-
-            <div className="flex flex-wrap justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setSelectedComplaint(null)}
-                className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => handleOpenResolveModal(selectedComplaint)}
-                className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 shadow-sm"
-              >
-                Update Resolution Status
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        )}
+      </AdminModal>
 
       {/* Resolution Modal */}
-      {resolvingComplaint && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="resolve-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setResolvingComplaint(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
-            <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div>
-                <h3 id="resolve-modal-title" className="text-lg font-black text-slate-900 dark:text-white">
-                  Update Complaint Status
-                </h3>
-                <p className="text-xs text-[#0284C7] dark:text-amber-400 font-mono font-bold mt-0.5">
-                  Ticket #{resolvingComplaint.id.slice(0, 8)}
-                </p>
-              </div>
+      <AdminModal
+        open={Boolean(resolvingComplaint)}
+        onClose={() => setResolvingComplaint(null)}
+        closeDisabled={submittingResolution}
+        maxWidth="max-w-lg"
+        titleId="resolve-modal-title"
+        title="Update Complaint Status"
+        subtitle={
+          resolvingComplaint ? `Ticket #${resolvingComplaint.id.slice(0, 8)}` : ""
+        }
+        footer={
+          resolvingComplaint && (
+            <>
               <button
                 type="button"
-                aria-label="Close resolution modal"
+                disabled={submittingResolution}
                 onClick={() => setResolvingComplaint(null)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
               >
-                <X className="w-5 h-5" aria-hidden="true" />
+                Cancel
               </button>
+              <button
+                type="submit"
+                form="complaint-resolve-form"
+                disabled={submittingResolution}
+                className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 shadow-sm disabled:opacity-50"
+              >
+                {submittingResolution ? "Saving…" : "Save Resolution"}
+              </button>
+            </>
+          )
+        }
+      >
+        {resolvingComplaint && (
+          <form id="complaint-resolve-form" onSubmit={handleSaveResolution} className="space-y-4">
+            <div>
+              <span className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-2">
+                New Status
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  {
+                    id: "UNDER_REVIEW",
+                    label: "Under Review",
+                    color: "border-[#0284C7] text-[#0369A1] bg-sky-50 dark:border-sky-500 dark:text-sky-300 dark:bg-sky-500/15",
+                  },
+                  {
+                    id: "RESOLVED",
+                    label: "Resolved",
+                    color: "border-emerald-500 text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-500/15",
+                  },
+                  {
+                    id: "DISMISSED",
+                    label: "Dismissed",
+                    color: "border-slate-400 text-slate-700 bg-slate-100 dark:border-slate-500 dark:text-slate-300 dark:bg-slate-500/15",
+                  },
+                ].map((s) => (
+                  <button
+                    type="button"
+                    key={s.id}
+                    onClick={() => setResolutionStatus(s.id)}
+                    className={`p-2.5 rounded-xl border text-xs font-extrabold transition-all text-center ${
+                      resolutionStatus === s.id
+                        ? `${s.color} ring-2 ring-[#0284C7] dark:ring-amber-400`
+                        : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <form onSubmit={handleSaveResolution} className="space-y-4">
-              <div>
-                <span className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-2">
-                  New Status
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {[
-                    {
-                      id: "UNDER_REVIEW",
-                      label: "Under Review",
-                      color: "border-[#0284C7] text-[#0369A1] bg-sky-50 dark:border-sky-500 dark:text-sky-300 dark:bg-sky-500/15",
-                    },
-                    {
-                      id: "RESOLVED",
-                      label: "Resolved",
-                      color: "border-emerald-500 text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-500/15",
-                    },
-                    {
-                      id: "DISMISSED",
-                      label: "Dismissed",
-                      color: "border-slate-400 text-slate-700 bg-slate-100 dark:border-slate-500 dark:text-slate-300 dark:bg-slate-500/15",
-                    },
-                  ].map((s) => (
-                    <button
-                      type="button"
-                      key={s.id}
-                      onClick={() => setResolutionStatus(s.id)}
-                      className={`p-2.5 rounded-xl border text-xs font-extrabold transition-all text-center ${
-                        resolutionStatus === s.id
-                          ? `${s.color} ring-2 ring-[#0284C7] dark:ring-amber-400`
-                          : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
+            <div>
+              <label
+                htmlFor="admin-resolution-note"
+                className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-1.5"
+              >
+                Admin Resolution Note <span className="text-red-500 dark:text-red-400">*</span>
+              </label>
+              <textarea
+                id="admin-resolution-note"
+                rows={4}
+                required
+                value={resolutionNote}
+                onChange={(e) => setResolutionNote(e.target.value)}
+                placeholder="Document investigation findings, corrective actions, or resolution summary (min 5 chars)…"
+                className="w-full bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder-slate-400 p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
+              />
+              <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mt-1">
+                <span>Minimum 5 characters</span>
+                <span>{resolutionNote.length} characters</span>
               </div>
+            </div>
 
-              <div>
-                <label
-                  htmlFor="admin-resolution-note"
-                  className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-1.5"
-                >
-                  Admin Resolution Note <span className="text-red-500 dark:text-red-400">*</span>
-                </label>
-                <textarea
-                  id="admin-resolution-note"
-                  rows={4}
-                  required
-                  value={resolutionNote}
-                  onChange={(e) => setResolutionNote(e.target.value)}
-                  placeholder="Document investigation findings, corrective actions, or resolution summary (min 5 chars)…"
-                  className="w-full bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder-slate-400 p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
-                />
-                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  <span>Minimum 5 characters</span>
-                  <span>{resolutionNote.length} characters</span>
-                </div>
+            {resolutionError && (
+              <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-red-950/40 border border-rose-200 dark:border-red-500/40 text-xs text-rose-700 dark:text-red-300">
+                {resolutionError}
               </div>
-
-              {resolutionError && (
-                <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-red-950/40 border border-rose-200 dark:border-red-500/40 text-xs text-rose-700 dark:text-red-300">
-                  {resolutionError}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setResolvingComplaint(null)}
-                  className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingResolution}
-                  className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 shadow-sm disabled:opacity-50"
-                >
-                  {submittingResolution ? "Saving…" : "Save Resolution"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            )}
+          </form>
+        )}
+      </AdminModal>
         </>
       )}
     </div>

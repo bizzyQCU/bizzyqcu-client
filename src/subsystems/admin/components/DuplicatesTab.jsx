@@ -5,6 +5,7 @@ import { useToast } from "../../../components/toast";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonCard } from "../../../components/Skeleton.jsx";
 import { emitLiveSync } from "../../../lib/liveSync.js";
+import AdminModal from "./AdminModal.jsx";
 
 const STATUS_BADGE = {
   VERIFIED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
@@ -39,15 +40,6 @@ export default function DuplicatesTab() {
   useEffect(() => {
     loadDuplicates();
   }, [loadDuplicates]);
-
-  useEffect(() => {
-    if (!reopenTarget) return undefined;
-    const onKey = (e) => {
-      if (e.key === "Escape") setReopenTarget(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [reopenTarget]);
 
   const filteredClusters = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -230,81 +222,67 @@ export default function DuplicatesTab() {
       )}
 
       {/* Reopen Modal */}
-      {reopenTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reopen-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setReopenTarget(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
-            <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div>
-                <h3 id="reopen-modal-title" className="text-lg font-black text-slate-900 dark:text-white">
-                  Reopen Rejected Account
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {reopenTarget.fullName} ({reopenTarget.qcuIdNumber})
-                </p>
-              </div>
+      <AdminModal
+        open={Boolean(reopenTarget)}
+        onClose={() => setReopenTarget(null)}
+        closeDisabled={submitting}
+        maxWidth="max-w-md"
+        titleId="reopen-modal-title"
+        title="Reopen Rejected Account"
+        subtitle={
+          reopenTarget ? `${reopenTarget.fullName} (${reopenTarget.qcuIdNumber})` : ""
+        }
+        footer={
+          reopenTarget && (
+            <>
               <button
                 type="button"
-                aria-label="Close modal"
+                disabled={submitting}
                 onClick={() => setReopenTarget(null)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
               >
-                <X className="w-5 h-5" aria-hidden="true" />
+                Cancel
               </button>
+              <button
+                type="submit"
+                form="duplicates-reopen-form"
+                disabled={submitting}
+                className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 disabled:opacity-50"
+              >
+                {submitting ? "Reopening…" : "Move Back to Pending"}
+              </button>
+            </>
+          )
+        }
+      >
+        {reopenTarget && (
+          <form id="duplicates-reopen-form" onSubmit={handleConfirmReopen} className="space-y-4">
+            <div>
+              <label
+                htmlFor="reopen-reason-input"
+                className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-1.5"
+              >
+                Reason for Reopening <span className="text-red-500 dark:text-red-400">*</span>
+              </label>
+              <textarea
+                id="reopen-reason-input"
+                rows={3}
+                required
+                value={reopenReason}
+                onChange={(e) => setReopenReason(e.target.value)}
+                placeholder="e.g. Student presented valid physical QCU ID confirming distinct enrollment…"
+                className="w-full bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder-slate-400 p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
+              />
             </div>
 
-            <form onSubmit={handleConfirmReopen} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="reopen-reason-input"
-                  className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-1.5"
-                >
-                  Reason for Reopening <span className="text-red-500 dark:text-red-400">*</span>
-                </label>
-                <textarea
-                  id="reopen-reason-input"
-                  rows={3}
-                  required
-                  value={reopenReason}
-                  onChange={(e) => setReopenReason(e.target.value)}
-                  placeholder="e.g. Student presented valid physical QCU ID confirming distinct enrollment…"
-                  className="w-full bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder-slate-400 p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
-                />
+            {reopenError && (
+              <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-red-950/40 border border-rose-200 dark:border-red-500/40 text-xs text-rose-700 dark:text-red-300">
+                {reopenError}
               </div>
-
-              {reopenError && (
-                <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-red-950/40 border border-rose-200 dark:border-red-500/40 text-xs text-rose-700 dark:text-red-300">
-                  {reopenError}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setReopenTarget(null)}
-                  className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 disabled:opacity-50"
-                >
-                  {submitting ? "Reopening…" : "Move Back to Pending"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            )}
+          </form>
+        )}
+      </AdminModal>
     </div>
   );
 }

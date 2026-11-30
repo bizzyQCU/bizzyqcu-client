@@ -6,6 +6,7 @@ import Pagination from "../../../components/Pagination.jsx";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import AdminModal from "./AdminModal.jsx";
 
 const SUBSYSTEM_CONFIG = {
   AUTH: {
@@ -34,6 +35,15 @@ const ACTION_COLORS = {
   REJECTED_STORE: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
   APPROVED_PRODUCT: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
   REJECTED_PRODUCT: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
+  DELETED_PRODUCT: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
+  PRODUCT_REVIEW_REOPENED: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
+  BANNED_USER: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
+  UNBANNED_USER: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+  KICKED_USER: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
+  RESTRICTED_USER: "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/30",
+  UNRESTRICTED_USER: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+  MUTED_USER: "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30",
+  UNMUTED_USER: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
   RESOLVED_COMPLAINT: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
   DISMISSED_COMPLAINT: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:border-slate-500/30",
   REVIEWED_COMPLAINT: "bg-sky-50 text-[#0369A1] border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30",
@@ -138,20 +148,6 @@ export default function AuditLogTab() {
     },
     { topics: ["orders", "verifications", "complaints"], intervalMs: 10000 }
   );
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        setSelectedAuditLog(null);
-        setSelectedTx(null);
-      }
-    };
-    if (selectedAuditLog || selectedTx) {
-      window.addEventListener("keydown", onKey);
-      return () => window.removeEventListener("keydown", onKey);
-    }
-    return undefined;
-  }, [selectedAuditLog, selectedTx]);
 
   const handleInspectTx = async (tx) => {
     setInspectingTxId(tx.id);
@@ -508,36 +504,29 @@ export default function AuditLogTab() {
       )}
 
       {/* Audit Log Inspection Modal */}
-      {selectedAuditLog && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="audit-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelectedAuditLog(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
-            <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div>
-                <span className="text-xs font-mono text-[#0284C7] dark:text-amber-400 uppercase font-bold">
-                  Audit Event #{selectedAuditLog.id.slice(0, 8)}
-                </span>
-                <h3 id="audit-modal-title" className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
-                  {selectedAuditLog.action}
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Close audit detail dialog"
-                onClick={() => setSelectedAuditLog(null)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-
+      <AdminModal
+        open={Boolean(selectedAuditLog)}
+        onClose={() => setSelectedAuditLog(null)}
+        maxWidth="max-w-xl"
+        titleId="audit-modal-title"
+        subtitle={
+          selectedAuditLog ? `Audit Event #${selectedAuditLog.id.slice(0, 8)}` : ""
+        }
+        title={selectedAuditLog?.action || ""}
+        footer={
+          selectedAuditLog && (
+            <button
+              type="button"
+              onClick={() => setSelectedAuditLog(null)}
+              className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+            >
+              Close
+            </button>
+          )
+        }
+      >
+        {selectedAuditLog && (
+          <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm bg-slate-50 dark:bg-slate-950/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block text-xs">Actor</span>
@@ -591,51 +580,38 @@ export default function AuditLogTab() {
                 </dl>
               )}
             </div>
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={() => setSelectedAuditLog(null)}
-                className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
 
       {/* Transaction Inspection Modal */}
-      {selectedTx && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="tx-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelectedTx(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
-            <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div>
-                <span className="text-xs font-mono text-[#0284C7] dark:text-amber-400 uppercase font-bold">
-                  Payment Record #{selectedTx.id.slice(0, 8)}
-                </span>
-                <h3 id="tx-modal-title" className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
-                  Order {selectedTx.order?.orderNumber || "—"} • ₱{Number(selectedTx.amount || 0).toFixed(2)}
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Close transaction dialog"
-                onClick={() => setSelectedTx(null)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-
+      <AdminModal
+        open={Boolean(selectedTx)}
+        onClose={() => setSelectedTx(null)}
+        maxWidth="max-w-2xl"
+        titleId="tx-modal-title"
+        subtitle={
+          selectedTx ? `Payment Record #${selectedTx.id.slice(0, 8)}` : ""
+        }
+        title={
+          selectedTx
+            ? `Order ${selectedTx.order?.orderNumber || "—"} • ₱${Number(selectedTx.amount || 0).toFixed(2)}`
+            : ""
+        }
+        footer={
+          selectedTx && (
+            <button
+              type="button"
+              onClick={() => setSelectedTx(null)}
+              className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+            >
+              Close
+            </button>
+          )
+        }
+      >
+        {selectedTx && (
+          <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm bg-slate-50 dark:bg-slate-950/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
               <div>
                 <span className="text-slate-500 dark:text-slate-400 block text-xs">Payment Method</span>
@@ -703,19 +679,9 @@ export default function AuditLogTab() {
                 </div>
               )}
             </div>
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={() => setSelectedTx(null)}
-                className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
     </div>
   );
 }

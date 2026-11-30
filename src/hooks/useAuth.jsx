@@ -71,6 +71,9 @@ export const AuthProvider = ({ children }) => {
     // SELLER accounts retain marketplace/shopping access (server uses canPurchase which allows both roles).
     isBuyer: user?.role === 'BUYER' || user?.role === 'SELLER',
     isAdmin: user?.role === 'ADMIN',
+    isBanned: Boolean(user?.isBanned),
+    isRestricted: Boolean(user?.isRestricted),
+    isMuted: Boolean(user?.isMuted),
     login,
     logout,
     refreshUser: checkAuth,

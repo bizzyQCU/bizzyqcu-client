@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Pencil,
@@ -14,6 +15,13 @@ import {
 } from "lucide-react";
 import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
 import { resolveProductCategoryName } from "../../../../../lib/categories.js";
+import {
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  unregisterModal,
+} from "../../../../../lib/modalStack.js";
+import { useScrollLock } from "../../../shared/hooks/useScrollLock.js";
 
 export default function ProductDetailsModal({
   product,
@@ -21,8 +29,15 @@ export default function ProductDetailsModal({
   onEditProduct,
   onToggleAvailability,
 }) {
+  const reactId = useId();
+  const dialogRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [zIndex, setZIndex] = useState(60);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [galleryErrors, setGalleryErrors] = useState({});
+
+  useScrollLock(Boolean(product));
 
   // Reset active image index when product changes
   useEffect(() => {
@@ -30,18 +45,35 @@ export default function ProductDetailsModal({
     setGalleryErrors({});
   }, [product]);
 
-  // Close on Escape key press
+  // Close on Escape key press & manage focus/stacking
   useEffect(() => {
+    if (!product) return undefined;
+    const prevFocus = document.activeElement;
+    const stackIdx = registerModal(reactId);
+    setZIndex(60 + stackIdx * 2);
+
     const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        onClose();
+      if (e.key === "Escape" && isTopModal(reactId)) {
+        e.stopPropagation();
+        onCloseRef.current?.();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+    const focusTimer = requestAnimationFrame(() => dialogRef.current?.focus());
 
-  if (!product) return null;
+    return () => {
+      cancelAnimationFrame(focusTimer);
+      window.removeEventListener("keydown", handleKeyDown);
+      unregisterModal(reactId);
+      if (prevFocus && typeof prevFocus.focus === "function" && document.contains(prevFocus)) {
+        prevFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [product, reactId]);
+
+  if (!product || typeof document === "undefined") return null;
+
+  const computedZ = Math.max(zIndex, 60 + getModalStackIndex(reactId) * 2);
 
   const images = Array.isArray(product.imageUrls)
     ? product.imageUrls.map((u) => resolveMediaUrl(u) || u).filter(Boolean)
@@ -91,13 +123,21 @@ export default function ProductDetailsModal({
     })
     : null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto"
-      onClick={onClose}
+      style={{ zIndex: computedZ }}
+      className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 modal-overlay"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
-        className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="product-details-title"
+        tabIndex={-1}
+        className="bg-white rounded-2xl max-w-3xl w-full max-h-[min(90vh,calc(100dvh-2rem))] flex flex-col shadow-2xl border border-slate-200 overflow-hidden modal-spring focus:outline-none overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
         {/* ================= MODAL HEADER ================= */}
@@ -107,7 +147,7 @@ export default function ProductDetailsModal({
               <Package className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">
+              <h2 id="product-details-title" className="text-base font-bold text-slate-900">
                 Product Details
               </h2>
               <p className="text-xs text-slate-500">
@@ -359,6 +399,7 @@ export default function ProductDetailsModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
