@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Info, RefreshCw, RotateCcw, Search, X } from "lucide-react";
-import { getDuplicates, reopenDispute } from "../api";
+import { AlertTriangle, Ban, Info, RefreshCw, RotateCcw, Search, X } from "lucide-react";
+import { getDuplicates, rejectDuplicate, reopenDispute } from "../api";
 import { useToast } from "../../../components/toast";
 import EmptyState from "../../../components/EmptyState.jsx";
+import Pagination from "../../../components/Pagination.jsx";
 import { SkeletonCard } from "../../../components/Skeleton.jsx";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import AdminModal from "./AdminModal.jsx";
@@ -17,6 +18,7 @@ const STATUS_BADGE = {
 export default function DuplicatesTab() {
   const toast = useToast();
   const [clusters, setClusters] = useState([]);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -24,16 +26,22 @@ export default function DuplicatesTab() {
   const [reopenTarget, setReopenTarget] = useState(null);
   const [reopenReason, setReopenReason] = useState("");
   const [reopenError, setReopenError] = useState("");
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectError, setRejectError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const loadDuplicates = useCallback(async () => {
+  const loadDuplicates = useCallback(async (page = 1) => {
     setLoading(true);
     try {
-      const res = await getDuplicates();
+      const res = await getDuplicates({ page, limit: 10 });
       const rows = res?.items || res?.data || [];
-      setClusters(Array.isArray(rows) ? rows : []);
+      const safeRows = Array.isArray(rows) ? rows : [];
+      setClusters(safeRows);
+      setPagination(res?.pagination || { page, limit: 10, total: safeRows.length, totalPages: 1 });
     } catch (err) {
       setClusters([]);
+      setPagination({ page: 1, limit: 10, total: 0, totalPages: 1 });
       toast.error(err?.apiMessage || "Could not run live duplicate scan.");
     } finally {
       setLoading(false);
@@ -41,7 +49,7 @@ export default function DuplicatesTab() {
   }, [toast]);
 
   useEffect(() => {
-    loadDuplicates();
+    loadDuplicates(1);
   }, [loadDuplicates]);
 
   const filteredClusters = useMemo(() => {
@@ -118,10 +126,42 @@ export default function DuplicatesTab() {
       toast.success(`${reopenTarget.fullName} returned to PENDING in the Verification Queue.`);
       setReopenTarget(null);
       setReopenReason("");
-      loadDuplicates();
+      loadDuplicates(pagination.page || 1);
     } catch (err) {
       const msg = err?.apiMessage || err?.message || "Failed to reopen verification status.";
       setReopenError(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmReject = async (e) => {
+    e.preventDefault();
+    if (!rejectReason || rejectReason.trim().length < 5) {
+      setRejectError("Please enter a rejection reason (at least 5 characters).");
+      return;
+    }
+    setSubmitting(true);
+    setRejectError("");
+    try {
+      await rejectDuplicate(rejectTarget.id, rejectReason.trim());
+      setClusters((prev) =>
+        prev.map((c) => ({
+          ...c,
+          users: (c.users || []).map((u) =>
+            u.id === rejectTarget.id ? { ...u, verificationStatus: "REJECTED" } : u
+          ),
+        }))
+      );
+      emitLiveSync("verifications", { userId: rejectTarget.id });
+      toast.success(`${rejectTarget.fullName} marked as REJECTED duplicate.`);
+      setRejectTarget(null);
+      setRejectReason("");
+      loadDuplicates(pagination.page || 1);
+    } catch (err) {
+      const msg = err?.apiMessage || err?.message || "Failed to reject duplicate account.";
+      setRejectError(msg);
       toast.error(msg);
     } finally {
       setSubmitting(false);
@@ -143,7 +183,7 @@ export default function DuplicatesTab() {
 
         <button
           type="button"
-          onClick={loadDuplicates}
+          onClick={() => loadDuplicates(pagination.page || 1)}
           disabled={loading}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
         >
@@ -261,34 +301,49 @@ export default function DuplicatesTab() {
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={!canReopen}
-                        onClick={() => {
-                          setReopenTarget(user);
-                          setReopenReason("");
-                          setReopenError("");
-                        }}
-                        title={
-                          canReopen
-                            ? "Return rejected account to PENDING review queue"
-                            : "Only REJECTED accounts can be reopened"
-                        }
-                        className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold transition-colors shrink-0 ${
-                          canReopen
-                            ? "bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 shadow-sm"
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 cursor-not-allowed"
-                        }`}
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{canReopen ? "Reopen Verification" : "Not Rejected"}</span>
-                      </button>
+                      {canReopen ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReopenTarget(user);
+                            setReopenReason("");
+                            setReopenError("");
+                          }}
+                          title="Return rejected account to PENDING review queue"
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold transition-colors shrink-0 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 shadow-sm"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Reopen Verification</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRejectTarget(user);
+                            setRejectReason("");
+                            setRejectError("");
+                          }}
+                          title="Reject this duplicate registration"
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold transition-colors shrink-0 bg-rose-600 hover:bg-rose-700 text-white shadow-sm"
+                        >
+                          <Ban className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Reject Duplicate</span>
+                        </button>
+                      )}
                     </div>
                   );
                 })}
               </div>
             </section>
           ))}
+
+          <Pagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            onPageChange={(nextPage) => loadDuplicates(nextPage)}
+            totalItems={pagination.total}
+            pageSize={pagination.limit}
+          />
         </div>
       )}
 
@@ -360,6 +415,81 @@ export default function DuplicatesTab() {
                   className="px-5 py-2 rounded-full text-xs font-extrabold bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 disabled:opacity-50"
                 >
                   {submitting ? "Reopening…" : "Move Back to Pending"}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+      </AdminModal>
+
+      {/* Reject Duplicate Modal */}
+      <AdminModal
+        open={Boolean(rejectTarget)}
+        onClose={() => setRejectTarget(null)}
+        labelledBy="reject-dup-modal-title"
+        size="md"
+        panelClassName="p-6 space-y-4"
+      >
+        {rejectTarget && (
+          <>
+            <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div>
+                <h3 id="reject-dup-modal-title" className="text-lg font-black text-slate-900 dark:text-white">
+                  Reject Duplicate Account
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {rejectTarget.fullName} ({rejectTarget.qcuIdNumber})
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setRejectTarget(null)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmReject} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="reject-dup-reason-input"
+                  className="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 tracking-wider mb-1.5"
+                >
+                  Rejection Reason <span className="text-red-500 dark:text-red-400">*</span>
+                </label>
+                <textarea
+                  id="reject-dup-reason-input"
+                  rows={3}
+                  required
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  placeholder="e.g. Duplicate registration using identical QCU ID photo and name…"
+                  className="w-full bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder-slate-400 p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
+                />
+              </div>
+
+              {rejectError && (
+                <div role="alert" className="p-3 rounded-xl bg-rose-50 dark:bg-red-950/40 border border-rose-200 dark:border-red-500/40 text-xs text-rose-700 dark:text-rose-300">
+                  {rejectError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRejectTarget(null)}
+                  className="px-5 py-2 rounded-full text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-5 py-2 rounded-full text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50"
+                >
+                  {submitting ? "Rejecting…" : "Confirm Reject Duplicate"}
                 </button>
               </div>
             </form>

@@ -284,7 +284,16 @@ export const resolveAdminRefund = async (refundId, payload) => {
  * Get total sales and revenue reports.
  */
 export const getSalesAnalytics = async (params = {}) => {
-  const response = await apiClient.get('/admin/analytics/sales', { params });
+  const response = await apiClient.get('/admin/analytics/sales', { params: cleanQueryParams(params) });
+  return response.data;
+};
+
+/**
+ * GET /admin/analytics/stores
+ * Get per-store revenue, orders, completion rate, and top products.
+ */
+export const getStoreAnalytics = async (params = {}) => {
+  const response = await apiClient.get('/admin/analytics/stores', { params: cleanQueryParams(params) });
   return response.data;
 };
 
@@ -301,8 +310,20 @@ export const getDemandAnalytics = async (params = {}) => {
  * GET /admin/duplicates
  * Scan for duplicate registrations.
  */
-export const getDuplicates = async () => {
-  const response = await apiClient.get('/admin/duplicates');
+export const getDuplicates = async (params = {}) => {
+  const response = await apiClient.get('/admin/duplicates', { params: cleanQueryParams(params) });
+  return response.data;
+};
+
+/**
+ * PATCH /admin/duplicates/:userId
+ * Reject a confirmed duplicate account.
+ */
+export const rejectDuplicate = async (userId, rejectionReason, duplicateOfUserId) => {
+  const response = await apiClient.patch(`/admin/duplicates/${userId}`, {
+    rejectionReason,
+    ...(duplicateOfUserId ? { duplicateOfUserId } : {}),
+  });
   return response.data;
 };
 
@@ -363,5 +384,29 @@ export const deleteAdminProduct = async (productId, reason) => {
   const response = await apiClient.delete(`/admin/products/${productId}`, {
     data: { reason },
   });
+  return response.data;
+};
+
+// ----------------------------------------------------------------------------
+// 7. MARKETPLACE CATEGORIES CRUD
+// ----------------------------------------------------------------------------
+
+export const getAdminCategories = async () => {
+  const response = await apiClient.get('/marketplace/categories');
+  return response.data;
+};
+
+export const createAdminCategory = async (name) => {
+  const response = await apiClient.post('/marketplace/categories', { name });
+  return response.data;
+};
+
+export const updateAdminCategory = async (categoryId, name) => {
+  const response = await apiClient.patch(`/marketplace/categories/${categoryId}`, { name });
+  return response.data;
+};
+
+export const deleteAdminCategory = async (categoryId) => {
+  const response = await apiClient.delete(`/marketplace/categories/${categoryId}`);
   return response.data;
 };

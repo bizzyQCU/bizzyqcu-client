@@ -182,7 +182,7 @@ export default function VerificationTab() {
           page,
           limit: 12,
           ...(q ? { search: q } : {}),
-          ...(sellerType && ["seller", "store", "paymongo"].includes(queueType) ? { sellerType } : {}),
+          ...(sellerType && ["seller", "store", "paymongo", "product"].includes(queueType) ? { sellerType } : {}),
           ...(memberType && queueType === "user" ? { memberType } : {}),
           sort,
         });
@@ -259,7 +259,7 @@ export default function VerificationTab() {
         onRemove: () => setMemberTypeFilter(""),
       });
     }
-    if (sellerTypeFilter && ["seller", "store", "paymongo"].includes(activeQueue)) {
+    if (sellerTypeFilter && ["seller", "store", "paymongo", "product"].includes(activeQueue)) {
       const labels = {
         STUDENT_ENTERPRISE: "Enterprise",
         RECOGNIZED_ORGANIZATION: "Organization",

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
   getModalStackIndex,
   isTopModal,
@@ -98,7 +98,12 @@ function BrandIdentity({ onClick, onDarkSurface = false }) {
 export default function AdminDashboard() {
   const drawerId = useId();
   const [drawerZ, setDrawerZ] = useState(70);
-  const [activeTab, setActiveTab] = useState("complaints");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTabParam = searchParams.get("tab");
+  const activeTab = NAV_TABS.some((t) => t.id === rawTabParam) ? rawTabParam : "complaints";
+  const setActiveTab = (nextTab) => {
+    setSearchParams({ tab: nextTab }, { replace: true });
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const { theme } = useGlobalTheme();
@@ -319,6 +324,23 @@ export default function AdminDashboard() {
                   <div className="text-sky-100 dark:text-amber-300 font-mono font-semibold truncate">
                     {user?.qcuIdNumber || user?.email}
                   </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Link
+                    to="/"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold text-white bg-white/10 hover:bg-white/20 border border-white/20 transition-colors"
+                  >
+                    <span>Landing</span>
+                  </Link>
+                  <Link
+                    to="/marketplace"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-full text-xs font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 transition-colors"
+                  >
+                    <Store className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Marketplace</span>
+                  </Link>
                 </div>
                 <button
                   type="button"

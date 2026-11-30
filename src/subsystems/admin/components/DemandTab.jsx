@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Building2, RefreshCw, TrendingUp } from "lucide-react";
+import { Building2, Clock, CreditCard, Package, RefreshCw, TrendingUp } from "lucide-react";
 import { getDemandAnalytics } from "../api";
 import { useToast } from "../../../components/toast";
 import EmptyState from "../../../components/EmptyState.jsx";
@@ -10,7 +10,15 @@ import { ActiveFilterChips, DateRangeSelect } from "../../../components/filters"
 
 export default function DemandTab() {
   const toast = useToast();
-  const [data, setData] = useState({ topCategories: [], ordersByCampusBuilding: [] });
+  const [data, setData] = useState({
+    summary: { completedOrders: 0 },
+    topProducts: [],
+    topCategories: [],
+    ordersByCampusBuilding: [],
+    ordersByDeliveryMethod: [],
+    ordersByPaymentMethod: [],
+    ordersByHour: [],
+  });
   const [loading, setLoading] = useState(true);
   const [dateRange, setDateRange] = useState({ preset: "all", from: "", to: "" });
 
@@ -22,12 +30,26 @@ export default function DemandTab() {
         to: dateRange.to || undefined,
       });
       const payload = res?.data || res;
-      const topCategories = payload?.topCategories || [];
-      const ordersByCampusBuilding = payload?.ordersByCampusBuilding || [];
-      setData({ topCategories, ordersByCampusBuilding });
+      setData({
+        summary: payload?.summary || { completedOrders: 0 },
+        topProducts: payload?.topProducts || [],
+        topCategories: payload?.topCategories || [],
+        ordersByCampusBuilding: payload?.ordersByCampusBuilding || [],
+        ordersByDeliveryMethod: payload?.ordersByDeliveryMethod || [],
+        ordersByPaymentMethod: payload?.ordersByPaymentMethod || [],
+        ordersByHour: payload?.ordersByHour || [],
+      });
     } catch (err) {
       if (!background) {
-        setData({ topCategories: [], ordersByCampusBuilding: [] });
+        setData({
+          summary: { completedOrders: 0 },
+          topProducts: [],
+          topCategories: [],
+          ordersByCampusBuilding: [],
+          ordersByDeliveryMethod: [],
+          ordersByPaymentMethod: [],
+          ordersByHour: [],
+        });
         toast.error(err?.apiMessage || "Could not load demand analytics.");
       }
     } finally {
@@ -46,7 +68,12 @@ export default function DemandTab() {
 
   const categories = data?.topCategories || [];
   const buildings = data?.ordersByCampusBuilding || [];
+  const topProducts = data?.topProducts || [];
+  const deliveryMethods = data?.ordersByDeliveryMethod || [];
+  const paymentMethods = data?.ordersByPaymentMethod || [];
+  const ordersByHour = data?.ordersByHour || [];
   const maxUnits = Math.max(1, ...categories.map((c) => Number(c.unitsSold || 0)));
+  const maxHourOrders = Math.max(1, ...ordersByHour.map((h) => Number(h.orderCount || 0)));
   const activeChips =
     dateRange.from || dateRange.to
       ? [
@@ -171,6 +198,154 @@ export default function DemandTab() {
                 ))}
               </div>
             )}
+          </section>
+
+          {/* Top Selling Products */}
+          <section className="bg-white/95 dark:bg-slate-900/85 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-400/15 border border-emerald-200 dark:border-emerald-400/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <Package className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Top Selling Products</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {data.summary?.completedOrders || 0} completed orders in selected range
+                </p>
+              </div>
+            </div>
+
+            {topProducts.length === 0 ? (
+              <EmptyState
+                variant="analytics"
+                compact
+                title="No product sales yet"
+                description="Top-selling products appear once orders are completed."
+              />
+            ) : (
+              <div className="space-y-2.5">
+                {topProducts.slice(0, 6).map((prod, idx) => (
+                  <div
+                    key={prod.productId || idx}
+                    className="bg-slate-50/90 dark:bg-slate-950/70 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 dark:text-white truncate">{prod.name || "Product"}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {prod.store?.name || "Campus Store"}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-extrabold text-[#0284C7] dark:text-amber-300">
+                        {prod.unitsSold || 0} sold
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        ₱{Number(prod.revenue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Fulfillment & Payment Method Mix */}
+          <section className="bg-white/95 dark:bg-slate-900/85 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-400/15 border border-indigo-200 dark:border-indigo-400/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <CreditCard className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Fulfillment &amp; Payment Mix</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Order volume by delivery and payment method</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Delivery Method
+                </p>
+                {deliveryMethods.length === 0 ? (
+                  <p className="text-slate-400">No data</p>
+                ) : (
+                  deliveryMethods.map((d) => (
+                    <div
+                      key={d.deliveryMethod}
+                      className="bg-slate-50/90 dark:bg-slate-950/70 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-between"
+                    >
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {d.deliveryMethod === "ROOM_TO_ROOM" ? "Room Delivery" : "Campus Pickup"}
+                      </span>
+                      <span className="font-extrabold text-[#0284C7] dark:text-amber-300">
+                        {d.orderCount}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Payment Method
+                </p>
+                {paymentMethods.length === 0 ? (
+                  <p className="text-slate-400">No data</p>
+                ) : (
+                  paymentMethods.map((p) => (
+                    <div
+                      key={p.paymentMethod}
+                      className="bg-slate-50/90 dark:bg-slate-950/70 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-between"
+                    >
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {p.paymentMethod === "GCASH_PAYMONGO" ? "GCash / PayMongo" : "Cash"}
+                      </span>
+                      <span className="font-extrabold text-[#0284C7] dark:text-amber-300">
+                        {p.orderCount}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Peak Order Hours (Manila Time) */}
+          <section className="lg:col-span-2 bg-white/95 dark:bg-slate-900/85 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-amber-400/15 border border-sky-200 dark:border-amber-400/30 text-[#0284C7] dark:text-amber-400 flex items-center justify-center">
+                <Clock className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Orders by Hour (Manila Time)</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Campus peak ordering hours across 24-hour cycle</p>
+              </div>
+            </div>
+            <div className="h-32 flex items-end gap-1 overflow-x-auto pb-1">
+              {ordersByHour.map((slot) => {
+                const count = Number(slot.orderCount || 0);
+                const heightPct = count > 0 ? Math.max(10, Math.round((count / maxHourOrders) * 100)) : 4;
+                const hrLabel = `${String(slot.hour).padStart(2, "0")}`;
+                return (
+                  <div key={slot.hour} className="flex-1 min-w-[18px] flex flex-col items-center gap-1 h-full justify-end">
+                    {count > 0 && (
+                      <span className="text-[9px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                        {count}
+                      </span>
+                    )}
+                    <div
+                      title={`${hrLabel}:00 — ${count} orders (₱${Number(slot.revenue || 0).toFixed(2)})`}
+                      className={`w-full rounded-t ${
+                        count > 0
+                          ? "bg-gradient-to-t from-[#0284C7] to-[#38BDF8] dark:from-amber-500 dark:to-amber-300"
+                          : "bg-slate-200 dark:bg-slate-800"
+                      }`}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                    <span className="text-[9px] font-mono text-slate-400">{hrLabel}</span>
+                  </div>
+                );
+              })}
+            </div>
           </section>
         </div>
       )}

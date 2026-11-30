@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, Eye, Monitor, RefreshCw, Smartphone, Users } from "lucide-react";
-import { getSalesAnalytics } from "../api";
+import { BarChart3, Eye, Monitor, RefreshCw, Smartphone, Store, Users } from "lucide-react";
+import { getSalesAnalytics, getStoreAnalytics } from "../api";
 import { useToast } from "../../../components/toast";
 import { SkeletonKpiRow, SkeletonCard } from "../../../components/Skeleton.jsx";
 import { getPageAnalyticsSummary } from "../../../lib/pageAnalytics.js";
@@ -12,7 +12,9 @@ export default function AnalyticsTab() {
   const [pageStats, setPageStats] = useState(() => getPageAnalyticsSummary(30));
   const [salesData, setSalesData] = useState({
     summary: { totalRevenue: 0, orderCount: 0, averageOrderValue: 0 },
+    series: [],
   });
+  const [storeRows, setStoreRows] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const loadAnalytics = useCallback(async ({ background = false } = {}) => {
@@ -26,15 +28,23 @@ export default function AnalyticsTab() {
           ? new Date(toDate.getTime() - rangeDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
           : "2024-01-01";
       const groupBy = rangeDays === 0 ? "month" : "day";
-      const res = await getSalesAnalytics({ from, to, groupBy });
-      const payload = res?.data || res;
+      const [salesRes, storesRes] = await Promise.all([
+        getSalesAnalytics({ from, to, groupBy }),
+        getStoreAnalytics({ from, to }),
+      ]);
+      const payload = salesRes?.data || salesRes;
       const summary = payload?.summary || (payload?.totalRevenue !== undefined ? payload : null);
+      const series = Array.isArray(payload?.series) ? payload.series : [];
       setSalesData({
         summary: summary || { totalRevenue: 0, orderCount: 0, averageOrderValue: 0 },
+        series,
       });
+      const storesPayload = storesRes?.data || storesRes;
+      setStoreRows(Array.isArray(storesPayload?.stores) ? storesPayload.stores : []);
     } catch (err) {
       if (!background) {
-        setSalesData({ summary: { totalRevenue: 0, orderCount: 0, averageOrderValue: 0 } });
+        setSalesData({ summary: { totalRevenue: 0, orderCount: 0, averageOrderValue: 0 }, series: [] });
+        setStoreRows([]);
         toast.error(err?.apiMessage || "Could not load platform totals from server.");
       }
     } finally {
@@ -88,7 +98,7 @@ export default function AnalyticsTab() {
 
         <button
           type="button"
-          onClick={loadAnalytics}
+          onClick={() => loadAnalytics()}
           disabled={loading}
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 shadow-sm disabled:opacity-50"
         >
@@ -155,8 +165,8 @@ export default function AnalyticsTab() {
         <div className="lg:col-span-2 bg-white/95 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl shadow-sm space-y-5">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Top Visited Platform Pages</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Live route share across buyer, public, and seller workflows</p>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Session Navigation (This Browser)</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Local browser route hits recorded on this device</p>
             </div>
             <span className="text-xs font-mono font-bold text-[#0284C7] dark:text-amber-300 bg-sky-50 dark:bg-amber-400/15 px-2.5 py-1 rounded-full border border-sky-200 dark:border-amber-400/30">
               {pageStats.pages.length} routes
@@ -260,6 +270,112 @@ export default function AnalyticsTab() {
               </p>
               <span className="text-xs text-slate-500 dark:text-slate-400 mt-1 block">Per completed order</span>
             </div>
+          </div>
+        )}
+
+        {!loading && salesData.series?.length > 0 && (
+          <div className="bg-white/95 dark:bg-slate-900/85 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Settled Revenue Trend ({rangeDays === 0 ? "Monthly" : "Daily"})
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Net completed order revenue across {salesData.series.length} {rangeDays === 0 ? "months" : "days"}
+                </p>
+              </div>
+            </div>
+            <div className="h-44 flex items-end gap-2 overflow-x-auto pb-1">
+              {(() => {
+                const maxRev = Math.max(1, ...salesData.series.map((s) => Number(s.revenue || 0)));
+                return salesData.series.slice(-14).map((point) => {
+                  const rev = Number(point.revenue || 0);
+                  const heightPct = Math.max(8, Math.round((rev / maxRev) * 100));
+                  const label = point.bucket
+                    ? new Date(point.bucket).toLocaleDateString("en-US", {
+                        month: "short",
+                        ...(rangeDays === 0 ? { year: "2-digit" } : { day: "numeric" }),
+                      })
+                    : "";
+                  return (
+                    <div
+                      key={String(point.bucket)}
+                      className="flex-1 min-w-[38px] flex flex-col items-center gap-1.5 h-full justify-end"
+                    >
+                      <span className="text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                        ₱{Math.round(rev).toLocaleString()}
+                      </span>
+                      <div
+                        title={`${label}: ₱${rev.toFixed(2)} (${point.orderCount || 0} orders)`}
+                        className="w-full max-w-[32px] rounded-t-lg bg-gradient-to-t from-[#0284C7] to-[#38BDF8] dark:from-amber-500 dark:to-amber-300"
+                        style={{ height: `${heightPct}%` }}
+                      />
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-full">
+                        {label}
+                      </span>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        )}
+
+        {!loading && (
+          <div className="bg-white/95 dark:bg-slate-900/85 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-amber-400/15 text-[#0284C7] dark:text-amber-400 flex items-center justify-center">
+                  <Store className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">Store Performance Leaderboard</h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Net settled revenue and completion rate per store</p>
+                </div>
+              </div>
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                {storeRows.length} stores
+              </span>
+            </div>
+
+            {storeRows.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
+                No store order metrics recorded in this period.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <th className="py-2 pr-3 font-bold">Store</th>
+                      <th className="py-2 px-3 font-bold">Tier</th>
+                      <th className="py-2 px-3 font-bold text-right">Completed / Total</th>
+                      <th className="py-2 px-3 font-bold text-right">Completion</th>
+                      <th className="py-2 pl-3 font-bold text-right">Revenue</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {storeRows.slice(0, 15).map((st) => (
+                      <tr key={st.storeId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="py-2.5 pr-3 font-bold text-slate-900 dark:text-white">{st.name}</td>
+                        <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400">
+                          {String(st.sellerType || "").replace(/_/g, " ")}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-slate-700 dark:text-slate-200">
+                          {st.orders} / {st.totalOrders}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-semibold text-emerald-600 dark:text-emerald-400">
+                          {Number(st.completionRate || 0).toFixed(0)}%
+                        </td>
+                        <td className="py-2.5 pl-3 text-right font-extrabold text-[#0284C7] dark:text-amber-300">
+                          ₱{Number(st.revenue || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </div>
