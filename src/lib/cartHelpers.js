@@ -1,3 +1,5 @@
+import { isPerishableProduct } from "./categories.js";
+
 export function isCartItemSelectable(item) {
   if (!item) return false;
   return (
@@ -77,6 +79,8 @@ export function mapServerCartItems(serverItems = [], checkedMap = {}) {
       unavailableReason,
       imageUrls,
       imageUrl: imageUrls[0] || null,
+      category: product.category || null,
+      isPerishable: isPerishableProduct(product),
       checked,
     };
   });

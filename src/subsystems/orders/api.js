@@ -225,8 +225,9 @@ export const createMultiStoreOrders = async (orderGroups, options = {}) => {
       });
     } catch (error) {
       const errKey = orderData.storeId || 'checkout';
+      const fieldMessage = Object.values(error.fieldErrors || {})[0];
       results.errors[errKey] = {
-        message: error.apiMessage || error.response?.data?.message || error.message,
+        message: fieldMessage || error.apiMessage || error.response?.data?.message || error.message,
       };
     }
   }

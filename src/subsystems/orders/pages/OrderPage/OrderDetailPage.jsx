@@ -12,7 +12,8 @@ import { useToast } from "../../../../components/toast";
 import { useMessages } from "../../../../lib/MessageContext.jsx";
 import { useRatings } from "../../../../lib/RatingContext.jsx";
 import ProductArt, { galleryFor } from "../../components/MarketPage/ProductArt.jsx";
-import { canCancel, canReportIssue, canRequestRefund } from "../../../../lib/orderRules.js";
+import { canCancel, canReportIssue, canRequestRefund, getCancelRestrictionReason, hasPerishableItems } from "../../../../lib/orderRules.js";
+import { isPerishableProduct, PERISHABLE_BADGE_LABEL } from "../../../../lib/categories.js";
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS, REFUND_STATUS_LABELS } from "../../../../lib/constants.js";
 import { emitLiveSync } from "../../../../lib/liveSync.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
@@ -320,6 +321,8 @@ export default function OrderDetailPage() {
   const total = Number(order.totalAmount || subtotal);
   const refundedAmount = Number(order.payment?.refundedAmount || 0);
   const canCancelOrder = canCancel(order);
+  const cancelRestrictionReason = getCancelRestrictionReason(order);
+  const orderHasPerishable = hasPerishableItems(order);
   const paymentStatusRaw = order.payment?.status || "PENDING";
   const paymentStatusLabel = PAYMENT_STATUS_LABELS[paymentStatusRaw] || paymentStatusRaw;
   const paymentMethodLabel =
@@ -534,6 +537,11 @@ export default function OrderDetailPage() {
                           <span className="rounded border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
                             Qty: {qty}
                           </span>
+                          {(i.isPerishable === true || isPerishableProduct(i.product)) && (
+                            <span className="rounded border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                              {PERISHABLE_BADGE_LABEL}
+                            </span>
+                          )}
                         </div>
                         <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                           ₱{price.toFixed(2)} each
@@ -728,7 +736,7 @@ export default function OrderDetailPage() {
               </div>
             )}
 
-            {canCancelOrder && (
+            {canCancelOrder ? (
               <div className="mt-3 text-center">
                 <button
                   type="button"
@@ -739,7 +747,14 @@ export default function OrderDetailPage() {
                   {cancelling ? "Cancelling…" : "Cancel order"}
                 </button>
               </div>
-            )}
+            ) : (cancelRestrictionReason || (orderHasPerishable && !isTerminalNegative && order.orderStatus !== "COMPLETED")) ? (
+              <div className="mt-3 rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+                <p className="font-semibold">Non-cancellable (Perishable Goods)</p>
+                <p className="mt-0.5 text-[11px] opacity-90">
+                  {cancelRestrictionReason || "Perishable goods (Food & Beverages) cannot be cancelled once the order has been placed."}
+                </p>
+              </div>
+            ) : null}
             {cancelError && (
               <p className="mt-2 text-center text-xs font-medium text-rose-600 dark:text-rose-400">{cancelError}</p>
             )}

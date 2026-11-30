@@ -4,7 +4,7 @@ import OrderReasonDialog, { BUYER_CANCEL_REASONS } from "../../components/Dialog
 import { useToast } from "../../../../components/toast";
 import { cancelOrder } from "../../api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
-import { canCancel, canReportIssue } from "../../../../lib/orderRules.js";
+import { canCancel, canReportIssue, getCancelRestrictionReason, hasPerishableItems } from "../../../../lib/orderRules.js";
 import { emitLiveSync } from "../../../../lib/liveSync.js";
 
 export const toneClass = {
@@ -33,6 +33,8 @@ export default function OrderCard({ order, rated, onRate, onUpdated }) {
   const status = locallyCancelled ? "Cancelled" : order.status;
   const rawStatus = locallyCancelled ? "CANCELLED" : order.rawStatus;
   const canBuyerCancel = !locallyCancelled && canCancel(order);
+  const isPerishableOrder = hasPerishableItems(order);
+  const cancelRestrictionReason = !locallyCancelled ? getCancelRestrictionReason(order) : null;
   const shortcut = "rounded-full border px-3 py-1 text-xs font-semibold transition";
   const paymentMethodShort =
     order.paymentMethod === "GCASH_PAYMONGO" ? "GCash" : "Cash";
@@ -91,6 +93,11 @@ export default function OrderCard({ order, rated, onRate, onUpdated }) {
           <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${getPaymentToneClass(order.paymentStatusRaw)}`}>
             {paymentLabel}
           </span>
+          {isPerishableOrder && (
+            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${toneClass.amber}`}>
+              Perishable
+            </span>
+          )}
         </div>
         <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
           Seller: <span className="font-semibold text-slate-700 dark:text-slate-200">{order.seller}</span>
@@ -105,6 +112,11 @@ export default function OrderCard({ order, rated, onRate, onUpdated }) {
         {(rawStatus === "READY_FOR_PICKUP" || rawStatus === "OUT_FOR_DELIVERY") && (
           <p className="mt-1 text-[11px] font-medium text-sky-600 dark:text-sky-400">
             {rawStatus === "READY_FOR_PICKUP" ? "Ready for campus pickup" : "En route — awaiting handover"}
+          </p>
+        )}
+        {cancelRestrictionReason && (
+          <p className="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+            Perishable goods cannot be cancelled once placed.
           </p>
         )}
       </div>

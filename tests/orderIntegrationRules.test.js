@@ -13,6 +13,8 @@ import {
   canConfirmReceived,
   canReportIssue,
   canRequestRefund,
+  getCancelRestrictionReason,
+  hasPerishableItems,
 } from '../src/lib/orderRules.js';
 import { categories } from '../src/subsystems/orders/pages/OrderPage/orderCategories.js';
 import {
@@ -85,6 +87,49 @@ describe('Order Integration Rules & Constants', () => {
         canCancel({ orderStatus: 'COMPLETED', payment: { status: 'PAID' } }),
         false
       );
+    });
+
+    it('blocks buyer cancellation for orders containing perishable Food & Beverages items', () => {
+      const perishableOrderFromFlag = {
+        orderStatus: 'PENDING_CONFIRMATION',
+        payment: { status: 'PENDING' },
+        hasPerishableItems: true,
+      };
+      assert.strictEqual(hasPerishableItems(perishableOrderFromFlag), true);
+      assert.strictEqual(canCancel(perishableOrderFromFlag), false);
+      assert.ok(getCancelRestrictionReason(perishableOrderFromFlag));
+
+      const perishableOrderFromItems = {
+        orderStatus: 'PENDING_PAYMENT',
+        payment: { status: 'PENDING' },
+        items: [
+          {
+            product: {
+              name: 'Iced Coffee',
+              category: { name: 'Food & Beverages', slug: 'food-beverages' },
+            },
+          },
+        ],
+      };
+      assert.strictEqual(hasPerishableItems(perishableOrderFromItems), true);
+      assert.strictEqual(canCancel(perishableOrderFromItems), false);
+      assert.ok(getCancelRestrictionReason(perishableOrderFromItems));
+
+      const nonPerishableOrder = {
+        orderStatus: 'PENDING_CONFIRMATION',
+        payment: { status: 'PENDING' },
+        items: [
+          {
+            product: {
+              name: 'QCU Lanyard',
+              category: { name: 'Apparel & Uniforms', slug: 'apparel-uniforms' },
+            },
+          },
+        ],
+      };
+      assert.strictEqual(hasPerishableItems(nonPerishableOrder), false);
+      assert.strictEqual(canCancel(nonPerishableOrder), true);
+      assert.strictEqual(getCancelRestrictionReason(nonPerishableOrder), null);
     });
 
     it('never allows buyer-side direct completion', () => {

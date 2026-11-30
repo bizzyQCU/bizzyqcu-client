@@ -258,3 +258,43 @@ export function resolveStoreCategories(store) {
 
   return result;
 }
+
+export const PERISHABLE_BADGE_LABEL = "Perishable";
+export const PERISHABLE_PRODUCT_NOTICE =
+  "Food & Beverages items are automatically classified as perishable goods and cannot be cancelled once an order is placed.";
+export const PERISHABLE_ORDER_NOTICE =
+  "This order contains perishable goods (Food & Beverages) and cannot be cancelled once placed.";
+
+/**
+ * Returns true if the category object, name, or slug represents Food & Beverages,
+ * which is automatically classified as perishable goods.
+ */
+export function isPerishableCategory(catOrName) {
+  if (!catOrName) return false;
+  const candidates =
+    typeof catOrName === "object" && catOrName !== null
+      ? [catOrName.name, catOrName.slug]
+      : [extractCategoryText(catOrName)];
+
+  return candidates.some((raw) => {
+    if (!raw || typeof raw !== "string") return false;
+    const normalized = raw
+      .trim()
+      .toLowerCase()
+      .replace(/&/g, "and")
+      .replace(/[-_\s]+/g, " ");
+    return normalized === "food and beverages" || normalized === "food beverages";
+  });
+}
+
+/**
+ * Returns true if a product is classified as perishable (explicitly flagged by
+ * the server or belonging to the Food & Beverages category).
+ */
+export function isPerishableProduct(product) {
+  if (!product) return false;
+  if (product.isPerishable === true) return true;
+  if (isPerishableCategory(product.category || product.categoryName)) return true;
+  const resolved = resolveProductCategoryName(product, "");
+  return isPerishableCategory(resolved);
+}
