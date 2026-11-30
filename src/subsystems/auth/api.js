@@ -87,18 +87,6 @@ export const registerUser = async (userData) => {
   return response.data;
 };
 
-/**
- * POST /auth/seller-application (alias: POST /auth/seller/register)
- * Submits a seller profile application for an existing authenticated STUDENT user.
- *
- * @param {{sellerType: 'STUDENT_ENTERPRISE'|'RECOGNIZED_ORGANIZATION'|'INDEPENDENT_SELLER', supportingDocumentUrl: string}} payload
- * @returns {Promise<{success: boolean, message: string, data: object}>}
- */
-export const applyForSeller = async (payload) => {
-  const response = await apiClient.post('/auth/seller-application', payload);
-  return response.data;
-};
-
 // ============================================================================
 // 3. ACCOUNT & SELLER VERIFICATION STATUS TRACKING (Manuel)
 // ============================================================================

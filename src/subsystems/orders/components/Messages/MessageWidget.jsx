@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "../../../../components/Icon.jsx";
 import { SUPPORT, useMessages } from "../../../../lib/MessageContext.jsx";
+import { useAuth } from "../../../../hooks/useAuth";
 
 const quickReplies = ["Track my order", "Payment problem", "Delivery question"];
 const MAX_CHARS = 500;
@@ -55,6 +56,7 @@ function TypingBubble({ initials }) {
 }
 
 export default function MessageWidget() {
+  const { isMuted } = useAuth();
   const { open, setOpen, view, setView, activeId, contacts, threads, typing, loadThread, openChat, sendText } = useMessages();
   const [minimized, setMinimized] = useState(false);
   const [draft, setDraft] = useState("");
@@ -114,7 +116,8 @@ export default function MessageWidget() {
   // Guardrail flags
   const isRateLimited = cooldownRemaining > 0 || (Date.now() - lastSentRef.current < RATE_LIMIT_MS);
   const isBotGenerating = isSupport && typing;
-  const isBlocked = isRateLimited || isBotGenerating;
+  const isMutedOrderChat = !isSupport && isMuted;
+  const isBlocked = isRateLimited || isBotGenerating || isMutedOrderChat;
 
   useEffect(() => {
     if (open && view === "chat" && !minimized && !isBlocked) inputRef.current?.focus();
@@ -331,7 +334,9 @@ export default function MessageWidget() {
                   }
                 }}
                 placeholder={
-                  isBotGenerating
+                  isMutedOrderChat
+                    ? "Your messaging is muted by an administrator"
+                    : isBotGenerating
                     ? "Agent is replying..."
                     : isRateLimited
                     ? `Please wait ${cooldownRemaining}s...`

@@ -64,7 +64,7 @@ const calculateInitialTimeLefts = (cds) => {
 };
 
 export function useAccountSettings() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const userId = user?.id || null;
   const brand = useSellerBrand();
   const [isVerifying, setIsVerifying] = useState(false);
@@ -374,20 +374,31 @@ export function useAccountSettings() {
     setStatusMessage('');
 
     try {
-      await updateSettingField(activeModal, trimmed);
+      const res = await updateSettingField(activeModal, trimmed);
+      const needsAdminVerify = Boolean(
+        res?.requiresAdminVerification || res?.approvalStatus === 'PENDING'
+      );
 
       if (activeModal === 'contact') {
         setCredentials((prev) => ({
           ...prev,
           contact: trimmed,
         }));
-        setStatusMessage('Contact number updated successfully.');
+        setStatusMessage(
+          needsAdminVerify
+            ? 'Contact number updated and submitted for administrator verification.'
+            : 'Contact number updated successfully.'
+        );
       } else if (activeModal === 'email') {
         setCredentials((prev) => ({
           ...prev,
-          email: trimmed,
+          email: trimmed.toLowerCase(),
         }));
-        setStatusMessage('Institutional email updated successfully.');
+        setStatusMessage(
+          needsAdminVerify
+            ? 'Institutional email updated and submitted for administrator verification.'
+            : 'Institutional email updated successfully.'
+        );
       } else {
         setOrgInfo((prev) => ({
           ...prev,
@@ -395,7 +406,21 @@ export function useAccountSettings() {
           ...(activeModal === 'location' ? { location: trimmed } : {}),
           ...(activeModal === 'bio' ? { bio: trimmed } : {}),
         }));
-        setStatusMessage(brand.profileUpdatedMsg);
+        if (needsAdminVerify || res?.storeApprovalStatus === 'PENDING') {
+          setStoreStatus({ approvalStatus: 'PENDING', rejectionReason: null });
+          setStatusMessage(
+            `${brand.profileUpdatedMsg} Changes are awaiting administrator verification before going live.`
+          );
+        } else {
+          setStatusMessage(brand.profileUpdatedMsg);
+        }
+      }
+
+      if (needsAdminVerify) {
+        toast.info('Changes saved and submitted for administrator verification.');
+        emitLiveSync('verifications', { reason: 'seller_info_modified', field: activeModal });
+        emitLiveSync('products', { reason: 'seller_info_modified', field: activeModal });
+        await refreshUser?.().catch(() => {});
       }
 
       // Apply 7-day cooldown strictly to this field only!
@@ -430,14 +455,19 @@ export function useAccountSettings() {
       const uploadedUrl = uploadRes?.url;
 
       if (uploadedUrl) {
-        await updateStoreSettings({ logoUrl: uploadedUrl });
+        const updatedStore = await updateStoreSettings({ logoUrl: uploadedUrl });
         setAvatarPreview(uploadedUrl);
-        if (storeStatus.approvalStatus === 'REJECTED') {
-          setStoreStatus({ approvalStatus: 'PENDING', rejectionReason: null });
-        }
+        setStoreStatus({
+          approvalStatus: updatedStore?.approvalStatus || 'PENDING',
+          rejectionReason: updatedStore?.rejectionReason || null,
+        });
+        emitLiveSync('verifications', { reason: 'store_logo_updated' });
         emitLiveSync('products', { reason: 'store_logo_updated' });
-        setStatusMessage(brand.logoUploadedMsg);
-        toast.success(brand.logoUploadedToast);
+        await refreshUser?.().catch(() => {});
+        setStatusMessage(
+          `${brand.logoUploadedMsg} Your store profile is awaiting administrator verification.`
+        );
+        toast.info(`${brand.logoUploadedToast} Pending administrator verification.`);
       }
     } catch (err) {
       console.error('Logo upload error:', err);
@@ -464,14 +494,17 @@ export function useAccountSettings() {
       const uploadRes = await uploadFile(file, 'stores/banners');
       const uploadedUrl = uploadRes?.url;
       if (uploadedUrl) {
-        await updateStoreSettings({ bannerUrl: uploadedUrl });
+        const updatedStore = await updateStoreSettings({ bannerUrl: uploadedUrl });
         setBannerPreview(uploadedUrl);
-        if (storeStatus.approvalStatus === 'REJECTED') {
-          setStoreStatus({ approvalStatus: 'PENDING', rejectionReason: null });
-        }
+        setStoreStatus({
+          approvalStatus: updatedStore?.approvalStatus || 'PENDING',
+          rejectionReason: updatedStore?.rejectionReason || null,
+        });
+        emitLiveSync('verifications', { reason: 'store_banner_updated' });
         emitLiveSync('products', { reason: 'store_banner_updated' });
-        setStatusMessage('Store banner uploaded successfully.');
-        toast.success('Store banner updated.');
+        await refreshUser?.().catch(() => {});
+        setStatusMessage('Store banner uploaded and submitted for administrator verification.');
+        toast.info('Store banner updated. Pending administrator verification.');
       }
     } catch (err) {
       const msg = getErrorMessage(err);

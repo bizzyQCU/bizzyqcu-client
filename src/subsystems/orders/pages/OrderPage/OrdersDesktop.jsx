@@ -13,9 +13,43 @@ import { getMyOrders } from "../../api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../../../lib/constants.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
+import { useFilterParams } from "../../../../hooks/useFilterParams.js";
+import { filterAndSortOrders } from "../../../../lib/filterUtils.js";
+import { ActiveFilterChips, DateRangeSelect, FilterBar, FilterMenu } from "../../../../components/filters";
 
 const RATED_STORAGE_KEY = "bizzyqcu_rated_orders_v1";
 const PAGE_SIZE = 8;
+
+const ORDER_SORT_OPTIONS = [
+  { value: "newest", label: "Newest First" },
+  { value: "oldest", label: "Oldest First" },
+  { value: "amount_desc", label: "Total: High to Low" },
+  { value: "amount_asc", label: "Total: Low to High" },
+];
+
+const PAYMENT_METHOD_OPTIONS = [
+  { value: "", label: "All Payment Methods" },
+  { value: "ONLINE", label: "GCash / PayMongo" },
+  { value: "CASH", label: "Cash" },
+];
+
+const DELIVERY_METHOD_OPTIONS = [
+  { value: "", label: "All Fulfillment" },
+  { value: "PICKUP", label: "Campus Pickup" },
+  { value: "ROOM_TO_ROOM", label: "Room-to-Room" },
+];
+
+const ORDER_FILTER_DEFAULTS = {
+  tab: "all",
+  search: "",
+  paymentMethod: "",
+  deliveryMethod: "",
+  datePreset: "all",
+  from: "",
+  to: "",
+  sort: "newest",
+  page: 1,
+};
 
 function readRatedMap() {
   try {
@@ -60,6 +94,7 @@ function mapOrders(list) {
       itemNames: itemNames.join(" "),
       tone: getOrderTone(order.orderStatus),
       total: Number(order.totalAmount || 0),
+      deliveryMethod: order.deliveryMethod || "PICKUP",
       fulfillment: order.deliveryMethod === "ROOM_TO_ROOM" ? "Room-to-room delivery" : "Pickup",
       createdAt: order.createdAt,
     };
@@ -69,9 +104,18 @@ function mapOrders(list) {
 export default function OrdersDesktop() {
   const { addRating } = useRatings();
   const toast = useToast();
-  const [active, setActive] = useState("all");
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const {
+    values,
+    searchInput,
+    setSearchInput,
+    clearSearch,
+    setFilter,
+    setFilters,
+    resetFilters,
+  } = useFilterParams(ORDER_FILTER_DEFAULTS, {
+    ignoreCountKeys: ["page", "sort", "tab", "datePreset"],
+  });
+
   const [ratingFor, setRatingFor] = useState(null);
   const [rated, setRated] = useState(readRatedMap);
   const [orders, setOrders] = useState([]);
@@ -116,27 +160,59 @@ export default function OrdersDesktop() {
     { topics: ["orders", "messages"], intervalMs: 5000 }
   );
 
-  const current = categories.find((c) => c.id === active) || categories[0];
+  const current = categories.find((c) => c.id === values.tab) || categories[0];
   const visible = useMemo(
     () =>
-      orders
-        .filter(current.match)
-        .filter((o) =>
-          `${o.orderNumber} ${o.seller} ${o.status} ${o.itemNames || ""}`
-            .toLowerCase()
-            .includes(query.toLowerCase())
-        ),
-    [orders, current, query]
+      filterAndSortOrders(
+        orders,
+        {
+          search: values.search,
+          paymentMethod: values.paymentMethod,
+          deliveryMethod: values.deliveryMethod,
+          from: values.from,
+          to: values.to,
+          sort: values.sort,
+        },
+        current.match
+      ),
+    [orders, current, values]
   );
 
-  useEffect(() => {
-    setPage(1);
-  }, [active, query]);
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (values.search) {
+      list.push({ key: "search", label: `Search: "${values.search}"`, onRemove: clearSearch });
+    }
+    if (values.paymentMethod) {
+      const pmLabel = PAYMENT_METHOD_OPTIONS.find((o) => o.value === values.paymentMethod)?.label || values.paymentMethod;
+      list.push({
+        key: "paymentMethod",
+        label: `Payment: ${pmLabel}`,
+        onRemove: () => setFilter("paymentMethod", ""),
+      });
+    }
+    if (values.deliveryMethod) {
+      const dmLabel = DELIVERY_METHOD_OPTIONS.find((o) => o.value === values.deliveryMethod)?.label || values.deliveryMethod;
+      list.push({
+        key: "deliveryMethod",
+        label: `Fulfillment: ${dmLabel}`,
+        onRemove: () => setFilter("deliveryMethod", ""),
+      });
+    }
+    if (values.from || values.to) {
+      list.push({
+        key: "date",
+        label: `Date: ${values.from || "…"} → ${values.to || "…"}`,
+        onRemove: () => setFilters({ datePreset: "all", from: "", to: "" }),
+      });
+    }
+    return list;
+  }, [values, clearSearch, setFilter, setFilters]);
 
   const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const paginated = useMemo(
-    () => visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-    [visible, page]
+    () => visible.slice((values.page - 1) * PAGE_SIZE, values.page * PAGE_SIZE),
+    [visible, values.page]
   );
 
   return (
@@ -156,13 +232,13 @@ export default function OrdersDesktop() {
         </p>
         <nav className="space-y-1" aria-label="Order categories">
           {categories.map((c) => {
-            const selected = active === c.id;
+            const selected = current.id === c.id;
             return (
               <button
                 key={c.id}
                 type="button"
                 aria-current={selected ? "page" : undefined}
-                onClick={() => setActive(c.id)}
+                onClick={() => setFilter("tab", c.id)}
                 className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
                   selected
                     ? "bg-sky-100/80 dark:bg-sky-950/60 font-semibold text-slate-900 dark:text-slate-100"
@@ -191,8 +267,8 @@ export default function OrdersDesktop() {
         </nav>
       </aside>
 
-      <section className="min-w-0 flex-1 space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+      <section className="min-w-0 flex-1 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
               {current.label}
@@ -202,30 +278,68 @@ export default function OrdersDesktop() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-64">
-              <Icon name="search" className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400 dark:text-slate-500" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label="Search orders or sellers"
-                placeholder="Search orders or sellers..."
-                className="w-full rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-2 pl-9 pr-4 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => loadOrders({ silent: true })}
-              disabled={loading || refreshing}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm transition hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
-            >
-              <Icon name="refresh" className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              <span>{refreshing ? "Refreshing…" : "Refresh"}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => loadOrders({ silent: true })}
+            disabled={loading || refreshing}
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm transition hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+          >
+            <Icon name="refresh" className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            <span>{refreshing ? "Refreshing…" : "Refresh"}</span>
+          </button>
         </div>
+
+        <FilterBar
+          searchValue={searchInput}
+          onSearchChange={setSearchInput}
+          onClearSearch={clearSearch}
+          searchPlaceholder="Search order #, seller, or product name..."
+          searchLabel="Search orders or sellers"
+          sortControl={
+            <FilterMenu
+              prefix="Sort:"
+              label="Sort"
+              ariaLabel="Sort orders"
+              value={values.sort}
+              options={ORDER_SORT_OPTIONS}
+              onChange={(nextSort) => setFilter("sort", nextSort)}
+              align="right"
+            />
+          }
+        >
+          <FilterMenu
+            label="Payment Method"
+            ariaLabel="Filter by payment method"
+            value={values.paymentMethod}
+            options={PAYMENT_METHOD_OPTIONS}
+            onChange={(val) => setFilter("paymentMethod", val)}
+          />
+
+          <FilterMenu
+            label="Fulfillment"
+            ariaLabel="Filter by fulfillment method"
+            value={values.deliveryMethod}
+            options={DELIVERY_METHOD_OPTIONS}
+            onChange={(val) => setFilter("deliveryMethod", val)}
+          />
+
+          <DateRangeSelect
+            preset={values.datePreset}
+            from={values.from}
+            to={values.to}
+            onChange={({ preset, from, to }) =>
+              setFilters({ datePreset: preset, from, to })
+            }
+            align="left"
+          />
+        </FilterBar>
+
+        <ActiveFilterChips
+          chips={activeChips}
+          totalCount={loading ? undefined : visible.length}
+          resultLabel={visible.length === 1 ? "order" : "orders"}
+          onClearAll={resetFilters}
+        />
 
         {loading ? (
           <SkeletonOrderList count={4} />
@@ -247,15 +361,25 @@ export default function OrdersDesktop() {
         ) : visible.length === 0 ? (
           <EmptyState
             variant="orders"
-            title={query ? "No orders match your search" : "No orders in this category yet"}
+            title={activeChips.length > 0 ? "No orders match your filters" : "No orders in this category yet"}
             description="Orders placed from QCU campus stores will appear here with real-time status tracking."
             action={
-              <Link
-                to="/marketplace"
-                className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
-              >
-                Explore Marketplace
-              </Link>
+              activeChips.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
+                >
+                  Reset Filters
+                </button>
+              ) : (
+                <Link
+                  to="/marketplace"
+                  className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
+                >
+                  Explore Marketplace
+                </Link>
+              )
             }
           />
         ) : (
@@ -273,9 +397,9 @@ export default function OrdersDesktop() {
             </div>
 
             <Pagination
-              page={page}
+              page={values.page}
               totalPages={totalPages}
-              onPageChange={setPage}
+              onPageChange={(nextPage) => setFilter("page", nextPage)}
               totalItems={visible.length}
               pageSize={PAGE_SIZE}
             />

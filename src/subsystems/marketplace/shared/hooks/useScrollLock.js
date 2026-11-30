@@ -1,13 +1,12 @@
 import { useEffect } from 'react'
-
-let locks = 0
+import { acquireBodyScrollLock, releaseBodyScrollLock } from '../../../../lib/modalStack.js'
 
 export function useScrollLock(active = true) {
   useEffect(() => {
     if (!active) return
-    if (locks++ === 0) document.body.style.overflow = 'hidden'
+    acquireBodyScrollLock()
     return () => {
-      if (--locks === 0) document.body.style.overflow = ''
+      releaseBodyScrollLock()
     }
   }, [active])
 }

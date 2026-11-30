@@ -1,8 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../../hooks/useAuth";
 import { useToast } from "../../../../components/toast";
 import { useGlobalTheme } from "../../../../lib/theme.js";
+import {
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  unregisterModal,
+} from "../../../../lib/modalStack.js";
+import { useScrollLock } from "../../shared/hooks/useScrollLock.js";
 import { useSellerBrand } from "../../shared/SellerBrandContext.jsx";
 import { SELLER_ROOT_CLASSES } from "../../shared/sellerBrand.js";
 import ConfirmDialog from "../../../orders/components/Dialogs/ConfirmDialog.jsx";
@@ -37,6 +45,8 @@ function BrandIcon({ iconKey, className }) {
 }
 
 export default function Sidebar() {
+  const drawerId = useId();
+  const [drawerZ, setDrawerZ] = useState(70);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -44,6 +54,25 @@ export default function Sidebar() {
   const { theme, isDark } = useGlobalTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+
+  useScrollLock(mobileOpen);
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const stackIdx = registerModal(drawerId);
+    setDrawerZ(70 + stackIdx * 2);
+    const onKey = (e) => {
+      if (e.key === "Escape" && isTopModal(drawerId)) {
+        e.stopPropagation();
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      unregisterModal(drawerId);
+    };
+  }, [mobileOpen, drawerId]);
 
   const brand = useSellerBrand();
   const { basePrefix, portalLabel, rootClass, iconKey, theme: brandTheme } = brand;
@@ -261,9 +290,10 @@ export default function Sidebar() {
       </div>
 
       {/* Mobile Slide-Over Drawer */}
-      {mobileOpen && (
+      {mobileOpen && typeof document !== "undefined" && createPortal(
         <div
-          className="fixed inset-0 z-50 lg:hidden flex bg-slate-900/60 dark:bg-black/70 backdrop-blur-sm animate-fade-in"
+          style={{ zIndex: Math.max(drawerZ, 70 + getModalStackIndex(drawerId) * 2) }}
+          className="fixed inset-0 lg:hidden flex bg-slate-900/60 dark:bg-black/70 backdrop-blur-sm modal-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="Seller menu"
@@ -278,7 +308,8 @@ export default function Sidebar() {
           >
             {sidebarBody(true)}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

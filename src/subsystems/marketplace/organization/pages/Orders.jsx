@@ -1,5 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  unregisterModal,
+} from "../../../../lib/modalStack.js";
+import { useScrollLock } from "../../shared/hooks/useScrollLock.js";
 import { useSellerOrders } from "../components/orders/useSellerOrders";
 import { useSellerBrand } from "../../shared/SellerBrandContext.jsx";
 import FilterModal from "../components/orders/FilterModal";
@@ -12,8 +20,56 @@ import SellerRefundsTab from "../components/orders/SellerRefundsTab.jsx";
 import { SkeletonTableRows } from "../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../components/EmptyState.jsx";
 import Pagination from "../../../../components/Pagination.jsx";
+import {
+  ActiveFilterChips,
+  DateRangeSelect,
+  FilterBar,
+  FilterMenu,
+} from "../../../../components/filters";
 
 import "../components/orders/SellerOrders.css";
+
+const ORDER_STATUS_MENU_OPTIONS = [
+  { value: "Pending Payment", label: "Pending Payment" },
+  { value: "Pending Confirmation", label: "Pending Confirmation" },
+  { value: "Preparing", label: "Preparing" },
+  { value: "Ready for Pickup", label: "Ready for Pickup" },
+  { value: "Out for Delivery", label: "Out for Delivery" },
+  { value: "Completed", label: "Completed" },
+  { value: "Cancelled", label: "Cancelled" },
+  { value: "Rejected", label: "Rejected" },
+  { value: "Expired", label: "Expired" },
+  { value: "Failed", label: "Failed" },
+];
+
+const PAYMENT_STATUS_MENU_OPTIONS = [
+  { value: "Paid", label: "Paid" },
+  { value: "Pending", label: "Pending" },
+  { value: "Partially Refunded", label: "Partially Refunded" },
+  { value: "Refunded", label: "Refunded" },
+  { value: "Failed", label: "Failed" },
+  { value: "Cancelled", label: "Cancelled" },
+  { value: "Expired", label: "Expired" },
+];
+
+const DELIVERY_METHOD_MENU_OPTIONS = [
+  { value: "", label: "All Fulfillment" },
+  { value: "PICKUP", label: "Campus Pickup" },
+  { value: "ROOM_TO_ROOM", label: "Room-to-Room" },
+];
+
+const PAYMENT_METHOD_MENU_OPTIONS = [
+  { value: "", label: "All Payment Methods" },
+  { value: "ONLINE", label: "GCash (PayMongo)" },
+  { value: "CASH", label: "Cash" },
+];
+
+const SELLER_ORDER_SORT_OPTIONS = [
+  { value: "newest", label: "Newest First" },
+  { value: "oldest", label: "Oldest First" },
+  { value: "amount_desc", label: "Total: High to Low" },
+  { value: "amount_asc", label: "Total: Low to High" },
+];
 
 import {
   RotateCw,
@@ -41,6 +97,7 @@ export default function Orders() {
     allOrders,
     searchTerm,
     setSearchTerm,
+    clearSearch,
     setCurrentPage,
     orders,
     totalFiltered,
@@ -50,6 +107,13 @@ export default function Orders() {
     setIsFilterModalOpen,
     appliedFilters,
     setAppliedFilters,
+    datePreset,
+    from,
+    to,
+    setDateRange,
+    sortBy,
+    setSortBy,
+    resetAllFilters,
     selectedOrder,
     setSelectedOrder,
     thisWeekOnly,
@@ -68,10 +132,26 @@ export default function Orders() {
     rejectOrder,
   } = useSellerOrders();
 
+  const drawerId = useId();
+  const [drawerZ, setDrawerZ] = useState(60);
   const [activeTab, setActiveTab] = useState("orders");
   const [reasonModal, setReasonModal] = useState(null);
   const [confirmStatusAction, setConfirmStatusAction] = useState(null);
   const [receiptOrder, setReceiptOrder] = useState(null);
+
+  useScrollLock(Boolean(selectedOrder));
+
+  const closeOrderPanel = () => {
+    setSelectedOrder(null);
+    if (orderIdParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("orderId");
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  const closeOrderPanelRef = useRef(closeOrderPanel);
+  closeOrderPanelRef.current = closeOrderPanel;
 
   // Open slide-over automatically when navigated with ?orderId=...
   useEffect(() => {
@@ -84,29 +164,119 @@ export default function Orders() {
     }
   }, [orderIdParam, allOrders, setSelectedOrder]);
 
-  // Close slide-over on Escape
+  // Close slide-over on Escape only when it is the topmost modal
   useEffect(() => {
     if (!selectedOrder) return undefined;
+    const stackIdx = registerModal(drawerId);
+    setDrawerZ(60 + stackIdx * 2);
     const onKey = (e) => {
-      if (e.key === "Escape") closeOrderPanel();
+      if (e.key === "Escape" && isTopModal(drawerId)) {
+        e.stopPropagation();
+        closeOrderPanelRef.current();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [selectedOrder]);
-
-  const closeOrderPanel = () => {
-    setSelectedOrder(null);
-    if (orderIdParam) {
-      const next = new URLSearchParams(searchParams);
-      next.delete("orderId");
-      setSearchParams(next, { replace: true });
-    }
-  };
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      unregisterModal(drawerId);
+    };
+  }, [selectedOrder, drawerId]);
 
   const totalActiveFilters =
     appliedFilters.selectedCategories.length +
     appliedFilters.selectedStatuses.length +
-    appliedFilters.selectedPaymentStatuses.length;
+    appliedFilters.selectedPaymentStatuses.length +
+    (appliedFilters.deliveryMethod ? 1 : 0) +
+    (appliedFilters.paymentMethod ? 1 : 0) +
+    (from || to ? 1 : 0);
+
+  const activeChips = useMemo(() => {
+    const chips = [];
+    if (searchTerm && searchTerm.trim()) {
+      chips.push({
+        key: "search",
+        label: `Search: "${searchTerm.trim()}"`,
+        onRemove: () => clearSearch?.(),
+      });
+    }
+    (appliedFilters.selectedCategories || []).forEach((cat) => {
+      chips.push({
+        key: `cat-${cat}`,
+        label: `Category: ${cat}`,
+        onRemove: () =>
+          setAppliedFilters({
+            ...appliedFilters,
+            selectedCategories: appliedFilters.selectedCategories.filter((c) => c !== cat),
+          }),
+      });
+    });
+    (appliedFilters.selectedStatuses || []).forEach((st) => {
+      chips.push({
+        key: `st-${st}`,
+        label: `Status: ${st}`,
+        onRemove: () =>
+          setAppliedFilters({
+            ...appliedFilters,
+            selectedStatuses: appliedFilters.selectedStatuses.filter((s) => s !== st),
+          }),
+      });
+    });
+    (appliedFilters.selectedPaymentStatuses || []).forEach((pst) => {
+      chips.push({
+        key: `pst-${pst}`,
+        label: `Payment Status: ${pst}`,
+        onRemove: () =>
+          setAppliedFilters({
+            ...appliedFilters,
+            selectedPaymentStatuses: appliedFilters.selectedPaymentStatuses.filter((s) => s !== pst),
+          }),
+      });
+    });
+    if (appliedFilters.deliveryMethod) {
+      const dmLabel =
+        DELIVERY_METHOD_MENU_OPTIONS.find((o) => o.value === appliedFilters.deliveryMethod)?.label ||
+        appliedFilters.deliveryMethod;
+      chips.push({
+        key: "deliveryMethod",
+        label: `Fulfillment: ${dmLabel}`,
+        onRemove: () =>
+          setAppliedFilters({
+            ...appliedFilters,
+            deliveryMethod: "",
+          }),
+      });
+    }
+    if (appliedFilters.paymentMethod) {
+      const pmLabel =
+        PAYMENT_METHOD_MENU_OPTIONS.find((o) => o.value === appliedFilters.paymentMethod)?.label ||
+        appliedFilters.paymentMethod;
+      chips.push({
+        key: "paymentMethod",
+        label: `Payment: ${pmLabel}`,
+        onRemove: () =>
+          setAppliedFilters({
+            ...appliedFilters,
+            paymentMethod: "",
+          }),
+      });
+    }
+    if (from || to) {
+      chips.push({
+        key: "date",
+        label: `Date: ${from || "…"} → ${to || "…"}`,
+        onRemove: () => setDateRange({ preset: "all", from: "", to: "" }),
+      });
+    }
+    return chips;
+  }, [
+    searchTerm,
+    clearSearch,
+    appliedFilters,
+    setAppliedFilters,
+    from,
+    to,
+    setDateRange,
+  ]);
 
   return (
     <div className="flex min-h-screen bg-[#F8FAFC] relative">
@@ -256,52 +426,101 @@ export default function Orders() {
             </div>
           </div>
 
-          {/* Search, Filter & This Week Controls */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                aria-label="Search orders by ID, buyer, or product"
-                placeholder="Search by order ID, buyer, or item..."
-                className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
+          {/* Search, Filter & Date Range Controls */}
+          <FilterBar
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+            onClearSearch={clearSearch}
+            searchPlaceholder="Search by order ID, buyer name, QCU ID, or item..."
+            searchLabel="Search orders by ID, buyer, or product"
+            sortControl={
+              <FilterMenu
+                prefix="Sort:"
+                label="Sort"
+                ariaLabel="Sort seller orders"
+                value={sortBy}
+                options={SELLER_ORDER_SORT_OPTIONS}
+                onChange={setSortBy}
+                align="right"
               />
-            </div>
+            }
+            rightActions={
+              <button
+                type="button"
+                onClick={() => setIsFilterModalOpen(true)}
+                className={`h-10 inline-flex items-center gap-2 px-3.5 border rounded-xl text-xs font-bold shadow-sm transition-colors ${
+                  totalActiveFilters > 0
+                    ? "border-[#0284C7]/50 bg-sky-50 text-[#0369A1]"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>All Filters</span>
+                {totalActiveFilters > 0 && (
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#0284C7] text-white">
+                    {totalActiveFilters}
+                  </span>
+                )}
+              </button>
+            }
+          >
+            <FilterMenu
+              multiple
+              label="Order Status"
+              ariaLabel="Filter by order status"
+              value={appliedFilters.selectedStatuses}
+              options={ORDER_STATUS_MENU_OPTIONS}
+              onChange={(selectedStatuses) =>
+                setAppliedFilters({ ...appliedFilters, selectedStatuses })
+              }
+            />
 
-            <button
-              type="button"
-              onClick={() => setIsFilterModalOpen(true)}
-              className={`flex items-center space-x-2 px-4 py-2 border rounded-lg text-sm font-medium shadow-sm transition-colors ${
-                totalActiveFilters > 0
-                  ? "border-[#0284C7] bg-sky-50 text-[#0284C7]"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span>Filter</span>
-              {totalActiveFilters > 0 && (
-                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#0284C7] text-white">
-                  {totalActiveFilters}
-                </span>
-              )}
-            </button>
+            <FilterMenu
+              multiple
+              label="Payment Status"
+              ariaLabel="Filter by payment status"
+              value={appliedFilters.selectedPaymentStatuses}
+              options={PAYMENT_STATUS_MENU_OPTIONS}
+              onChange={(selectedPaymentStatuses) =>
+                setAppliedFilters({ ...appliedFilters, selectedPaymentStatuses })
+              }
+            />
 
-            <button
-              type="button"
-              aria-pressed={thisWeekOnly}
-              onClick={() => setThisWeekOnly((prev) => !prev)}
-              className={`flex items-center space-x-2 px-4 py-2 border rounded-lg text-sm font-semibold shadow-sm transition-colors ${
-                thisWeekOnly
-                  ? "border-[#0284C7] bg-[#0284C7] text-white"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              <Calendar className="w-4 h-4" />
-              <span>{thisWeekOnly ? "This Week (Active)" : "This Week"}</span>
-            </button>
-          </div>
+            <FilterMenu
+              label="Fulfillment"
+              ariaLabel="Filter by fulfillment method"
+              value={appliedFilters.deliveryMethod}
+              options={DELIVERY_METHOD_MENU_OPTIONS}
+              onChange={(deliveryMethod) =>
+                setAppliedFilters({ ...appliedFilters, deliveryMethod })
+              }
+            />
+
+            <FilterMenu
+              label="Payment Method"
+              ariaLabel="Filter by payment method"
+              value={appliedFilters.paymentMethod}
+              options={PAYMENT_METHOD_MENU_OPTIONS}
+              onChange={(paymentMethod) =>
+                setAppliedFilters({ ...appliedFilters, paymentMethod })
+              }
+            />
+
+            <DateRangeSelect
+              preset={datePreset}
+              from={from}
+              to={to}
+              onChange={setDateRange}
+              align="left"
+            />
+          </FilterBar>
+
+          <ActiveFilterChips
+            chips={activeChips}
+            totalCount={loading ? undefined : totalFiltered}
+            resultLabel={totalFiltered === 1 ? "order" : "orders"}
+            onClearAll={resetAllFilters}
+          />
 
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">
@@ -315,28 +534,20 @@ export default function Orders() {
             <EmptyState
               variant="orders"
               title={
-                thisWeekOnly || searchTerm || totalActiveFilters > 0
+                activeChips.length > 0
                   ? "No orders match this view"
                   : "No customer orders yet"
               }
               description={
-                thisWeekOnly
-                  ? "No orders were placed this week yet. Turn off 'This Week' or clear filters to view older orders."
+                activeChips.length > 0
+                  ? "No orders match your current search, date range, or status filters."
                   : "Orders placed by QCU buyers will appear here for confirmation and fulfillment."
               }
               action={
-                (thisWeekOnly || searchTerm || totalActiveFilters > 0) && (
+                activeChips.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearchTerm("");
-                      setThisWeekOnly(false);
-                      setAppliedFilters({
-                        selectedCategories: [],
-                        selectedStatuses: [],
-                        selectedPaymentStatuses: [],
-                      });
-                    }}
+                    onClick={resetAllFilters}
                     className="rounded-lg bg-[#0284C7] px-4 py-2 text-xs font-semibold text-white"
                   >
                     Reset Filters
@@ -434,17 +645,18 @@ export default function Orders() {
       />
 
       {/* ORDER DETAILS SLIDE-OVER PANEL */}
-      {selectedOrder && (
+      {selectedOrder && typeof document !== "undefined" && createPortal(
         <div
           role="dialog"
           aria-modal="true"
           aria-label={`Order details for ${selectedOrder.id}`}
+          style={{ zIndex: Math.max(drawerZ, 60 + getModalStackIndex(drawerId) * 2) }}
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) closeOrderPanel();
           }}
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex justify-end"
+          className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm flex justify-end modal-overlay"
         >
-          <div className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col overflow-y-auto">
+          <div className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col overflow-y-auto overscroll-contain">
             <div className="p-6 border-b border-slate-200 flex items-start justify-between bg-white sticky top-0 z-10">
               <div>
                 <span className="text-[11px] font-semibold text-slate-400 tracking-wider uppercase">
@@ -922,7 +1134,8 @@ export default function Orders() {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <OrderReceiptModal

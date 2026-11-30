@@ -120,6 +120,7 @@ export const PRODUCT_SORT = {
   NEWEST: 'newest',
   PRICE_ASC: 'price_asc',
   PRICE_DESC: 'price_desc',
+  NAME_ASC: 'name_asc',
 };
 
 // Validation rules mirrored from bizzyqcu-server (auth.validation.ts)

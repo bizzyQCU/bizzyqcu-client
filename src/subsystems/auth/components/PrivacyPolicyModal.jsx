@@ -1,7 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
+import {
+  acquireBodyScrollLock,
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  releaseBodyScrollLock,
+  unregisterModal,
+} from '../../../lib/modalStack.js';
 
 export const PRIVACY_POLICY_UPDATED = 'Last updated: November 2026 • RA 10173 Compliant';
 
@@ -54,9 +62,11 @@ export const PRIVACY_POLICY_SECTIONS = [
  * Accessible RA 10173 Privacy Policy modal rendered via a document.body portal.
  */
 export function PrivacyPolicyModal({ open, onClose }) {
+  const reactId = useId();
   const modalRef = useRef(null);
   const previousFocusRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const [zIndex, setZIndex] = useState(60);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -65,11 +75,13 @@ export function PrivacyPolicyModal({ open, onClose }) {
   useEffect(() => {
     if (!open) return undefined;
     previousFocusRef.current = document.activeElement;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const stackIdx = registerModal(reactId);
+    setZIndex(60 + stackIdx * 2);
+    acquireBodyScrollLock();
 
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && isTopModal(reactId)) {
+        e.stopPropagation();
         onCloseRef.current?.();
         return;
       }
@@ -96,12 +108,18 @@ export function PrivacyPolicyModal({ open, onClose }) {
     return () => {
       cancelAnimationFrame(frameId);
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
-      previousFocusRef.current?.focus?.();
+      unregisterModal(reactId);
+      releaseBodyScrollLock();
+      const prev = previousFocusRef.current;
+      if (prev && typeof prev.focus === 'function' && document.contains(prev)) {
+        prev.focus({ preventScroll: true });
+      }
     };
-  }, [open]);
+  }, [open, reactId]);
 
   if (!open || typeof document === 'undefined') return null;
+
+  const computedZ = Math.max(zIndex, 60 + getModalStackIndex(reactId) * 2);
 
   const scrollToSection = (sectionId) => {
     document.getElementById(`privacy-modal-${sectionId}`)?.scrollIntoView({
@@ -115,7 +133,8 @@ export function PrivacyPolicyModal({ open, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="privacy-modal-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm modal-overlay"
+      style={{ zIndex: computedZ }}
+      className="fixed inset-0 flex items-center justify-center p-4 sm:p-6 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm modal-overlay"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCloseRef.current?.();
       }}

@@ -26,7 +26,6 @@ import {
   X,
 } from 'lucide-react'
 import {
-  applyForSeller,
   changePassword,
   deleteDevice,
   getAccountStatus,
@@ -45,9 +44,10 @@ import PasskeySetup from '../components/PasskeySetup.jsx'
 import { SkeletonProfile } from '../../../components/Skeleton.jsx'
 import { useAuth } from '../../../hooks/useAuth'
 import { useToast } from '../../../components/toast'
+import { emitLiveSync } from '../../../lib/liveSync'
 import ConfirmDialog from '../../orders/components/Dialogs/ConfirmDialog.jsx'
 import { getErrorMessage } from '../../../lib/api-client'
-import { MEMBER_TYPES, MIN_PASSWORD_LENGTH, SELLER_TYPES } from '../../../lib/constants'
+import { MIN_PASSWORD_LENGTH, SELLER_TYPES } from '../../../lib/constants'
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: 'Student Enterprise (BSE / OJT)',
@@ -286,9 +286,8 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
       <ConfirmDialog
         open={confirming}
         title="Remove passkey device?"
-        message={`Remove "${device.deviceName || 'Unnamed device'}"?${
-          isLast ? ' This is your only passkey — make sure you have a password set, or you may be locked out.' : ''
-        }`}
+        message={`Remove "${device.deviceName || 'Unnamed device'}"?${isLast ? ' This is your only passkey — make sure you have a password set, or you may be locked out.' : ''
+          }`}
         confirmLabel={deleting ? 'Removing…' : 'Remove device'}
         tone="danger"
         icon="trash"
@@ -551,8 +550,8 @@ export default function AccountSecurity() {
     }
   }
 
-  // POST /auth/seller-application OR POST /auth/seller/resubmit
-  const handleSellerSubmit = async (e, isResubmit = false) => {
+  // POST /auth/seller/resubmit
+  const handleSellerSubmit = async (e) => {
     e.preventDefault()
     setSellerErr(null)
     setSellerMsg(null)
@@ -567,9 +566,7 @@ export default function AccountSecurity() {
         documentType: 'SELLER_ENDORSEMENT',
         qcuIdNumber: profile.qcuIdNumber,
       })
-      const res = isResubmit
-        ? await resubmitSellerVerification({ sellerType: sellerTypeInput, supportingDocumentUrl })
-        : await applyForSeller({ sellerType: sellerTypeInput, supportingDocumentUrl })
+      const res = await resubmitSellerVerification({ sellerType: sellerTypeInput, supportingDocumentUrl })
       const msg = res.message || 'Seller endorsement submitted for administrator review.'
       setSellerMsg(msg)
       toast.success(msg)
@@ -616,9 +613,21 @@ export default function AccountSecurity() {
     setEmailErr(null)
     setEmailMsg(null)
     try {
-      await updateEmail({ email: clean })
-      setEmailMsg('Email address updated.')
-      toast.success('Email address updated.')
+      const res = await updateEmail({ email: clean })
+      const needsVerify = Boolean(res?.data?.requiresAdminVerification || res?.requiresAdminVerification)
+      const msg =
+        res?.message ||
+        (needsVerify
+          ? 'Email updated and submitted for administrator verification.'
+          : 'Email address updated.')
+      setEmailMsg(msg)
+      if (needsVerify) {
+        toast.info(msg)
+        emitLiveSync('verifications', { reason: 'seller_email_updated' })
+        emitLiveSync('products', { reason: 'seller_email_updated' })
+      } else {
+        toast.success(msg)
+      }
       setEmailModalOpen(false)
       await refreshUser()
       await load()
@@ -775,7 +784,9 @@ export default function AccountSecurity() {
             Account Settings
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Manage your QCU profile, security credentials, passkeys, and campus seller status.
+            {sellerRole || seller
+              ? 'Manage your QCU profile, security credentials, passkeys, and campus seller status.'
+              : 'Manage your QCU profile, security credentials, and registered passkey devices.'}
           </p>
         </div>
 
@@ -819,7 +830,7 @@ export default function AccountSecurity() {
       </div>
 
       {/* Top Status & Feedback Banners */}
-      {(notice || error || profile.verificationStatus !== 'VERIFIED') && (
+      {(notice || error || profile.verificationStatus !== 'VERIFIED' || profile.isRestricted || profile.isMuted) && (
         <div className="space-y-4 mb-6">
           {notice && <InlineBanner tone="success">{notice}</InlineBanner>}
           {error && <InlineBanner tone="error">{error}</InlineBanner>}
@@ -854,6 +865,32 @@ export default function AccountSecurity() {
               <p className="font-bold">Identity Verification Pending</p>
               <p className="text-xs leading-relaxed mt-0.5 opacity-90">
                 Your QCU ID and live selfie are awaiting administrator verification.
+              </p>
+            </InlineBanner>
+          )}
+
+          {profile.isRestricted && (
+            <InlineBanner tone="error">
+              <p className="font-bold">Account Restricted</p>
+              <p className="text-xs leading-relaxed mt-0.5 opacity-90">
+                Your account is currently restricted from marketplace transactions
+                {profile.restrictedUntil ? ` until ${formatDate(profile.restrictedUntil)}` : ''}
+                {profile.restrictionReason ? ` (${profile.restrictionReason})` : ''}. You may appeal via{' '}
+                <Link to="/contact-admin" className="font-bold underline">
+                  Support Desk
+                </Link>
+                .
+              </p>
+            </InlineBanner>
+          )}
+
+          {profile.isMuted && (
+            <InlineBanner tone="info">
+              <p className="font-bold">Messaging Muted</p>
+              <p className="text-xs leading-relaxed mt-0.5 opacity-90">
+                Your account is currently muted from sending order messages
+                {profile.mutedUntil ? ` until ${formatDate(profile.mutedUntil)}` : ''}
+                {profile.muteReason ? ` (${profile.muteReason})` : ''}. Support tickets remain available.
               </p>
             </InlineBanner>
           )}
@@ -1318,26 +1355,26 @@ export default function AccountSecurity() {
             </div>
           </section>
 
-          {/* CAMPUS SELLER STATUS / APPLICATION */}
-          <section className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-white/10 p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-white/10 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-sky-50 dark:bg-amber-400/15 flex items-center justify-center text-[#0284C7] dark:text-amber-300 shrink-0">
-                  <Store className="w-4 h-4" aria-hidden="true" />
+          {/* CAMPUS SELLER STATUS (ONLY FOR SELLER ACCOUNTS) */}
+          {Boolean(seller) && (
+            <section className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-white/10 p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-white/10 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-full bg-sky-50 dark:bg-amber-400/15 flex items-center justify-center text-[#0284C7] dark:text-amber-300 shrink-0">
+                    <Store className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-white">Campus Seller Status</h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Track your seller endorsement status and resubmit documents if needed.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-lg font-bold text-slate-800 dark:text-white">Campus Seller Status</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Apply to open a campus store or track your seller endorsement status.
-                  </p>
-                </div>
+                <span className={`px-3 py-1 rounded-full border text-xs font-bold ${sellerBadge.cls}`}>
+                  {sellerBadge.label}
+                </span>
               </div>
-              <span className={`px-3 py-1 rounded-full border text-xs font-bold ${sellerBadge.cls}`}>
-                {sellerBadge.label}
-              </span>
-            </div>
 
-            {seller ? (
               <div className="space-y-4">
                 <div className="rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div>
@@ -1386,27 +1423,8 @@ export default function AccountSecurity() {
                   />
                 )}
               </div>
-            ) : profile.memberType === MEMBER_TYPES.STUDENT ? (
-              <SellerEndorsementForm
-                isResubmit={false}
-                sellerType={sellerTypeInput}
-                onSellerTypeChange={setSellerTypeInput}
-                docFile={sellerDocFile}
-                onDocChange={setSellerDocFile}
-                submitting={submittingSeller}
-                error={sellerErr}
-                message={sellerMsg}
-                onError={setSellerErr}
-                onSubmit={handleSellerSubmit}
-              />
-            ) : (
-              <div className="rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 p-4 text-sm text-slate-600 dark:text-slate-300">
-                Faculty and Staff accounts are eligible for campus shopping (
-                <code className="text-[#0369A1] dark:text-amber-300 font-semibold">BUYER</code>). Only enrolled QCU
-                students may register as sellers.
-              </div>
-            )}
-          </section>
+            </section>
+          )}
         </div>
       </div>
 
@@ -1429,7 +1447,9 @@ export default function AccountSecurity() {
                 Change Email Address
               </h3>
               <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
-                Login verification codes will be sent to your updated email address.
+                {seller
+                  ? 'Login verification codes will be sent to your updated email address. Because this modifies seller account info, your seller verification will become Pending until reviewed by an administrator.'
+                  : 'Login verification codes will be sent to your updated email address.'}
               </p>
 
               <form onSubmit={handleConfirmEmailModal}>

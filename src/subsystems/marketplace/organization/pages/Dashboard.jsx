@@ -147,6 +147,13 @@ export default function Dashboard() {
     { topics: ["orders", "products", "verifications"], intervalMs: 7000, enabled: !isPendingApproval }
   );
 
+  useLiveSync(
+    useCallback(() => {
+      refreshUser().catch(() => {});
+    }, [refreshUser]),
+    { topics: ["verifications"], intervalMs: 7000, enabled: isPendingApproval }
+  );
+
   const handleRefresh = async () => {
     if (isPendingApproval) {
       setLoading(true);

@@ -15,6 +15,7 @@ import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 import { resolveMediaUrl } from "../../../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../../../lib/liveSync.js";
 import useLiveSync from "../../../../../hooks/useLiveSync.js";
+import { useFilterParams } from "../../../../../hooks/useFilterParams.js";
 import {
   buildMarketplaceCategories,
   clearProductCategoryOverride,
@@ -40,6 +41,18 @@ function findMatchingCategory(categoryList, categoryId, categoryName) {
     ) || null
   );
 }
+
+const SELLER_PRODUCTS_FILTER_DEFAULTS = {
+  search: "",
+  categories: [],
+  approvalStatuses: [],
+  availabilities: [],
+  stockLevels: [],
+  minPrice: "",
+  maxPrice: "",
+  sort: "newest",
+  page: 1,
+};
 
 /**
  * Normalises a raw product returned from the server into standard UI fields.
@@ -109,15 +122,37 @@ export function useProducts() {
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
 
-  const [searchTerm, setSearchTerm] = useState("");
-  const [appliedFilters, setAppliedFilters] = useState({
-    categories: [],
-    approvalStatuses: [],
-    availabilities: [],
-    stockLevels: [],
-  });
-  const [sortBy, setSortBy] = useState("newest");
-  const [currentPage, setCurrentPage] = useState(1);
+  const {
+    values,
+    searchInput,
+    setSearchInput,
+    clearSearch,
+    setFilter,
+    setFilters,
+    resetFilters,
+  } = useFilterParams(SELLER_PRODUCTS_FILTER_DEFAULTS);
+
+  const searchTerm = searchInput;
+  const appliedFilters = useMemo(
+    () => ({
+      categories: Array.isArray(values.categories) ? values.categories : [],
+      approvalStatuses: Array.isArray(values.approvalStatuses) ? values.approvalStatuses : [],
+      availabilities: Array.isArray(values.availabilities) ? values.availabilities : [],
+      stockLevels: Array.isArray(values.stockLevels) ? values.stockLevels : [],
+      minPrice: values.minPrice ?? "",
+      maxPrice: values.maxPrice ?? "",
+    }),
+    [
+      values.categories,
+      values.approvalStatuses,
+      values.availabilities,
+      values.stockLevels,
+      values.minPrice,
+      values.maxPrice,
+    ]
+  );
+  const sortBy = values.sort || "newest";
+  const currentPage = values.page || 1;
 
   const fetchStoreInfo = useCallback(async () => {
     try {
@@ -210,11 +245,17 @@ export function useProducts() {
   }, [products]);
 
   const filteredProducts = useMemo(() => {
+    const minVal = String(appliedFilters.minPrice ?? "").trim() !== "" ? Number(appliedFilters.minPrice) : null;
+    const maxVal = String(appliedFilters.maxPrice ?? "").trim() !== "" ? Number(appliedFilters.maxPrice) : null;
+
     return products
       .filter((product) => {
-        if (searchTerm.trim()) {
-          const query = searchTerm.trim().toLowerCase();
-          if (!product.name?.toLowerCase().includes(query)) return false;
+        if (values.search && values.search.trim()) {
+          const query = values.search.trim().toLowerCase();
+          const nameMatch = product.name?.toLowerCase().includes(query);
+          const descMatch = product.description?.toLowerCase().includes(query);
+          const catMatch = product.categoryName?.toLowerCase().includes(query);
+          if (!nameMatch && !descMatch && !catMatch) return false;
         }
 
         if (appliedFilters.categories.length > 0) {
@@ -269,6 +310,10 @@ export function useProducts() {
           if (!matchStock) return false;
         }
 
+        const priceNum = Number(product.price) || 0;
+        if (minVal !== null && Number.isFinite(minVal) && priceNum < minVal) return false;
+        if (maxVal !== null && Number.isFinite(maxVal) && priceNum > maxVal) return false;
+
         return true;
       })
       .sort((a, b) => {
@@ -276,9 +321,12 @@ export function useProducts() {
         if (sortBy === "oldest") return new Date(a.createdAt) - new Date(b.createdAt);
         if (sortBy === "price_asc") return Number(a.price) - Number(b.price);
         if (sortBy === "price_desc") return Number(b.price) - Number(a.price);
+        if (sortBy === "name_asc") return String(a.name || "").localeCompare(String(b.name || ""));
+        if (sortBy === "stock_asc") return Number(a.stockQuantity) - Number(b.stockQuantity);
+        if (sortBy === "stock_desc") return Number(b.stockQuantity) - Number(a.stockQuantity);
         return 0;
       });
-  }, [products, searchTerm, appliedFilters, sortBy]);
+  }, [products, categories, values.search, appliedFilters, sortBy]);
 
   const totalItems = filteredProducts.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
@@ -295,44 +343,51 @@ export function useProducts() {
       appliedFilters.categories.length +
       appliedFilters.approvalStatuses.length +
       appliedFilters.availabilities.length +
-      appliedFilters.stockLevels.length,
+      appliedFilters.stockLevels.length +
+      (appliedFilters.minPrice !== "" || appliedFilters.maxPrice !== "" ? 1 : 0),
     [appliedFilters]
   );
 
-  const applyFilters = useCallback((newFilters) => {
-    setAppliedFilters(newFilters);
-    setCurrentPage(1);
-  }, []);
+  const applyFilters = useCallback(
+    (newFilters) => {
+      setFilters({
+        categories: Array.isArray(newFilters.categories) ? newFilters.categories : [],
+        approvalStatuses: Array.isArray(newFilters.approvalStatuses) ? newFilters.approvalStatuses : [],
+        availabilities: Array.isArray(newFilters.availabilities) ? newFilters.availabilities : [],
+        stockLevels: Array.isArray(newFilters.stockLevels) ? newFilters.stockLevels : [],
+        minPrice: newFilters.minPrice ?? "",
+        maxPrice: newFilters.maxPrice ?? "",
+      });
+    },
+    [setFilters]
+  );
 
   const clearAllFilters = useCallback(() => {
-    setSearchTerm("");
-    setAppliedFilters({
-      categories: [],
-      approvalStatuses: [],
-      availabilities: [],
-      stockLevels: [],
-    });
-    setSortBy("newest");
-    setCurrentPage(1);
-  }, []);
+    resetFilters();
+  }, [resetFilters]);
 
-  const handleSetSearchTerm = useCallback((val) => {
-    setSearchTerm(val);
-    setCurrentPage(1);
-  }, []);
+  const handleSetSearchTerm = useCallback(
+    (val) => {
+      if (!val) clearSearch();
+      else setSearchInput(val);
+    },
+    [clearSearch, setSearchInput]
+  );
 
-  const handleSetSortBy = useCallback((val) => {
-    setSortBy(val);
-    setCurrentPage(1);
-  }, []);
+  const handleSetSortBy = useCallback(
+    (val) => {
+      setFilter("sort", val);
+    },
+    [setFilter]
+  );
 
   const handlePageChange = useCallback(
     (pageNumber) => {
       if (pageNumber >= 1 && pageNumber <= totalPages) {
-        setCurrentPage(pageNumber);
+        setFilter("page", pageNumber);
       }
     },
-    [totalPages]
+    [totalPages, setFilter]
   );
 
   // Add Product (uploads files to POST /upload/multiple, then calls POST /marketplace/products)
@@ -448,7 +503,7 @@ export function useProducts() {
         }
 
         setProducts((prev) => [created, ...prev]);
-        setCurrentPage(1);
+        setFilter("page", 1);
         emitLiveSync("products", { productId: created.id });
         emitLiveSync("verifications", { productId: created.id });
         toast.success(`Added "${created.name}" — sent to admin for approval.`);
@@ -462,7 +517,7 @@ export function useProducts() {
         setActionLoading(false);
       }
     },
-    [storeInfo?.id, categories, fetchStoreInfo, fetchCategories]
+    [storeInfo?.id, categories, fetchStoreInfo, fetchCategories, setFilter]
   );
 
   // Edit Product (uploads any newly added files, merges with kept URLs, calls PATCH /marketplace/products/:id)

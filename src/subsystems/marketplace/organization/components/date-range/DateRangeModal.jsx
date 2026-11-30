@@ -1,4 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  unregisterModal,
+} from "../../../../../lib/modalStack.js";
 import { useDraftRange } from "../../../shared/hooks/useDateRange";
 import { useScrollLock } from "../../../shared/hooks/useScrollLock";
 import { fmtRange, previousPeriod, fmt, startOfDay } from "../../../shared/utils/dates";
@@ -12,33 +19,51 @@ const ICON_CLASSES =
 const BUTTON_BASE = "px-4 py-2 text-xs font-semibold rounded-lg shadow-sm transition-colors";
 
 export default function DateRangeModal({ open, applied, onApply, onClose }) {
+  const reactId = useId();
   const { draft, setDraft, viewMonth, setViewMonth, pickPreset, pickDay, days } = useDraftRange(applied);
   const dialogRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [zIndex, setZIndex] = useState(60);
 
   useScrollLock(open);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
+    const prevFocus = document.activeElement;
+    const stackIdx = registerModal(reactId);
+    setZIndex(60 + stackIdx * 2);
+
     const handleEscape = (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && isTopModal(reactId)) {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current?.();
       }
     };
-    document.addEventListener("keydown", handleEscape);
-    dialogRef.current?.focus();
-    return () => document.removeEventListener("keydown", handleEscape);
-  }, [open, onClose]);
+    window.addEventListener("keydown", handleEscape);
+    const focusTimer = requestAnimationFrame(() => dialogRef.current?.focus());
 
-  if (!open) return null;
+    return () => {
+      cancelAnimationFrame(focusTimer);
+      window.removeEventListener("keydown", handleEscape);
+      unregisterModal(reactId);
+      if (prevFocus && typeof prevFocus.focus === "function" && document.contains(prevFocus)) {
+        prevFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [open, reactId]);
 
+  if (!open || typeof document === "undefined") return null;
+
+  const computedZ = Math.max(zIndex, 60 + getModalStackIndex(reactId) * 2);
   const complete = draft.start && draft.end;
   const prev = complete ? previousPeriod(draft.start, draft.end) : null;
   const overlapsEvent = complete && events.filter((e) => e.start <= draft.end && e.end >= draft.start);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-sm"
+      style={{ zIndex: computedZ }}
+      className="fixed inset-0 flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm modal-overlay"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -47,7 +72,7 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
         aria-modal="true"
         aria-labelledby="date-modal-title"
         tabIndex={-1}
-        className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-[880px] max-h-[95vh] overflow-y-auto flex flex-col outline-none"
+        className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-[880px] max-h-[min(95vh,calc(100dvh-2rem))] overflow-y-auto overscroll-contain flex flex-col outline-none modal-spring"
       >
         <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-start gap-3">
@@ -169,6 +194,7 @@ export default function DateRangeModal({ open, applied, onApply, onClose }) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

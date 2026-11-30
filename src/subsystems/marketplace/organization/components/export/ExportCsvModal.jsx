@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  unregisterModal,
+} from "../../../../../lib/modalStack.js";
 import { getSellerAnalytics } from "../../../api";
 import { exportDatasets } from "../../../shared/data/exportDatasets";
 import { buildExport, downloadText, formatBytes } from "../../../shared/utils/csv";
@@ -32,7 +39,28 @@ export default function ExportCsvModal({
   user,
   onClose,
 }) {
+  const reactId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [zIndex, setZIndex] = useState(60);
+
   useScrollLock(true);
+
+  useEffect(() => {
+    const stackIdx = registerModal(reactId);
+    setZIndex(60 + stackIdx * 2);
+    const onKey = (e) => {
+      if (e.key === "Escape" && isTopModal(reactId)) {
+        e.stopPropagation();
+        onCloseRef.current?.();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      unregisterModal(reactId);
+    };
+  }, [reactId]);
   const toast = useToast();
   const brand = useSellerBrand();
 
@@ -149,17 +177,18 @@ export default function ExportCsvModal({
     onClose();
   };
 
-  return (
-    <>
+  const computedZ = Math.max(zIndex, 60 + getModalStackIndex(reactId) * 2);
+  const modalNode = (
       <div
         id="export-csv-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-headline"
+        style={{ zIndex: computedZ }}
         onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/65 backdrop-blur-[6px]"
+        className="fixed inset-0 flex items-center justify-center p-4 sm:p-6 bg-slate-950/65 backdrop-blur-[6px] modal-overlay"
       >
-        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-[620px] overflow-hidden flex flex-col">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-[620px] max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain flex flex-col modal-spring">
           {/* Header */}
           <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between">
             <div className="flex items-start gap-3.5">
@@ -406,8 +435,13 @@ export default function ExportCsvModal({
           </div>
         </div>
       </div>
+  );
 
-      {/* Rendered after the export overlay, so with the same z-50 it stacks on top */}
+  return (
+    <>
+      {typeof document !== "undefined" ? createPortal(modalNode, document.body) : modalNode}
+
+      {/* Registered on top via modalStack so DateRangeModal overlays cleanly */}
       {pickingRange && (
         <DateRangeModal
           open

@@ -1,17 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import {
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  unregisterModal,
+} from "../../../lib/modalStack.js";
 import {
   BarChart3,
   ExternalLink,
   LogOut,
   Menu,
   MessageSquareWarning,
+  PackageCheck,
   ScrollText,
   ShieldAlert,
   ShieldCheck,
   Store,
   TrendingUp,
   Users,
+  UserX,
   X,
 } from "lucide-react";
 import darkLogoImage from "../../auth/assets/bizzyqcu-logo.png";
@@ -21,6 +30,7 @@ import { useGlobalTheme } from "../../../lib/theme.js";
 import { useAuth } from "../../../hooks";
 import { destinationFor } from "../../auth/utils/sellerRedirect.js";
 import { useToast } from "../../../components/toast";
+import { useScrollLock } from "../../marketplace/shared/hooks/useScrollLock.js";
 import { SkeletonKpiRow, SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import ConfirmDialog from "../../orders/components/Dialogs/ConfirmDialog.jsx";
 import AnalyticsTab from "../components/AnalyticsTab";
@@ -29,11 +39,15 @@ import ComplaintsTab from "../components/ComplaintsTab";
 import DuplicatesTab from "../components/DuplicatesTab";
 import DemandTab from "../components/DemandTab";
 import AuditLogTab from "../components/AuditLogTab";
+import ModerationTab from "../components/ModerationTab";
+import ProductControlsTab from "../components/ProductControlsTab";
 import "./AdminDashboard.css";
 
 const NAV_TABS = [
   { id: "complaints", label: "Complaints", icon: MessageSquareWarning },
   { id: "verification", label: "Verification Queue", icon: ShieldCheck },
+  { id: "moderation", label: "User Moderation", icon: UserX },
+  { id: "products", label: "Product Controls", icon: PackageCheck },
   { id: "audit", label: "Audit & Transactions", icon: ScrollText },
   { id: "analytics", label: "Page Analytics", icon: BarChart3 },
   { id: "demand", label: "Demand Trends", icon: TrendingUp },
@@ -82,6 +96,8 @@ function BrandIdentity({ onClick, onDarkSurface = false }) {
 }
 
 export default function AdminDashboard() {
+  const drawerId = useId();
+  const [drawerZ, setDrawerZ] = useState(70);
   const [activeTab, setActiveTab] = useState("complaints");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -90,14 +106,24 @@ export default function AdminDashboard() {
   const toast = useToast();
   const navigate = useNavigate();
 
+  useScrollLock(mobileMenuOpen);
+
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
+    const stackIdx = registerModal(drawerId);
+    setDrawerZ(70 + stackIdx * 2);
     const onKey = (e) => {
-      if (e.key === "Escape") setMobileMenuOpen(false);
+      if (e.key === "Escape" && isTopModal(drawerId)) {
+        e.stopPropagation();
+        setMobileMenuOpen(false);
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [mobileMenuOpen]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      unregisterModal(drawerId);
+    };
+  }, [mobileMenuOpen, drawerId]);
 
   if (loading) {
     return (
@@ -253,55 +279,63 @@ export default function AdminDashboard() {
         </div>
       </aside>
 
-      {/* Mobile Slide-Over Drawer */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 lg:hidden flex bg-slate-900/60 dark:bg-black/70 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setMobileMenuOpen(false);
-          }}
-        >
-          <aside className="admin-sidebar admin-sidebar-drawer w-72 max-w-[85vw] h-full flex flex-col justify-between shadow-2xl">
-            <div>
-              <div className="h-20 px-5 border-b border-white/15 flex items-center justify-between">
-                <BrandIdentity onDarkSurface onClick={() => setMobileMenuOpen(false)} />
+      {/* Mobile Slide-Over Drawer (portaled so parent scroll/layout cannot clip it) */}
+      {mobileMenuOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Admin navigation menu"
+            data-theme={theme}
+            style={{ zIndex: Math.max(drawerZ, 70 + getModalStackIndex(drawerId) * 2) }}
+            className={`admin-shell ${theme === "dark" ? "dark " : ""}fixed inset-0 lg:hidden flex bg-slate-900/60 dark:bg-black/70 backdrop-blur-sm modal-overlay`}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setMobileMenuOpen(false);
+            }}
+          >
+            <aside className="admin-sidebar admin-sidebar-drawer w-72 max-w-[85vw] h-full flex flex-col justify-between shadow-2xl">
+              <div>
+                <div className="h-20 px-5 border-b border-white/15 flex items-center justify-between">
+                  <BrandIdentity onDarkSurface onClick={() => setMobileMenuOpen(false)} />
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-label="Close navigation drawer"
+                    className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/15"
+                  >
+                    <X className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {renderSidebarNav("Mobile admin navigation", () => setMobileMenuOpen(false))}
+              </div>
+
+              <div className="p-4 border-t border-white/15 space-y-2.5">
+                <div className="px-3.5 py-2.5 rounded-2xl bg-white/15 dark:bg-white/10 border border-white/20 text-xs">
+                  <div className="font-extrabold text-white truncate">
+                    {user?.fullName || "Admin Officer"}
+                  </div>
+                  <div className="text-sky-100 dark:text-amber-300 font-mono font-semibold truncate">
+                    {user?.qcuIdNumber || user?.email}
+                  </div>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setMobileMenuOpen(false)}
-                  aria-label="Close navigation drawer"
-                  className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/15"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setConfirmSignOut(true);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-extrabold text-white bg-white/15 hover:bg-rose-500 border border-white/25 hover:border-rose-400 transition-colors"
                 >
-                  <X className="w-5 h-5" aria-hidden="true" />
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
+                  <span>Sign Out</span>
                 </button>
               </div>
-
-              {renderSidebarNav("Mobile admin navigation", () => setMobileMenuOpen(false))}
-            </div>
-
-            <div className="p-4 border-t border-white/15 space-y-2.5">
-              <div className="px-3.5 py-2.5 rounded-2xl bg-white/15 dark:bg-white/10 border border-white/20 text-xs">
-                <div className="font-extrabold text-white truncate">
-                  {user?.fullName || "Admin Officer"}
-                </div>
-                <div className="text-sky-100 dark:text-amber-300 font-mono font-semibold truncate">
-                  {user?.qcuIdNumber || user?.email}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setConfirmSignOut(true);
-                }}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-extrabold text-white bg-white/15 hover:bg-rose-500 border border-white/25 hover:border-rose-400 transition-colors"
-              >
-                <LogOut className="w-4 h-4" aria-hidden="true" />
-                <span>Sign Out</span>
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
+            </aside>
+          </div>,
+          document.body
+        )}
 
       {/* Main Content Area */}
       <div className="admin-content-panel flex-1 min-w-0 flex flex-col">
@@ -362,9 +396,11 @@ export default function AdminDashboard() {
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 pb-16">
-          <section className="animate-fade-in">
+          <section>
             {activeTab === "complaints" && <ComplaintsTab />}
             {activeTab === "verification" && <VerificationTab />}
+            {activeTab === "moderation" && <ModerationTab />}
+            {activeTab === "products" && <ProductControlsTab />}
             {activeTab === "audit" && <AuditLogTab />}
             {activeTab === "analytics" && <AnalyticsTab />}
             {activeTab === "demand" && <DemandTab />}

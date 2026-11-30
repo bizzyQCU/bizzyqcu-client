@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import Icon from "../../../../components/Icon.jsx";
 import VerifiedSeal from "../../../../components/VerifiedSeal.jsx";
 import { SkeletonGrid } from "../../../../components/Skeleton.jsx";
@@ -14,7 +14,9 @@ import { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
+import { useFilterParams } from "../../../../hooks/useFilterParams.js";
 import { buildMarketplaceCategories, resolveProductCategoryName } from "../../../../lib/categories.js";
+import { ActiveFilterChips, FilterBar, FilterMenu, PriceRangeControl } from "../../../../components/filters";
 import Lightbox from "../../components/MarketPage/Lightbox.jsx";
 import ProductDetailModal from "../../components/MarketPage/ProductDetailModal.jsx";
 import { buildBuyNowCheckoutState, clampPurchaseQuantity } from "../../components/MarketPage/marketplaceHelpers.js";
@@ -26,6 +28,23 @@ const SELLER_TYPE_LABELS = {
   INDEPENDENT_SELLER: "Independent",
 };
 const SELLER_TYPE_ENUMS = ["STUDENT_ENTERPRISE", "RECOGNIZED_ORGANIZATION", "INDEPENDENT_SELLER"];
+const SORT_OPTIONS = [
+  { value: PRODUCT_SORT.NEWEST, label: "Newest" },
+  { value: PRODUCT_SORT.PRICE_ASC, label: "Price ↑" },
+  { value: PRODUCT_SORT.PRICE_DESC, label: "Price ↓" },
+  { value: PRODUCT_SORT.NAME_ASC, label: "Name A–Z" },
+];
+const MARKET_FILTER_DEFAULTS = {
+  search: "",
+  category: "",
+  sellerType: "",
+  minPrice: "",
+  maxPrice: "",
+  openOnly: false,
+  paymongoVerified: false,
+  sort: PRODUCT_SORT.NEWEST,
+  page: 1,
+};
 
 function MobileProductThumb({ product, onOpenGallery }) {
   const images = useMemo(
@@ -118,22 +137,24 @@ function MobileProductThumb({ product, onOpenGallery }) {
 export default function MB_MarketPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const { isAuthenticated } = useAuth();
   const { add } = useCart();
 
-  const urlSearch = searchParams.get("search") || "";
-  const urlCategory = searchParams.get("category") || "";
+  const {
+    values,
+    searchInput,
+    setSearchInput,
+    clearSearch,
+    setFilter,
+    setFilters,
+    resetFilters,
+  } = useFilterParams(MARKET_FILTER_DEFAULTS);
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(() => buildMarketplaceCategories());
-  const [page, setPage] = useState(1);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [paginationMeta, setPaginationMeta] = useState({ total: 0, totalPages: 1 });
-  const [sellerType, setSellerType] = useState(null);
-  const [query, setQuery] = useState(urlSearch);
-  const [debouncedQuery, setDebouncedQuery] = useState(urlSearch);
-  const [sort, setSort] = useState(PRODUCT_SORT.NEWEST);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [addingId, setAddingId] = useState(null);
@@ -154,43 +175,36 @@ export default function MB_MarketPage() {
         const list = res?.data ?? [];
         setCategories(buildMarketplaceCategories(list));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setCategoriesLoaded(true));
   }, []);
 
-  useEffect(() => {
-    setQuery(urlSearch);
-    setDebouncedQuery(urlSearch);
-    setPage(1);
-  }, [urlSearch, urlCategory]);
-
-  const debounceRef = useRef(null);
-  useEffect(() => {
-    clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      setDebouncedQuery(query);
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(debounceRef.current);
-  }, [query]);
-
-  const activeCategoryObj = urlCategory
-    ? categories.find(
+  const activeCategoryObj = useMemo(() => {
+    if (!values.category) return null;
+    const lower = values.category.toLowerCase();
+    return (
+      categories.find(
         (c) =>
           c.id &&
-          (c.name?.toLowerCase() === urlCategory.toLowerCase() ||
-            c.slug?.toLowerCase() === urlCategory.toLowerCase())
-      )
-    : null;
+          (c.name?.toLowerCase() === lower || c.slug?.toLowerCase() === lower)
+      ) || null
+    );
+  }, [categories, values.category]);
 
   const loadProducts = useCallback(
     async ({ silent = false, background = false } = {}) => {
+      if (values.category && !categoriesLoaded) return;
       if (silent && !background) setRefreshing(true);
       else if (!silent && !background) setLoading(true);
 
-      const filters = { page, limit: 12, sort };
-      if (debouncedQuery) filters.search = debouncedQuery;
+      const filters = { page: values.page, limit: 12, sort: values.sort };
+      if (values.search) filters.search = values.search;
       if (activeCategoryObj?.id) filters.categoryId = activeCategoryObj.id;
-      if (sellerType) filters.sellerType = sellerType;
+      if (values.sellerType) filters.sellerType = values.sellerType;
+      if (values.minPrice !== "") filters.minPrice = values.minPrice;
+      if (values.maxPrice !== "") filters.maxPrice = values.maxPrice;
+      if (values.openOnly) filters.openOnly = "true";
+      if (values.paymongoVerified) filters.paymongoVerified = "true";
 
       try {
         const data = await getProducts(filters);
@@ -202,8 +216,8 @@ export default function MB_MarketPage() {
           if (typeof p.stockQuantity === "number" && p.stockQuantity <= 0) return false;
           return true;
         });
-        if (urlCategory && !activeCategoryObj?.id) {
-          const lower = urlCategory.toLowerCase();
+        if (values.category && !activeCategoryObj?.id) {
+          const lower = values.category.toLowerCase();
           filtered = filtered.filter((p) => {
             const c = resolveProductCategoryName(p, "");
             return c.toLowerCase().includes(lower);
@@ -237,8 +251,70 @@ export default function MB_MarketPage() {
         }
       }
     },
-    [page, debouncedQuery, urlCategory, activeCategoryObj, sellerType, sort, toast]
+    [
+      values.page,
+      values.sort,
+      values.search,
+      values.category,
+      values.sellerType,
+      values.minPrice,
+      values.maxPrice,
+      values.openOnly,
+      values.paymongoVerified,
+      categoriesLoaded,
+      activeCategoryObj,
+      toast,
+    ]
   );
+
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (values.search) {
+      list.push({ key: "search", label: `Search: "${values.search}"`, onRemove: clearSearch });
+    }
+    if (values.category) {
+      list.push({
+        key: "category",
+        label: `Category: ${values.category}`,
+        onRemove: () => setFilter("category", ""),
+      });
+    }
+    if (values.sellerType) {
+      list.push({
+        key: "sellerType",
+        label: `Seller: ${SELLER_TYPE_LABELS[values.sellerType] || values.sellerType}`,
+        onRemove: () => setFilter("sellerType", ""),
+      });
+    }
+    if (values.minPrice !== "" || values.maxPrice !== "") {
+      const priceLabel =
+        values.minPrice !== "" && values.maxPrice !== ""
+          ? `₱${values.minPrice} – ₱${values.maxPrice}`
+          : values.minPrice !== ""
+            ? `₱${values.minPrice}+`
+            : `Up to ₱${values.maxPrice}`;
+      list.push({
+        key: "price",
+        label: `Price: ${priceLabel}`,
+        onRemove: () => setFilters({ minPrice: "", maxPrice: "" }),
+      });
+    }
+    if (values.openOnly) {
+      list.push({
+        key: "openOnly",
+        label: "Open Stores",
+        onRemove: () => setFilter("openOnly", false),
+      });
+    }
+    if (values.paymongoVerified) {
+      list.push({
+        key: "paymongoVerified",
+        label: "GCash Verified",
+        onRemove: () => setFilter("paymongoVerified", false),
+      });
+    }
+    return list;
+  }, [values, clearSearch, setFilter, setFilters]);
 
   useEffect(() => {
     loadProducts();
@@ -349,30 +425,56 @@ export default function MB_MarketPage() {
         </div>
       </div>
 
-      <div className="relative">
-        <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search approved products"
-          aria-label="Search approved products"
-          className="w-full rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-2.5 pl-10 pr-9 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+      <FilterBar
+        searchValue={searchInput}
+        onSearchChange={setSearchInput}
+        onClearSearch={clearSearch}
+        searchPlaceholder="Search approved products..."
+        searchLabel="Search approved products"
+        sortControl={
+          <FilterMenu
+            prefix="Sort:"
+            label="Sort"
+            ariaLabel="Sort products"
+            value={values.sort}
+            options={SORT_OPTIONS}
+            onChange={(nextSort) => setFilter("sort", nextSort)}
+            align="right"
+          />
+        }
+      >
+        <PriceRangeControl
+          minPrice={values.minPrice}
+          maxPrice={values.maxPrice}
+          onApply={({ minPrice, maxPrice }) => setFilters({ minPrice, maxPrice })}
         />
-        {query && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => {
-              setQuery("");
-              if (urlSearch) setSearchParams({}, { replace: true });
-            }}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-          >
-            <Icon name="x" className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
+
+        <button
+          type="button"
+          aria-pressed={Boolean(values.openOnly)}
+          onClick={() => setFilter("openOnly", !values.openOnly)}
+          className={`h-10 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+            values.openOnly
+              ? "bg-sky-50 border-[#0284C7]/50 text-[#0369A1] dark:bg-amber-400/15 dark:border-amber-400/40 dark:text-amber-300"
+              : "bg-white border-slate-200 text-slate-700 dark:bg-slate-950/80 dark:border-slate-700 dark:text-slate-200"
+          }`}
+        >
+          Open Now
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={Boolean(values.paymongoVerified)}
+          onClick={() => setFilter("paymongoVerified", !values.paymongoVerified)}
+          className={`h-10 rounded-xl border px-3 text-xs font-bold transition-colors whitespace-nowrap ${
+            values.paymongoVerified
+              ? "bg-sky-50 border-[#0284C7]/50 text-[#0369A1] dark:bg-amber-400/15 dark:border-amber-400/40 dark:text-amber-300"
+              : "bg-white border-slate-200 text-slate-700 dark:bg-slate-950/80 dark:border-slate-700 dark:text-slate-200"
+          }`}
+        >
+          GCash Verified
+        </button>
+      </FilterBar>
 
       <div
         className="flex gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-1"
@@ -380,16 +482,13 @@ export default function MB_MarketPage() {
         aria-label="Seller type"
       >
         {SELLER_TYPE_ENUMS.map((enumVal) => {
-          const selected = sellerType === enumVal;
+          const selected = values.sellerType === enumVal;
           return (
             <button
               key={enumVal}
               type="button"
               aria-pressed={selected}
-              onClick={() => {
-                setSellerType(selected ? null : enumVal);
-                setPage(1);
-              }}
+              onClick={() => setFilter("sellerType", selected ? "" : enumVal)}
               className={`flex-1 rounded-full px-2 py-1.5 text-[11px] font-bold transition ${
                 selected
                   ? "bg-[#0284C7] text-white shadow-sm dark:bg-amber-400 dark:text-slate-950"
@@ -406,14 +505,10 @@ export default function MB_MarketPage() {
         <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar" role="group" aria-label="Product categories">
           <button
             type="button"
-            onClick={() => {
-              const next = new URLSearchParams(searchParams);
-              next.delete("category");
-              setSearchParams(next, { replace: true });
-              setPage(1);
-            }}
+            aria-pressed={!values.category}
+            onClick={() => setFilter("category", "")}
             className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-              !urlCategory
+              !values.category
                 ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
                 : "border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
             }`}
@@ -421,7 +516,7 @@ export default function MB_MarketPage() {
             All Categories
           </button>
           {categories.map((cat) => {
-            const lowerCat = urlCategory.toLowerCase();
+            const lowerCat = String(values.category || "").toLowerCase();
             const selected =
               lowerCat === cat.name?.toLowerCase() ||
               Boolean(cat.slug && lowerCat === cat.slug.toLowerCase());
@@ -429,13 +524,8 @@ export default function MB_MarketPage() {
               <button
                 key={cat.id || cat.slug || cat.name}
                 type="button"
-                onClick={() => {
-                  const next = new URLSearchParams(searchParams);
-                  if (selected) next.delete("category");
-                  else next.set("category", cat.name);
-                  setSearchParams(next, { replace: true });
-                  setPage(1);
-                }}
+                aria-pressed={selected}
+                onClick={() => setFilter("category", selected ? "" : cat.name)}
                 className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
                   selected
                     ? "bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950"
@@ -449,27 +539,12 @@ export default function MB_MarketPage() {
         </div>
       )}
 
-      <div className="flex items-center justify-between text-[11px]">
-        <span className="flex items-center gap-1.5 font-semibold text-[#0284C7] dark:text-amber-400">
-          <span className="h-1.5 w-1.5 rounded-full bg-sky-500 dark:bg-amber-400" />
-          {loading
-            ? "Loading products…"
-            : `${paginationMeta.total} approved ${paginationMeta.total === 1 ? "product" : "products"}`}
-        </span>
-        <select
-          aria-label="Sort products"
-          value={sort}
-          onChange={(e) => {
-            setSort(e.target.value);
-            setPage(1);
-          }}
-          className="rounded-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300"
-        >
-          <option value={PRODUCT_SORT.NEWEST}>Newest</option>
-          <option value={PRODUCT_SORT.PRICE_ASC}>Price ↑</option>
-          <option value={PRODUCT_SORT.PRICE_DESC}>Price ↓</option>
-        </select>
-      </div>
+      <ActiveFilterChips
+        chips={activeChips}
+        totalCount={loading ? undefined : paginationMeta.total}
+        resultLabel={paginationMeta.total === 1 ? "product" : "products"}
+        onClearAll={resetFilters}
+      />
 
       {loading ? (
         <SkeletonGrid count={4} columns="grid-cols-2" />
@@ -477,18 +552,14 @@ export default function MB_MarketPage() {
         <EmptyState
           variant="search"
           title="No approved products found"
-          description="Try clearing your search or seller-type filter."
+          description="Try clearing your search or adjusting category, price, or store filters."
           action={
             <button
               type="button"
-              onClick={() => {
-                setQuery("");
-                setSellerType(null);
-                setSearchParams({}, { replace: true });
-              }}
+              onClick={resetFilters}
               className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
             >
-              Reset
+              Reset Filters
             </button>
           }
         />
@@ -578,9 +649,9 @@ export default function MB_MarketPage() {
         </div>
         {paginationMeta.totalPages > 1 && (
           <Pagination
-            page={page}
+            page={values.page}
             totalPages={paginationMeta.totalPages}
-            onPageChange={setPage}
+            onPageChange={(nextPage) => setFilter("page", nextPage)}
             totalItems={paginationMeta.total}
             pageSize={12}
           />
