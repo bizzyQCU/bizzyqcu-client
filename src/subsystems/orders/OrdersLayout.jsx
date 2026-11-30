@@ -119,7 +119,7 @@ export default function OrdersLayout() {
     if (!mobile && onMessagesPage && chatOpen) setChatOpen(false)
   }, [mobile, onMessagesPage, chatOpen, setChatOpen])
 
-  // Wait for auth check so seller accounts never flash buyer marketplace routes.
+  // Wait for auth check so accounts never flash marketplace routes before auth resolves.
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0b1120] px-4 py-8 sm:px-6 lg:px-8">
@@ -131,9 +131,13 @@ export default function OrdersLayout() {
     )
   }
 
-  // Sellers cannot browse or shop in the buyer marketplace; send them to their seller dashboard.
-  if (isAuthenticated && isSeller) {
-    return <Navigate to={sellerDestinationFor(user)} replace />
+  // Dual-role users (SELLER with a sellerProfile) can also browse the buyer marketplace —
+  // they applied as a seller from their buyer account and retain shopping access.
+  // Pure sellers who registered directly as SELLER without prior buyer access are still allowed
+  // to browse (canPurchase on the server allows SELLER role).
+  // Admin accounts are redirected away from the buyer shell.
+  if (isAuthenticated && isAdmin) {
+    return <Navigate to="/admin" replace />
   }
 
   const initials = isAuthenticated ? getInitials(user?.fullName, 'Q') : '?'
@@ -221,6 +225,19 @@ export default function OrdersLayout() {
                   className="w-full rounded-xl px-3 py-2 text-left text-xs font-semibold text-amber-600 dark:text-amber-400 transition hover:bg-amber-50 dark:hover:bg-amber-950/40"
                 >
                   Admin Console
+                </button>
+              )}
+              {isSeller && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    navigate(sellerDestinationFor(user))
+                  }}
+                  className="w-full rounded-xl px-3 py-2 text-left text-xs font-semibold text-emerald-600 dark:text-emerald-400 transition hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                >
+                  My Seller Dashboard
                 </button>
               )}
               <button
