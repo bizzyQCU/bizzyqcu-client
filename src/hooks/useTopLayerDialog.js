@@ -24,6 +24,7 @@ export function useTopLayerDialog({
   const dialogRef = useRef(null);
   const panelRef = useRef(null);
   const pressedOutsideRef = useRef(false);
+  const ignoreCloseCountRef = useRef(0);
   const onCloseRef = useRef(onClose);
   const onBackdropPressRef = useRef(onBackdropPress);
   const closeOnEscapeRef = useRef(closeOnEscape);
@@ -48,6 +49,10 @@ export function useTopLayerDialog({
     };
 
     const handleClose = () => {
+      if (ignoreCloseCountRef.current > 0) {
+        ignoreCloseCountRef.current -= 1;
+        return;
+      }
       onCloseRef.current?.();
     };
 
@@ -86,6 +91,7 @@ export function useTopLayerDialog({
       dialog.removeEventListener("pointerup", handlePointerUp);
       dialog.removeEventListener("pointercancel", handlePointerCancel);
       if (dialog.open) {
+        ignoreCloseCountRef.current += 1;
         dialog.close();
       }
     };

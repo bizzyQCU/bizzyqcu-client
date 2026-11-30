@@ -372,14 +372,14 @@ function StoresDesktop() {
                         </span>
                       )}
                     </div>
-                    <div className="relative px-5 pb-4 pt-9 flex-1 flex flex-col">
-                      <div className="absolute -top-7 left-5 flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-4 border-white dark:border-slate-900 bg-sky-100 dark:bg-slate-800 text-sm font-bold text-sky-700 dark:text-amber-300 shadow-sm">
-                        {s.logoUrl ? (
-                          <img src={s.logoUrl} alt="" className="h-full w-full object-cover" />
-                        ) : (
-                          s.initials
-                        )}
-                      </div>
+                    <div className="pointer-events-none absolute top-[5.25rem] left-5 z-10 flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-4 border-white dark:border-slate-900 bg-sky-100 dark:bg-slate-800 text-sm font-bold text-sky-700 dark:text-amber-300 shadow-sm">
+                      {s.logoUrl ? (
+                        <img src={s.logoUrl} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        s.initials
+                      )}
+                    </div>
+                    <div className="px-5 pb-4 pt-9 flex-1 flex flex-col">
 
                       <div className="flex items-center gap-1.5">
                         <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-slate-100">

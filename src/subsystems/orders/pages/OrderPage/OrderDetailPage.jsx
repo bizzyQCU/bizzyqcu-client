@@ -1,36 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { FileText } from "lucide-react";
 import Icon from "../../../../components/Icon.jsx";
+import { getOrderStatusIcon } from "../../../../lib/orderStatusIcons.js";
 import RatingModal from "../../components/OrderPage/RatingModal.jsx";
 import RefundRequestModal from "../../components/OrderPage/RefundRequestModal.jsx";
 import OrderReceiptModal from "../../components/OrderPage/OrderReceiptModal.jsx";
+import ConfirmDialog from "../../components/Dialogs/ConfirmDialog.jsx";
 import OrderReasonDialog, { BUYER_CANCEL_REASONS } from "../../components/Dialogs/OrderReasonDialog.jsx";
 import Lightbox from "../../components/MarketPage/Lightbox.jsx";
 import { SkeletonDetail } from "../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../components/EmptyState.jsx";
 import { useToast } from "../../../../components/toast";
 import { useMessages } from "../../../../lib/MessageContext.jsx";
-import { useRatings } from "../../../../lib/RatingContext.jsx";
 import ProductArt, { galleryFor } from "../../components/MarketPage/ProductArt.jsx";
-import { canCancel, canReportIssue, canRequestRefund, getCancelRestrictionReason, hasPerishableItems } from "../../../../lib/orderRules.js";
+import { canCancel, canConfirmReceived, canReportIssue, canRequestRefund, getCancelRestrictionReason, hasPerishableItems } from "../../../../lib/orderRules.js";
 import { isPerishableProduct, PERISHABLE_BADGE_LABEL } from "../../../../lib/categories.js";
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS, REFUND_STATUS_LABELS } from "../../../../lib/constants.js";
 import { emitLiveSync } from "../../../../lib/liveSync.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
-import { getOrderById, cancelOrder, requestOrderRefund, verifyOrderPayment } from "../../api.js";
+import { getOrderById, cancelOrder, requestOrderRefund, updateOrderStatus, verifyOrderPayment } from "../../api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
-
-const RATED_STORAGE_KEY = "bizzyqcu_rated_orders_v1";
-
-function readRatedMap() {
-  try {
-    const raw = localStorage.getItem(RATED_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
 
 function formatDateTime(ts) {
   if (!ts) return null;
@@ -93,8 +83,14 @@ function getTimelineSteps(order) {
 
   if (["CANCELLED", "REJECTED", "EXPIRED", "FAILED"].includes(orderStatus)) {
     return [
-      { label: "Order Placed", state: "done", timestamp: formatDateTime(order?.createdAt) },
       {
+        status: "PENDING_CONFIRMATION",
+        label: "Order Placed",
+        state: "done",
+        timestamp: formatDateTime(order?.createdAt),
+      },
+      {
+        status: orderStatus,
         label: ORDER_STATUS_LABELS[orderStatus] || orderStatus,
         state: "current",
         timestamp:
@@ -105,21 +101,39 @@ function getTimelineSteps(order) {
     ];
   }
 
-  const fulfillmentLabel = deliveryMethod === "ROOM_TO_ROOM" ? "Out for Delivery" : "Ready for Pickup";
-  const initialLabel = orderStatus === "PENDING_PAYMENT" ? "Pending Payment" : "Pending Confirmation";
+  const isGcashFlow =
+    order?.payment?.method === "GCASH_PAYMONGO" || orderStatus === "PENDING_PAYMENT";
+  const fulfillmentStatus =
+    deliveryMethod === "ROOM_TO_ROOM" ? "OUT_FOR_DELIVERY" : "READY_FOR_PICKUP";
+  const fulfillmentLabel =
+    deliveryMethod === "ROOM_TO_ROOM" ? "Out for Delivery" : "Ready for Pickup";
 
   const stages = [
+    ...(isGcashFlow
+      ? [
+          {
+            status: "PENDING_PAYMENT",
+            label: "Pending Payment",
+            timestamp: historyTime(["PENDING_PAYMENT"]) || formatDateTime(order?.createdAt),
+          },
+        ]
+      : []),
     {
-      label: initialLabel,
+      status: "PENDING_CONFIRMATION",
+      label: "Pending Confirmation",
       timestamp:
-        historyTime(["PENDING_PAYMENT", "PENDING_CONFIRMATION"]) ||
-        formatDateTime(order?.confirmedAt || order?.createdAt),
+        historyTime(["PENDING_CONFIRMATION"]) ||
+        (isGcashFlow
+          ? formatDateTime(order?.payment?.paidAt || order?.confirmedAt)
+          : formatDateTime(order?.confirmedAt || order?.createdAt)),
     },
     {
+      status: "PREPARING",
       label: "Preparing",
       timestamp: formatDateTime(order?.preparingAt) || historyTime(["PREPARING"]),
     },
     {
+      status: fulfillmentStatus,
       label: fulfillmentLabel,
       timestamp:
         formatDateTime(
@@ -127,23 +141,19 @@ function getTimelineSteps(order) {
         ) || historyTime(["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"]),
     },
     {
+      status: "COMPLETED",
       label: "Completed",
       timestamp: formatDateTime(order?.completedAt) || historyTime(["COMPLETED"]),
     },
   ];
 
-  const rankMap = {
-    PENDING_PAYMENT: 0,
-    PENDING_CONFIRMATION: 0,
-    PREPARING: 1,
-    READY_FOR_PICKUP: 2,
-    OUT_FOR_DELIVERY: 2,
-    COMPLETED: 3,
-  };
-
-  const currentRank = rankMap[orderStatus] ?? 0;
+  const currentRank = Math.max(
+    0,
+    stages.findIndex((s) => s.status === orderStatus)
+  );
 
   return stages.map((stage, idx) => ({
+    status: stage.status,
     label: stage.label,
     timestamp: idx <= currentRank ? stage.timestamp : null,
     state: idx < currentRank ? "done" : idx === currentRank ? "current" : "todo",
@@ -154,26 +164,22 @@ export default function OrderDetailPage() {
   const { id } = useParams();
   const toast = useToast();
   const { openSeller } = useMessages();
-  const { addRating } = useRatings();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState(null);
-  const [rated, setRated] = useState(() => Boolean(readRatedMap()[id]));
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState(null);
+  const [confirmReceive, setConfirmReceive] = useState(false);
+  const [completing, setCompleting] = useState(false);
   const [showRating, setShowRating] = useState(false);
   const [showRefundModal, setShowRefundModal] = useState(false);
   const [submittingRefund, setSubmittingRefund] = useState(false);
   const [showReceipt, setShowReceipt] = useState(false);
   const [zoom, setZoom] = useState(null);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
-
-  useEffect(() => {
-    setRated(Boolean(readRatedMap()[id]));
-  }, [id]);
 
   const loadOrder = useCallback(
     async ({ silent = false, background = false } = {}) => {
@@ -236,6 +242,30 @@ export default function OrderDetailPage() {
       toast.error(msg);
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const handleConfirmReceived = async () => {
+    if (!order || completing) return;
+    setConfirmReceive(false);
+    setCompleting(true);
+    try {
+      const res = await updateOrderStatus(order.id, "COMPLETED");
+      const updated = res.data || {};
+      setOrder((prev) => ({
+        ...prev,
+        ...updated,
+        orderStatus: updated.orderStatus || "COMPLETED",
+      }));
+      setStatus(ORDER_STATUS_LABELS[updated.orderStatus] ?? "Completed");
+      emitLiveSync("orders", { orderId: order.id, action: "completed" });
+      window.dispatchEvent(new Event("bizzyqcu:notifs-updated"));
+      toast.success(`Order #${order.orderNumber} marked as completed!`);
+      await loadOrder({ silent: true, background: true });
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to confirm order receipt."));
+    } finally {
+      setCompleting(false);
     }
   };
 
@@ -344,6 +374,16 @@ export default function OrderDetailPage() {
 
   return (
     <div className="mx-auto max-w-[1440px]">
+      <ConfirmDialog
+        open={confirmReceive}
+        title={`Confirm receipt for #${order.orderNumber}?`}
+        message="Only confirm once you have physically received your order. This will mark the order as Completed."
+        confirmLabel="Order Received"
+        tone="primary"
+        loading={completing}
+        onCancel={() => setConfirmReceive(false)}
+        onConfirm={handleConfirmReceived}
+      />
       <OrderReasonDialog
         open={confirmCancel}
         title={`Cancel order #${order.orderNumber}?`}
@@ -439,6 +479,7 @@ export default function OrderDetailPage() {
                   const isCurrent = step.state === "current";
                   const isLast = idx === arr.length - 1;
                   const currentIdx = arr.findIndex((s) => s.state === "current");
+                  const StepIcon = getOrderStatusIcon(step.status);
 
                   return (
                     <div key={step.label} className="relative flex flex-1 items-center justify-center">
@@ -452,18 +493,17 @@ export default function OrderDetailPage() {
                         />
                       )}
                       <div
-                        className={`relative z-10 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full transition-all ${
+                        className={`relative z-10 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-all ${
                           isDone
                             ? "bg-emerald-500 text-white shadow-sm ring-4 ring-white dark:ring-slate-900"
                             : isCurrent
                               ? isTerminalNegative
                                 ? "bg-rose-500 text-white shadow-sm ring-4 ring-rose-100 dark:ring-rose-500/20"
                                 : "bg-sky-500 dark:bg-amber-400 text-white dark:text-slate-950 shadow-sm ring-4 ring-sky-100 dark:ring-amber-500/20"
-                              : "border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900"
+                              : "border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500"
                         }`}
                       >
-                        {isDone && <Icon name="check" className="h-4 w-4" strokeWidth={3} />}
-                        {isCurrent && <span className="h-2 w-2 rounded-full bg-white dark:bg-slate-950" />}
+                        <StepIcon className="h-4 w-4" aria-hidden="true" />
                       </div>
                     </div>
                   );
@@ -695,32 +735,77 @@ export default function OrderDetailPage() {
               Manage transaction status and campus communication
             </p>
 
-            <div>
+            <div className="space-y-2.5 print:hidden">
               <button
                 type="button"
-                className="flex w-full items-center justify-center space-x-2 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-bold text-[#0369A1] dark:text-sky-300 transition-colors hover:bg-sky-50 dark:hover:bg-sky-950/40 print:hidden"
+                className="flex w-full items-center justify-center space-x-2 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-bold text-[#0369A1] dark:text-sky-300 transition-colors hover:bg-sky-50 dark:hover:bg-sky-950/40"
                 onClick={() => openSeller({ key: `order-${order.id}`, name: seller, initials })}
               >
                 <Icon name="chat" className="h-4 w-4 text-[#0369A1] dark:text-sky-300" />
                 <span>Message seller</span>
               </button>
+
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="mt-2.5 flex w-full items-center justify-center space-x-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-700 dark:text-slate-100 transition-colors hover:bg-slate-50 dark:hover:bg-slate-700 print:hidden"
+                onClick={() => setShowReceipt(true)}
+                className="flex w-full items-center justify-center space-x-2 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-700 dark:text-slate-100 transition-colors hover:bg-slate-100 dark:hover:bg-slate-700"
               >
-                <Icon name="document" className="h-4 w-4 text-slate-600 dark:text-slate-300" />
-                <span>Print / Save E-Receipt</span>
+                <Icon name="receipt" className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+                <span>E-Receipt</span>
               </button>
+
               {order.orderStatus === "PENDING_PAYMENT" && order.payment?.method === "GCASH_PAYMONGO" && (
                 <button
                   type="button"
                   disabled={verifyingPayment}
                   onClick={handleVerifyOrResumePayment}
-                  className="mt-2.5 flex w-full items-center justify-center space-x-2 rounded-full bg-[#0369A1] dark:bg-amber-400 px-4 py-2.5 text-sm font-bold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#075985] dark:hover:bg-amber-300 disabled:opacity-50 print:hidden"
+                  className="flex w-full items-center justify-center space-x-2 rounded-full bg-[#0369A1] dark:bg-amber-400 px-4 py-2.5 text-sm font-bold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#075985] dark:hover:bg-amber-300 disabled:opacity-50"
                 >
                   <Icon name="wallet" className="h-4 w-4" />
                   <span>{verifyingPayment ? "Checking PayMongo…" : "Complete / Verify Payment"}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={order.orderStatus !== "COMPLETED"}
+                onClick={() => setShowRating(true)}
+                className="flex w-full items-center justify-center space-x-1.5 rounded-full border border-amber-300 dark:border-amber-600/60 px-4 py-2.5 text-sm font-bold text-amber-600 dark:text-amber-300 transition hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <span>
+                  {Array.isArray(order.reviews) && order.reviews.length > 0
+                    ? "★ Edit product rating"
+                    : "★ Rate products"}
+                </span>
+              </button>
+
+              {canRequestRefund(order) && (
+                <button
+                  type="button"
+                  onClick={() => setShowRefundModal(true)}
+                  className="flex w-full items-center justify-center rounded-full border border-rose-300 dark:border-rose-800 px-4 py-2.5 text-sm font-bold text-rose-600 dark:text-rose-400 transition hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                >
+                  Request Refund
+                </button>
+              )}
+
+              {canReportIssue(order) && (
+                <Link
+                  to={`/marketplace/support?orderId=${encodeURIComponent(order.id)}`}
+                  className="flex w-full items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-600 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  Open Support Ticket
+                </Link>
+              )}
+
+              {canCancelOrder && (
+                <button
+                  type="button"
+                  disabled={cancelling}
+                  onClick={() => setConfirmCancel(true)}
+                  className="flex w-full items-center justify-center rounded-full border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 px-4 py-2.5 text-sm font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {cancelling ? "Cancelling…" : "Cancel order"}
                 </button>
               )}
             </div>
@@ -731,72 +816,31 @@ export default function OrderDetailPage() {
                   {order.orderStatus === "READY_FOR_PICKUP" ? "Ready for campus pickup" : "Out for campus delivery"}
                 </p>
                 <p className="mt-0.5 text-[11px] opacity-90">
-                  Your seller will mark this order as Completed upon physical handover.
+                  Once you receive your items, confirm receipt below to complete this order.
                 </p>
+                {canConfirmReceived(order) && (
+                  <button
+                    type="button"
+                    disabled={completing}
+                    onClick={() => setConfirmReceive(true)}
+                    className="mt-2.5 flex w-full items-center justify-center rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50 print:hidden"
+                  >
+                    {completing ? "Confirming…" : "Order Received"}
+                  </button>
+                )}
               </div>
             )}
 
-            {canCancelOrder ? (
-              <div className="mt-3 text-center">
-                <button
-                  type="button"
-                  disabled={cancelling}
-                  onClick={() => setConfirmCancel(true)}
-                  className="text-xs font-semibold text-slate-500 dark:text-slate-400 transition-colors hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {cancelling ? "Cancelling…" : "Cancel order"}
-                </button>
-              </div>
-            ) : (cancelRestrictionReason || (orderHasPerishable && !isTerminalNegative && order.orderStatus !== "COMPLETED")) ? (
+            {!canCancelOrder && (cancelRestrictionReason || (orderHasPerishable && !isTerminalNegative && order.orderStatus !== "COMPLETED")) && (
               <div className="mt-3 rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
                 <p className="font-semibold">Non-cancellable (Perishable Goods)</p>
                 <p className="mt-0.5 text-[11px] opacity-90">
                   {cancelRestrictionReason || "Perishable goods (Food & Beverages) cannot be cancelled once the order has been placed."}
                 </p>
               </div>
-            ) : null}
+            )}
             {cancelError && (
               <p className="mt-2 text-center text-xs font-medium text-rose-600 dark:text-rose-400">{cancelError}</p>
-            )}
-
-            <div className="mt-4">
-              <button
-                type="button"
-                disabled={rated || order.orderStatus !== "COMPLETED"}
-                onClick={() => setShowRating(true)}
-                className="w-full rounded-full border border-amber-300 dark:border-amber-600/60 px-4 py-2.5 text-sm font-bold text-amber-600 dark:text-amber-300 transition hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {rated ? "Rating submitted" : "★ Rate seller"}
-              </button>
-            </div>
-
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={() => setShowReceipt(true)}
-                className="flex w-full items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-700"
-              >
-                View / Print Receipt
-              </button>
-            </div>
-
-            {canRequestRefund(order) && (
-              <button
-                type="button"
-                onClick={() => setShowRefundModal(true)}
-                className="mt-3 flex w-full items-center justify-center rounded-full border border-rose-300 dark:border-rose-800 px-4 py-2.5 text-sm font-bold text-rose-600 dark:text-rose-400 transition hover:bg-rose-50 dark:hover:bg-rose-950/40"
-              >
-                Request Refund
-              </button>
-            )}
-
-            {canReportIssue(order) && (
-              <Link
-                to={`/marketplace/support?orderId=${encodeURIComponent(order.id)}`}
-                className="mt-2.5 flex w-full items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                Open Support Ticket
-              </Link>
             )}
 
             <div className="mt-6 space-y-3.5 border-t border-slate-100 dark:border-slate-800 pt-5 text-xs">
@@ -881,21 +925,15 @@ export default function OrderDetailPage() {
 
       {showRating && (
         <RatingModal
+          order={order}
           seller={seller}
           initials={initials}
           orderRef={`#${order.orderNumber}`}
           onClose={() => setShowRating(false)}
-          onSubmit={({ rating, comment }) => {
-            addRating(seller, rating, comment);
-            setRated(true);
-            try {
-              const next = { ...readRatedMap(), [order.id]: true };
-              localStorage.setItem(RATED_STORAGE_KEY, JSON.stringify(next));
-            } catch {
-              // ignore storage quota errors
-            }
-            toast.success(`Rated ${seller}!`);
+          onSubmitted={async () => {
+            toast.success("Product ratings saved!");
             setShowRating(false);
+            await loadOrder({ silent: true, background: true });
           }}
         />
       )}

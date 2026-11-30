@@ -8,9 +8,8 @@ export const categories = [
       const s = o.rawStatus || o.orderStatus;
       const pay = o.paymentStatusRaw || o.payment?.status;
       return (
-        ((s === "PENDING_PAYMENT" || s === "FAILED") && pay !== "PAID") ||
-        (o.status === "Pending Payment" && pay !== "PAID") ||
-        o.status === "Failed"
+        (s === "PENDING_PAYMENT" && pay !== "PAID") ||
+        (o.status === "Pending Payment" && pay !== "PAID")
       );
     },
   },
@@ -69,8 +68,8 @@ export const categories = [
     match: (o) => {
       const s = o.rawStatus || o.orderStatus;
       return (
-        ["CANCELLED", "REJECTED", "EXPIRED"].includes(s) ||
-        ["Cancelled", "Rejected", "Expired"].includes(o.status)
+        ["CANCELLED", "REJECTED", "EXPIRED", "FAILED"].includes(s) ||
+        ["Cancelled", "Rejected", "Expired", "Failed"].includes(o.status)
       );
     },
   },

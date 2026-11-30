@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Check,
   Eye,
+  FolderPlus,
   ImageOff,
   Package,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Search,
@@ -12,7 +14,15 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { deleteAdminProduct, getAdminProducts, moderateProduct } from "../api";
+import {
+  createAdminCategory,
+  deleteAdminCategory,
+  deleteAdminProduct,
+  getAdminCategories,
+  getAdminProducts,
+  moderateProduct,
+  updateAdminCategory,
+} from "../api";
 import { useToast } from "../../../components/toast";
 import Pagination from "../../../components/Pagination.jsx";
 import EmptyState from "../../../components/EmptyState.jsx";
@@ -53,6 +63,86 @@ export default function ProductControlsTab() {
   const [reasonInput, setReasonInput] = useState("");
   const [formError, setFormError] = useState("");
   const [processingId, setProcessingId] = useState(null);
+
+  const [showCategoriesModal, setShowCategoriesModal] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [loadingCategories, setLoadingCategories] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [editingCat, setEditingCat] = useState(null);
+  const [catBusy, setCatBusy] = useState(false);
+
+  const loadCategories = useCallback(async () => {
+    setLoadingCategories(true);
+    try {
+      const res = await getAdminCategories();
+      const rows = res?.data || res || [];
+      setCategories(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      toast.error(err?.apiMessage || "Could not load categories.");
+    } finally {
+      setLoadingCategories(false);
+    }
+  }, [toast]);
+
+  const handleOpenCategories = () => {
+    setShowCategoriesModal(true);
+    loadCategories();
+  };
+
+  const handleCreateCategory = async (e) => {
+    e.preventDefault();
+    const name = newCategoryName.trim();
+    if (name.length < 3) {
+      toast.error("Category name must be at least 3 characters.");
+      return;
+    }
+    setCatBusy(true);
+    try {
+      await createAdminCategory(name);
+      setNewCategoryName("");
+      toast.success(`Category "${name}" created.`);
+      await loadCategories();
+      emitLiveSync("products", { reason: "category_created" });
+    } catch (err) {
+      toast.error(err?.apiMessage || "Failed to create category.");
+    } finally {
+      setCatBusy(false);
+    }
+  };
+
+  const handleSaveCategory = async (catId) => {
+    const name = String(editingCat?.name || "").trim();
+    if (name.length < 3) {
+      toast.error("Category name must be at least 3 characters.");
+      return;
+    }
+    setCatBusy(true);
+    try {
+      await updateAdminCategory(catId, name);
+      setEditingCat(null);
+      toast.success("Category updated.");
+      await loadCategories();
+      emitLiveSync("products", { reason: "category_updated" });
+    } catch (err) {
+      toast.error(err?.apiMessage || "Failed to update category.");
+    } finally {
+      setCatBusy(false);
+    }
+  };
+
+  const handleDeleteCategory = async (cat) => {
+    setCatBusy(true);
+    try {
+      await deleteAdminCategory(cat.id);
+      toast.success(`Category "${cat.name}" deleted.`);
+      await loadCategories();
+      emitLiveSync("products", { reason: "category_deleted" });
+    } catch (err) {
+      toast.error(err?.apiMessage || "Cannot delete category (it may still have products).");
+    } finally {
+      setCatBusy(false);
+    }
+  };
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
@@ -241,6 +331,15 @@ export default function ProductControlsTab() {
               </button>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={handleOpenCategories}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-sky-200 dark:border-amber-400/30 bg-sky-50 hover:bg-sky-100 dark:bg-amber-400/15 dark:hover:bg-amber-400/25 text-xs font-bold text-[#0369A1] dark:text-amber-300 shrink-0"
+          >
+            <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Categories</span>
+          </button>
 
           <button
             type="button"
@@ -657,6 +756,104 @@ export default function ProductControlsTab() {
               )}
             </form>
           </>
+        )}
+      </AdminModal>
+
+      {/* Category CRUD Modal */}
+      <AdminModal
+        open={showCategoriesModal}
+        onClose={() => {
+          setShowCategoriesModal(false);
+          setEditingCat(null);
+        }}
+        title="Manage Marketplace Categories"
+        subtitle="Create, rename, or remove product categories"
+        size="md"
+        panelClassName="p-6 space-y-4"
+      >
+        <form onSubmit={handleCreateCategory} className="flex items-center gap-2">
+          <input
+            type="text"
+            value={newCategoryName}
+            onChange={(e) => setNewCategoryName(e.target.value)}
+            placeholder="New category name (min 3 chars)…"
+            aria-label="New category name"
+            className="flex-1 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white placeholder-slate-400 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
+          />
+          <button
+            type="submit"
+            disabled={catBusy}
+            className="px-4 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-xs font-extrabold text-white dark:text-slate-950 disabled:opacity-50"
+          >
+            Add
+          </button>
+        </form>
+
+        {loadingCategories ? (
+          <p className="py-4 text-center text-xs text-slate-500">Loading categories…</p>
+        ) : categories.length === 0 ? (
+          <p className="py-4 text-center text-xs text-slate-500">No categories found.</p>
+        ) : (
+          <ul className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl">
+            {categories.map((cat) => {
+              const isEditing = editingCat?.id === cat.id;
+              return (
+                <li key={cat.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+                  {isEditing ? (
+                    <div className="flex flex-1 items-center gap-2">
+                      <input
+                        type="text"
+                        value={editingCat.name}
+                        onChange={(e) => setEditingCat({ id: cat.id, name: e.target.value })}
+                        className="flex-1 bg-slate-50 dark:bg-slate-950 text-xs text-slate-900 dark:text-white px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700"
+                      />
+                      <button
+                        type="button"
+                        disabled={catBusy}
+                        onClick={() => handleSaveCategory(cat.id)}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold disabled:opacity-50"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingCat(null)}
+                        className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-white truncate">{cat.name}</p>
+                        <p className="text-[10px] font-mono text-slate-400 truncate">{cat.slug}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-label={`Edit ${cat.name}`}
+                          onClick={() => setEditingCat({ id: cat.id, name: cat.name })}
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={catBusy}
+                          aria-label={`Delete ${cat.name}`}
+                          onClick={() => handleDeleteCategory(cat)}
+                          className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
       </AdminModal>
     </div>

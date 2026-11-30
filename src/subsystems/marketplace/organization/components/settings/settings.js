@@ -421,6 +421,15 @@ export function useAccountSettings() {
         emitLiveSync('verifications', { reason: 'seller_info_modified', field: activeModal });
         emitLiveSync('products', { reason: 'seller_info_modified', field: activeModal });
         await refreshUser?.().catch(() => {});
+      } else {
+        toast.success(
+          activeModal === 'contact'
+            ? 'Contact number updated.'
+            : activeModal === 'email'
+              ? 'Email address updated.'
+              : 'Settings updated.'
+        );
+        await refreshUser?.().catch(() => {});
       }
 
       // Apply 7-day cooldown strictly to this field only!

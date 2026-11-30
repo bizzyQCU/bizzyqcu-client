@@ -81,10 +81,12 @@ import {
   Truck,
   CheckCircle2,
   MessageSquare,
+  Receipt,
   X,
   Shirt,
   Sparkles,
 } from "lucide-react";
+import { getOrderStatusIcon } from "../../../../lib/orderStatusIcons.js";
 
 const PAGE_SIZE = 6;
 
@@ -686,7 +688,7 @@ export default function Orders() {
                   Current Status
                 </span>
                 <span
-                  className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
                     selectedOrder._rawStatus === "COMPLETED"
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                       : selectedOrder._rawStatus === "CANCELLED" ||
@@ -702,7 +704,11 @@ export default function Orders() {
                             : "bg-amber-50 text-amber-700 border border-amber-200"
                   }`}
                 >
-                  ● {selectedOrder._rawStatus ? selectedOrder._rawStatus.replace(/_/g, " ") : selectedOrder.orderStatus}
+                  {(() => {
+                    const StatusIcon = getOrderStatusIcon(selectedOrder._rawStatus);
+                    return <StatusIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
+                  })()}
+                  <span>{selectedOrder._rawStatus ? selectedOrder._rawStatus.replace(/_/g, " ") : selectedOrder.orderStatus}</span>
                 </span>
               </div>
 
@@ -918,21 +924,45 @@ export default function Orders() {
                   <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
                     Status Timeline
                   </h3>
-                  <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-200 space-y-2.5 text-xs">
-                    {selectedOrder.statusHistory.map((h) => (
-                      <div key={h.id} className="flex items-start justify-between gap-2 border-b last:border-b-0 border-slate-100 pb-2 last:pb-0">
-                        <div>
-                          <p className="font-semibold text-slate-800">
-                            {h.toStatus.replace(/_/g, " ")}
-                            {h.actorRole ? ` (${h.actorRole.toLowerCase()})` : ""}
-                          </p>
-                          {h.reason && <p className="text-[11px] text-slate-500 mt-0.5">{h.reason}</p>}
+                  <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-200 space-y-3 text-xs">
+                    {selectedOrder.statusHistory.map((h, idx, arr) => {
+                      const HistIcon = getOrderStatusIcon(h.toStatus);
+                      const isNeg = ["CANCELLED", "REJECTED", "EXPIRED", "FAILED"].includes(h.toStatus);
+                      const isDone = h.toStatus === "COMPLETED";
+                      return (
+                        <div key={h.id} className="relative flex items-start justify-between gap-3">
+                          {idx < arr.length - 1 && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-3.5 top-7 bottom-[-0.75rem] w-px bg-slate-200"
+                            />
+                          )}
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <span
+                              className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${
+                                isDone
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-600"
+                                  : isNeg
+                                    ? "border-rose-200 bg-rose-50 text-rose-600"
+                                    : "border-sky-200 bg-sky-50 text-sky-600"
+                              }`}
+                            >
+                              <HistIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                            </span>
+                            <div className="min-w-0 pt-0.5">
+                              <p className="font-semibold text-slate-800">
+                                {h.toStatus.replace(/_/g, " ")}
+                                {h.actorRole ? ` (${h.actorRole.toLowerCase()})` : ""}
+                              </p>
+                              {h.reason && <p className="text-[11px] text-slate-500 mt-0.5">{h.reason}</p>}
+                            </div>
+                          </div>
+                          <span className="text-[11px] text-slate-400 whitespace-nowrap pt-1">
+                            {new Date(h.createdAt).toLocaleString()}
+                          </span>
                         </div>
-                        <span className="text-[11px] text-slate-400 whitespace-nowrap">
-                          {new Date(h.createdAt).toLocaleString()}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -966,9 +996,10 @@ export default function Orders() {
                       totalAmount: Number(String(selectedOrder.total || "0").replace(/[^0-9.-]/g, "")),
                     })
                   }
-                  className="px-3.5 py-2.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold transition-colors"
+                  className="px-3.5 py-2.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold transition-colors flex items-center space-x-1.5"
                 >
-                  Receipt
+                  <Receipt className="w-4 h-4" />
+                  <span>E-Receipt</span>
                 </button>
                 <button
                   type="button"
@@ -981,11 +1012,11 @@ export default function Orders() {
                   <span>Message Buyer</span>
                 </button>
 
-                {(["PENDING_PAYMENT", "PENDING_CONFIRMATION", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"].includes(
+                {(["PENDING_PAYMENT", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"].includes(
                   selectedOrder._rawStatus
                 ) &&
                   selectedOrder._rawPaymentStatus !== "PAID") ||
-                (["PENDING_CONFIRMATION", "PREPARING"].includes(selectedOrder._rawStatus) &&
+                (selectedOrder._rawStatus === "PREPARING" &&
                   selectedOrder._rawPaymentStatus === "PAID") ? (
                   <button
                     type="button"

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Shield, ShoppingCart, X, Search } from 'lucide-react';
+import { LogOut, Menu, Shield, ShoppingCart, X } from 'lucide-react';
 import darkLogoImage from '../subsystems/auth/assets/bizzyqcu-logo.png';
 import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../lib/CartContext.jsx';
@@ -33,8 +33,6 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-
   const handleSignOut = async () => {
     setConfirmSignOut(false);
     await logout();
@@ -77,11 +75,6 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
     };
   }, [isMinimalNav, pathname, scrollContainerRef]);
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    const q = searchQuery.trim();
-    navigate(q ? `/marketplace?search=${encodeURIComponent(q)}` : '/marketplace');
-  };
 
   return (
     <header
@@ -180,25 +173,13 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
           </NavLink>
         </div>
 
-        {/* Search & Utility Controls */}
+        {/* Utility Controls */}
         <div className={`flex items-center gap-2 sm:gap-3 shrink-0${isMinimalNav ? ' nav-shrink-right' : ''}`}>
-          {!isMinimalNav && (
-            <form onSubmit={handleSearch} className="hidden md:flex relative w-44 xl:w-56">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search campus items…"
-                aria-label="Search marketplace items"
-                className="w-full rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 pl-8 pr-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0369A1]/40 dark:focus:ring-amber-400/40"
-              />
-            </form>
-          )}
+
 
           <ThemeToggleButton />
 
-          {!isMinimalNav && isAuthenticated && !isSeller && (
+          {!isMinimalNav && isAuthenticated && !isSeller && !isAdmin && (
             <button
               type="button"
               aria-label={`Cart (${count} items)`}
@@ -260,19 +241,7 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
             isMinimalNav ? 'mx-3 sm:mx-6 mt-4' : 'mt-2 max-w-7xl mx-auto'
           } rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-4 shadow-xl space-y-3 animate-fade-in`}
         >
-          {!isMinimalNav && (
-            <form onSubmit={handleSearch} className="relative md:hidden">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search products or campus stores…"
-                aria-label="Search marketplace items"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-9 pr-3 py-2 text-xs text-slate-800 dark:text-slate-100"
-              />
-            </form>
-          )}
+
 
           <div className="flex flex-col space-y-1 text-xs font-bold">
             {visibleLinks.map((l) => (

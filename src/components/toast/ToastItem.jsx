@@ -18,6 +18,7 @@ export function ToastItem({ toast, onDismiss }) {
   onDismissRef.current = onDismiss;
 
   const isAssertive = toast.type === 'error' || toast.type === 'warning';
+  const resetToken = toast.resetCount ?? 0;
 
   // Timer suspension helpers
   const pauseTimer = useCallback(() => {
@@ -36,6 +37,13 @@ export function ToastItem({ toast, onDismiss }) {
     }
   }, [toast.duration, toast.persistent]);
 
+  // Reset remaining duration & progress bar when a duplicate toast retriggers
+  useEffect(() => {
+    remainingTimeRef.current = toast.duration;
+    startTimeRef.current = Date.now();
+    setProgress(100);
+  }, [resetToken, toast.duration, toast.persistent]);
+
   // Auto-dismiss countdown
   useEffect(() => {
     if (toast.duration <= 0 || toast.persistent) return;
@@ -51,7 +59,7 @@ export function ToastItem({ toast, onDismiss }) {
     return () => {
       if (timerId) clearTimeout(timerId);
     };
-  }, [isPaused, toast.duration, toast.persistent]);
+  }, [isPaused, toast.duration, toast.persistent, resetToken]);
 
   // Live progress bar
   useEffect(() => {
@@ -65,7 +73,7 @@ export function ToastItem({ toast, onDismiss }) {
     }, 40);
 
     return () => clearInterval(interval);
-  }, [isPaused, toast.duration, toast.persistent]);
+  }, [isPaused, toast.duration, toast.persistent, resetToken]);
 
   // Hover handlers
   const handleMouseEnter = () => {
@@ -280,6 +288,7 @@ export function ToastItem({ toast, onDismiss }) {
       {toast.duration > 0 && !toast.persistent && (
         <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-100 dark:bg-slate-800 overflow-hidden rounded-b-2xl motion-reduce:hidden">
           <div
+            key={resetToken}
             className={`h-full transition-all duration-75 ease-linear ${variantStyles.bar}`}
             style={{ width: `${progress}%` }}
           />
