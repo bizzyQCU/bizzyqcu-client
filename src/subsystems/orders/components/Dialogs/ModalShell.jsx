@@ -8,7 +8,7 @@ export default function ModalShell({
   open,
   onClose,
   label,
-  overlayClassName = "bg-slate-900/40 backdrop-blur-sm",
+  overlayClassName = "bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm",
   panelClassName = "w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl",
   children,
 }) {
@@ -25,7 +25,7 @@ export default function ModalShell({
     onBackdropPress: shake,
   });
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   return createPortal(
     <dialog
@@ -36,7 +36,10 @@ export default function ModalShell({
       <div
         className={`min-h-full w-full flex items-center justify-center p-4 modal-overlay ${overlayClassName}`}
       >
-        <div ref={panelRef} className={`modal-spring ${panelClassName}`}>
+        <div
+          ref={panelRef}
+          className={`modal-spring max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain ${panelClassName}`}
+        >
           {children}
         </div>
       </div>

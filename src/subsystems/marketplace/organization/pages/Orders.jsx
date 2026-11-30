@@ -1,5 +1,13 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  unregisterModal,
+} from "../../../../lib/modalStack.js";
+import { useScrollLock } from "../../shared/hooks/useScrollLock.js";
 import { useSellerOrders } from "../components/orders/useSellerOrders";
 import { useSellerBrand } from "../../shared/SellerBrandContext.jsx";
 import FilterModal from "../components/orders/FilterModal";
@@ -124,10 +132,26 @@ export default function Orders() {
     rejectOrder,
   } = useSellerOrders();
 
+  const drawerId = useId();
+  const [drawerZ, setDrawerZ] = useState(60);
   const [activeTab, setActiveTab] = useState("orders");
   const [reasonModal, setReasonModal] = useState(null);
   const [confirmStatusAction, setConfirmStatusAction] = useState(null);
   const [receiptOrder, setReceiptOrder] = useState(null);
+
+  useScrollLock(Boolean(selectedOrder));
+
+  const closeOrderPanel = () => {
+    setSelectedOrder(null);
+    if (orderIdParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("orderId");
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  const closeOrderPanelRef = useRef(closeOrderPanel);
+  closeOrderPanelRef.current = closeOrderPanel;
 
   // Open slide-over automatically when navigated with ?orderId=...
   useEffect(() => {
@@ -140,24 +164,23 @@ export default function Orders() {
     }
   }, [orderIdParam, allOrders, setSelectedOrder]);
 
-  // Close slide-over on Escape
+  // Close slide-over on Escape only when it is the topmost modal
   useEffect(() => {
     if (!selectedOrder) return undefined;
+    const stackIdx = registerModal(drawerId);
+    setDrawerZ(60 + stackIdx * 2);
     const onKey = (e) => {
-      if (e.key === "Escape") closeOrderPanel();
+      if (e.key === "Escape" && isTopModal(drawerId)) {
+        e.stopPropagation();
+        closeOrderPanelRef.current();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [selectedOrder]);
-
-  const closeOrderPanel = () => {
-    setSelectedOrder(null);
-    if (orderIdParam) {
-      const next = new URLSearchParams(searchParams);
-      next.delete("orderId");
-      setSearchParams(next, { replace: true });
-    }
-  };
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      unregisterModal(drawerId);
+    };
+  }, [selectedOrder, drawerId]);
 
   const totalActiveFilters =
     appliedFilters.selectedCategories.length +
@@ -622,17 +645,18 @@ export default function Orders() {
       />
 
       {/* ORDER DETAILS SLIDE-OVER PANEL */}
-      {selectedOrder && (
+      {selectedOrder && typeof document !== "undefined" && createPortal(
         <div
           role="dialog"
           aria-modal="true"
           aria-label={`Order details for ${selectedOrder.id}`}
+          style={{ zIndex: Math.max(drawerZ, 60 + getModalStackIndex(drawerId) * 2) }}
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) closeOrderPanel();
           }}
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex justify-end"
+          className="fixed inset-0 bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm flex justify-end modal-overlay"
         >
-          <div className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col overflow-y-auto">
+          <div className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col overflow-y-auto overscroll-contain">
             <div className="p-6 border-b border-slate-200 flex items-start justify-between bg-white sticky top-0 z-10">
               <div>
                 <span className="text-[11px] font-semibold text-slate-400 tracking-wider uppercase">
@@ -1110,7 +1134,8 @@ export default function Orders() {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <OrderReceiptModal

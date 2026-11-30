@@ -7,6 +7,11 @@ const TONE_STYLES = {
     button: "bg-rose-600 hover:bg-rose-700 text-white",
     defaultIcon: "alert",
   },
+  warning: {
+    badge: "bg-amber-50 border-amber-200 text-amber-600 dark:bg-amber-500/15 dark:border-amber-500/30 dark:text-amber-300",
+    button: "bg-amber-500 hover:bg-amber-600 text-slate-950",
+    defaultIcon: "alert",
+  },
   success: {
     badge: "bg-emerald-50 border-emerald-200 text-emerald-600 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-400",
     button: "bg-emerald-600 hover:bg-emerald-700 text-white",

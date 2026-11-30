@@ -1,6 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Icon } from './AuthUI.jsx';
+import {
+  acquireBodyScrollLock,
+  getModalStackIndex,
+  isTopModal,
+  registerModal,
+  releaseBodyScrollLock,
+  unregisterModal,
+} from '../../../lib/modalStack.js';
 
 const EULA_SECTIONS = [
   {
@@ -129,18 +138,24 @@ function renderFormattedText(text) {
  * End-User License Agreement (EULA) confirmation modal displayed before final account creation.
  */
 export function EulaModal({ open, accepted, onToggle, onClose, onConfirm }) {
+  const reactId = useId();
   const modalRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [zIndex, setZIndex] = useState(60);
 
   useEffect(() => {
     if (!open) return undefined;
     previousFocusRef.current = document.activeElement;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const stackIdx = registerModal(reactId);
+    setZIndex(60 + stackIdx * 2);
+    acquireBodyScrollLock();
 
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        onClose();
+      if (e.key === 'Escape' && isTopModal(reactId)) {
+        e.stopPropagation();
+        onCloseRef.current?.();
         return;
       }
       if (e.key === 'Tab' && modalRef.current) {
@@ -161,16 +176,23 @@ export function EulaModal({ open, accepted, onToggle, onClose, onConfirm }) {
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    requestAnimationFrame(() => modalRef.current?.focus());
+    const focusTimer = requestAnimationFrame(() => modalRef.current?.focus());
 
     return () => {
+      cancelAnimationFrame(focusTimer);
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
-      previousFocusRef.current?.focus?.();
+      unregisterModal(reactId);
+      releaseBodyScrollLock();
+      const prev = previousFocusRef.current;
+      if (prev && typeof prev.focus === 'function' && document.contains(prev)) {
+        prev.focus({ preventScroll: true });
+      }
     };
-  }, [open, onClose]);
+  }, [open, reactId]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
+
+  const computedZ = Math.max(zIndex, 60 + getModalStackIndex(reactId) * 2);
 
   const handleConfirmClick = () => {
     if (!accepted) return;
@@ -178,12 +200,13 @@ export function EulaModal({ open, accepted, onToggle, onClose, onConfirm }) {
     else onClose();
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="eula-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm modal-overlay"
+      style={{ zIndex: computedZ }}
+      className="fixed inset-0 flex items-center justify-center p-4 sm:p-6 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm modal-overlay"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -191,7 +214,7 @@ export function EulaModal({ open, accepted, onToggle, onClose, onConfirm }) {
       <div
         ref={modalRef}
         tabIndex={-1}
-        className="relative w-full max-w-2xl max-h-[min(680px,calc(100vh-48px))] flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl modal-spring focus:outline-none"
+        className="relative w-full max-w-2xl max-h-[min(680px,calc(100dvh-2rem))] flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl modal-spring focus:outline-none"
       >
         {/* Modal Header */}
         <div className="shrink-0 flex items-start justify-between gap-4 border-b border-slate-200 dark:border-white/10 px-6 py-4 sm:px-7">
@@ -274,7 +297,8 @@ export function EulaModal({ open, accepted, onToggle, onClose, onConfirm }) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

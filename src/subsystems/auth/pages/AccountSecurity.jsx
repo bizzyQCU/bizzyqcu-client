@@ -30,6 +30,7 @@ import PasskeySetup from '../components/PasskeySetup.jsx'
 import { SkeletonProfile } from '../../../components/Skeleton.jsx'
 import { useAuth } from '../../../hooks/useAuth'
 import { useToast } from '../../../components/toast'
+import { emitLiveSync } from '../../../lib/liveSync'
 import ConfirmDialog from '../../orders/components/Dialogs/ConfirmDialog.jsx'
 import { getErrorMessage } from '../../../lib/api-client'
 import { MIN_PASSWORD_LENGTH, SELLER_TYPES } from '../../../lib/constants'
@@ -206,9 +207,8 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
       <ConfirmDialog
         open={confirming}
         title="Remove passkey device?"
-        message={`Remove "${device.deviceName || 'Unnamed device'}"?${
-          isLast ? ' This is your only passkey — make sure you have a password set, or you may be locked out.' : ''
-        }`}
+        message={`Remove "${device.deviceName || 'Unnamed device'}"?${isLast ? ' This is your only passkey — make sure you have a password set, or you may be locked out.' : ''
+          }`}
         confirmLabel={deleting ? 'Removing…' : 'Remove device'}
         tone="danger"
         icon="trash"
@@ -430,9 +430,21 @@ export default function AccountSecurity() {
     setConfirmEmailUpdate(false)
     setSavingEmail(true)
     try {
-      await updateEmail({ email: newEmail.trim() })
-      setEmailMsg('Email address updated.')
-      toast.success('Email address updated.')
+      const res = await updateEmail({ email: newEmail.trim() })
+      const needsVerify = Boolean(res?.data?.requiresAdminVerification || res?.requiresAdminVerification)
+      const msg =
+        res?.message ||
+        (needsVerify
+          ? 'Email updated and submitted for administrator verification.'
+          : 'Email address updated.')
+      setEmailMsg(msg)
+      if (needsVerify) {
+        toast.info(msg)
+        emitLiveSync('verifications', { reason: 'seller_email_updated' })
+        emitLiveSync('products', { reason: 'seller_email_updated' })
+      } else {
+        toast.success(msg)
+      }
       await refreshUser()
       await load()
     } catch (err) {
@@ -539,7 +551,11 @@ export default function AccountSecurity() {
       <ConfirmDialog
         open={confirmEmailUpdate}
         title="Update registered email?"
-        message={`Login verification codes will be sent to ${newEmail.trim()}.`}
+        message={
+          seller
+            ? `Login verification codes will be sent to ${newEmail.trim()}. Because this modifies seller account info, your seller verification will become Pending until reviewed by an administrator.`
+            : `Login verification codes will be sent to ${newEmail.trim()}.`
+        }
         confirmLabel="Update Email"
         loading={savingEmail}
         onCancel={() => setConfirmEmailUpdate(false)}
@@ -666,6 +682,26 @@ export default function AccountSecurity() {
           </Alert>
         )}
 
+        {profile.isRestricted && (
+          <Alert tone="error" icon="gpp_maybe" className="mt-4">
+            Your account is currently restricted from marketplace transactions
+            {profile.restrictedUntil ? ` until ${formatDate(profile.restrictedUntil)}` : ''}
+            {profile.restrictionReason ? ` (${profile.restrictionReason})` : ''}. You may appeal via{' '}
+            <Link to="/contact-admin" className="font-bold underline">
+              Support Desk
+            </Link>
+            .
+          </Alert>
+        )}
+
+        {profile.isMuted && (
+          <Alert tone="info" icon="volume_off" className="mt-4">
+            Your account is currently muted from sending order messages
+            {profile.mutedUntil ? ` until ${formatDate(profile.mutedUntil)}` : ''}
+            {profile.muteReason ? ` (${profile.muteReason})` : ''}. Support tickets remain available.
+          </Alert>
+        )}
+
         {/* Resubmit User Verification Form (POST /auth/resubmit-verification) */}
         {profile.verificationStatus !== 'VERIFIED' && (
           <form onSubmit={handleResubmitUserVerification} className="mt-4 pt-4 border-t border-slate-200 dark:border-white/10 space-y-3.5">
@@ -720,11 +756,10 @@ export default function AccountSecurity() {
                 </span>
               </div>
               <span
-                className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${
-                  seller.isPaymongoVerified
+                className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${seller.isPaymongoVerified
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30'
                     : 'bg-white text-slate-600 border-slate-200 dark:bg-white/[0.06] dark:text-slate-400 dark:border-white/10'
-                }`}
+                  }`}
               >
                 {seller.isPaymongoVerified ? 'GCash (PayMongo) Verified' : 'Cash on Delivery / Pickup'}
               </span>

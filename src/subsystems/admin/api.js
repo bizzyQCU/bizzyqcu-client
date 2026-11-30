@@ -314,3 +314,54 @@ export const reopenDispute = async (userId, reason) => {
   const response = await apiClient.post(`/admin/disputes/${userId}/reopen`, { reason });
   return response.data;
 };
+
+// ----------------------------------------------------------------------------
+// 6. USER MODERATION & PRODUCT CONTROLS
+// ----------------------------------------------------------------------------
+
+/**
+ * GET /admin/users
+ * Lists buyers and sellers with moderation flags and store details.
+ */
+export const getAdminUsers = async (params = {}) => {
+  const response = await apiClient.get('/admin/users', { params });
+  return response.data;
+};
+
+/**
+ * POST /admin/users/:userId/moderate
+ * Apply BAN, UNBAN, KICK, RESTRICT, UNRESTRICT, MUTE, or UNMUTE.
+ */
+export const moderateUser = async (userId, payload) => {
+  const response = await apiClient.post(`/admin/users/${userId}/moderate`, payload);
+  return response.data;
+};
+
+/**
+ * GET /admin/products
+ * Lists all non-deleted products across PENDING, VERIFIED, and REJECTED statuses.
+ */
+export const getAdminProducts = async (params = {}) => {
+  const response = await apiClient.get('/admin/products', { params });
+  return response.data;
+};
+
+/**
+ * PATCH /admin/products/:productId/moderate
+ * Approve, reject/take down, or return any product to pending review.
+ */
+export const moderateProduct = async (productId, payload) => {
+  const response = await apiClient.patch(`/admin/products/${productId}/moderate`, payload);
+  return response.data;
+};
+
+/**
+ * DELETE /admin/products/:productId
+ * Delete a product listing as admin with required audit reason.
+ */
+export const deleteAdminProduct = async (productId, reason) => {
+  const response = await apiClient.delete(`/admin/products/${productId}`, {
+    data: { reason },
+  });
+  return response.data;
+};
