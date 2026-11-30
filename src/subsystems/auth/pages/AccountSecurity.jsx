@@ -230,6 +230,8 @@ export default function AccountSecurity() {
   const effectiveUser = profile || user
   const adminRole = isAdmin || effectiveUser?.role === 'ADMIN'
   const sellerRole = !adminRole && (isSeller || effectiveUser?.role === 'SELLER')
+  // Dual-role: a SELLER who applied from their buyer account can navigate to both portals.
+  const dualRole = sellerRole && Boolean(effectiveUser?.sellerProfile || effectiveUser?.hasSellerProfile)
   const returnDestination = adminRole
     ? '/admin'
     : sellerRole
@@ -566,15 +568,28 @@ export default function AccountSecurity() {
           <span>{returnLabel}</span>
         </Link>
 
-        {!sellerRole && (
-          <Link
-            to="/profile"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0284C7] dark:text-slate-400 dark:hover:text-amber-300 transition-colors"
-          >
-            <Icon name="person" className="text-[16px]" />
-            <span>View Profile</span>
-          </Link>
-        )}
+        <div className="flex items-center gap-2">
+          {/* Dual-role shortcut: seller accounts can also jump to marketplace */}
+          {dualRole && (
+            <Link
+              to="/marketplace"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0284C7] dark:text-slate-400 dark:hover:text-amber-300 transition-colors"
+            >
+              <Icon name="storefront" className="text-[16px]" />
+              <span>Marketplace</span>
+            </Link>
+          )}
+
+          {!sellerRole && (
+            <Link
+              to="/profile"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0284C7] dark:text-slate-400 dark:hover:text-amber-300 transition-colors"
+            >
+              <Icon name="person" className="text-[16px]" />
+              <span>View Profile</span>
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Header */}
