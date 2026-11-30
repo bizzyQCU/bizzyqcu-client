@@ -8,6 +8,8 @@ export default function ModalShell({
   open,
   onClose,
   label,
+  closeOnBackdrop = false,
+  closeOnEscape = true,
   overlayClassName = "bg-slate-900/40 dark:bg-black/70 backdrop-blur-sm",
   panelClassName = "w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl",
   children,
@@ -19,10 +21,22 @@ export default function ModalShell({
     el.classList.add("modal-shake");
   }, []);
 
+  const handleBackdropPress = useCallback(
+    (el) => {
+      if (closeOnBackdrop) {
+        onClose?.();
+      } else {
+        shake(el);
+      }
+    },
+    [closeOnBackdrop, onClose, shake]
+  );
+
   const { dialogRef, panelRef } = useTopLayerDialog({
     open,
     onClose,
-    onBackdropPress: shake,
+    onBackdropPress: handleBackdropPress,
+    closeOnEscape,
   });
 
   if (!open || typeof document === "undefined") return null;

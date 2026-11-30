@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import StockStepper from './StockStepper';
 import StatusBadge from './StatusBadge';
 import { UndoIcon } from './icons';
@@ -15,14 +16,30 @@ export default function InventoryRow({ product, draftValue, onDraftChange, onDis
   const level = getStockStatus(product.stock);
   const proposed = draftValue ?? product.stock;
   const changed = draftValue !== undefined && draftValue !== product.stock;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [product.imageUrl]);
 
   return (
     <tr className={`border-t border-slate-200 transition-colors ${ROW_TINT[level]}`}>
       <td className="py-3 pl-4 pr-3 sm:pl-5">
         <div className="flex items-center gap-3">
-          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${tile}`}>
-            <Icon className={`h-[18px] w-[18px] ${icon}`} strokeWidth={1.75} />
-          </span>
+          {product.imageUrl && !imgFailed ? (
+            <span className="h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+              <img
+                src={product.imageUrl}
+                alt={product.name}
+                onError={() => setImgFailed(true)}
+                className="h-full w-full object-cover"
+              />
+            </span>
+          ) : (
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${tile}`}>
+              <Icon className={`h-[18px] w-[18px] ${icon}`} strokeWidth={1.75} />
+            </span>
+          )}
           <div className="min-w-0">
             <p className="truncate text-[13px] font-medium text-slate-900">{product.name}</p>
             <div className="mt-0.5 flex items-center gap-1.5">

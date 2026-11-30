@@ -31,7 +31,7 @@ const navClass = ({ isActive }) =>
   }`
 
 // Buyer-side shell: floating header, authenticated profile menu, and cart on phones.
-export default function OrdersLayout() {
+export default function OrdersLayout({ children }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -201,7 +201,7 @@ export default function OrdersLayout() {
                 }}
                 className="w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-800"
               >
-                Account &amp; Security
+                Account Settings
               </button>
               <button
                 type="button"
@@ -459,7 +459,7 @@ export default function OrdersLayout() {
 
       <main className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
         <div className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 md:pb-12 sm:px-6 lg:px-8">
-          <Outlet />
+          {children ?? <Outlet />}
         </div>
       </main>
 

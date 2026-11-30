@@ -21,6 +21,8 @@ import { useFilterParams } from "../../../../hooks/useFilterParams.js";
 import { buildMarketplaceCategoryOptions, resolveProductCategoryName } from "../../../../lib/categories.js";
 import { ActiveFilterChips, FilterBar, FilterMenu, PriceRangeControl } from "../../../../components/filters";
 import Lightbox from "../../components/MarketPage/Lightbox.jsx";
+import ProductDetailModal from "../../components/MarketPage/ProductDetailModal.jsx";
+import { buildBuyNowCheckoutState, clampPurchaseQuantity } from "../../components/MarketPage/marketplaceHelpers.js";
 import { galleryFor } from "../../components/MarketPage/ProductArt.jsx";
 
 const SELLER_TYPE_LABELS = {
@@ -188,7 +190,16 @@ function MarketDesktop() {
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [addingId, setAddingId] = useState(null);
+  const [selectedProduct, setSelectedProduct] = useState(null);
   const [zoomState, setZoomState] = useState(null);
+
+  const activeProduct = useMemo(
+    () =>
+      selectedProduct
+        ? products.find((item) => item.id === selectedProduct.id) || selectedProduct
+        : null,
+    [products, selectedProduct]
+  );
 
   useEffect(() => {
     fetchCategories()
@@ -348,8 +359,9 @@ function MarketDesktop() {
     return list;
   }, [values, clearSearch, setFilter, setFilters]);
 
-  const handleAddToCart = async (product, event) => {
+  const handleAddToCart = async (product, event, quantity = 1) => {
     if (!isAuthenticated) {
+      setSelectedProduct(null);
       toast.info("Please sign in to add items to your cart.");
       navigate("/login", { state: { from: location.pathname + location.search } });
       return;
@@ -360,6 +372,12 @@ function MarketDesktop() {
       return;
     }
 
+    const qty = clampPurchaseQuantity(quantity, product.stockQuantity);
+    if (qty <= 0) {
+      toast.warning(`${product.name} is currently out of stock.`);
+      return;
+    }
+
     const triggerEl = event?.currentTarget;
     setAddingId(product.id);
     try {
@@ -367,27 +385,37 @@ function MarketDesktop() {
         id: product.id,
         productId: product.id,
         storeId: product.storeId || product.store?.id,
+        storeName: product.store?.name || "Campus Store",
         seller: product.store?.name || "Campus Store",
+        storeOpen: product.store?.isOpen !== false,
+        storeVerified:
+          !product.store?.approvalStatus || product.store.approvalStatus === "VERIFIED",
+        isAvailable: product.isAvailable !== false,
         name: product.name,
         price: Number(product.price) || 0,
         imageUrls: product.imageUrls || [],
         stockQuantity: product.stockQuantity,
-        qty: 1,
+        qty,
       });
       if (ok) {
         if (triggerEl) flyToCart(triggerEl);
-        toast.success(`Added ${product.name} to cart.`);
+        toast.success(`Added ${qty > 1 ? `${qty} × ` : ""}${product.name} to cart.`);
       }
     } finally {
       setAddingId(null);
     }
   };
 
-  const handleProductCheckout = (product) => {
+  const handleOpenProduct = (product) => {
     if (typeof window !== "undefined" && window.getSelection?.()?.toString()) return;
+    setSelectedProduct(product);
+  };
+
+  const handleProductCheckout = (product, quantity = 1) => {
     if (addingId === product.id) return;
 
     if (!isAuthenticated) {
+      setSelectedProduct(null);
       toast.info("Please sign in to proceed to checkout.");
       navigate("/login", { state: { from: location.pathname + location.search } });
       return;
@@ -403,33 +431,12 @@ function MarketDesktop() {
       return;
     }
 
-    const storeId = product.storeId || product.store?.id;
-    const isPaymongoVerified = product.store?.sellerProfile?.isPaymongoVerified;
+    setSelectedProduct(null);
     navigate("/checkout", {
-      state: {
-        items: [
-          {
-            id: product.id,
-            productId: product.id,
-            storeId,
-            storeName: product.store?.name || "Campus Store",
-            pickupLocation: product.store?.pickupLocation || "Campus Pickup Counter",
-            ...(typeof isPaymongoVerified === "boolean" ? { isPaymongoVerified } : {}),
-            storeOpen: product.store?.isOpen !== false,
-            storeVerified:
-              !product.store?.approvalStatus || product.store.approvalStatus === "VERIFIED",
-            isAvailable: product.isAvailable !== false,
-            name: product.name,
-            price: Number(product.price) || 0,
-            quantity: 1,
-            stockQuantity: product.stockQuantity,
-            imageUrls: Array.isArray(product.imageUrls) ? product.imageUrls.filter(Boolean) : [],
-            imageUrl: product.imageUrls?.[0] || null,
-          },
-        ],
-        storeId,
+      state: buildBuyNowCheckoutState(product, {
+        quantity,
         from: location.pathname + location.search,
-      },
+      }),
     });
   };
 
@@ -584,11 +591,11 @@ function MarketDesktop() {
                     <article
                       key={p.id}
                       tabIndex={0}
-                      onClick={() => handleProductCheckout(p)}
+                      onClick={() => handleOpenProduct(p)}
                       onKeyDown={(e) => {
                         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                           e.preventDefault();
-                          handleProductCheckout(p);
+                          handleOpenProduct(p);
                         }
                       }}
                       className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm transition hover:border-[#8ACFF8] dark:hover:border-amber-400/60 hover:shadow-[0_12px_24px_-4px_rgba(2,132,199,0.12)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
@@ -652,22 +659,35 @@ function MarketDesktop() {
                         </div>
 
                         <div className="mt-auto pt-4">
-                          <div className="flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
-                            <span className="text-base font-extrabold text-slate-900 dark:text-amber-300">
+                          <div className="border-t border-slate-100 dark:border-slate-800 pt-3">
+                            <div className="text-base font-extrabold tabular-nums text-slate-900 dark:text-amber-300">
                               ₱{Number(p.price || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={isBusy || isStoreClosed || stockQty <= 0}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleAddToCart(p, e);
-                              }}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-3.5 py-1.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              <Icon name="cart" className="h-3.5 w-3.5" />
-                              <span>{isBusy ? "Adding…" : "Add to Cart"}</span>
-                            </button>
+                            </div>
+                            <div className="mt-2.5 grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusy || isStoreClosed || stockQty <= 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleAddToCart(p, e);
+                                }}
+                                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-[11px] xl:text-xs font-bold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                <Icon name="cart" className="hidden xl:inline-block h-3.5 w-3.5 shrink-0" />
+                                <span>{isBusy ? "Adding…" : "Add to Cart"}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy || isStoreClosed || stockQty <= 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleProductCheckout(p, 1);
+                                }}
+                                className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-2.5 py-2 text-[11px] xl:text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Buy Now
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -687,6 +707,19 @@ function MarketDesktop() {
           )}
         </>
       )}
+
+      <ProductDetailModal
+        product={activeProduct}
+        open={Boolean(activeProduct)}
+        onClose={() => setSelectedProduct(null)}
+        onAddToCart={handleAddToCart}
+        onBuyNow={handleProductCheckout}
+        onOpenGallery={(prod, idx) =>
+          setZoomState({ product: prod, initialIndex: idx })
+        }
+        isAdding={Boolean(activeProduct && addingId === activeProduct.id)}
+        lightboxOpen={Boolean(zoomState)}
+      />
 
       <Lightbox
         key={zoomState ? `${zoomState.product.id}-${zoomState.initialIndex}` : "closed"}

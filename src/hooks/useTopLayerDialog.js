@@ -15,14 +15,21 @@ function isOutsideRect(event, element) {
  * Manages a native modal <dialog> promoted to the browser top layer via showModal().
  * Uses native DOM listeners (not React synthetic events) so sibling portals do not bubble across React trees.
  */
-export function useTopLayerDialog({ open, onClose, onBackdropPress }) {
+export function useTopLayerDialog({
+  open,
+  onClose,
+  onBackdropPress,
+  closeOnEscape = true,
+}) {
   const dialogRef = useRef(null);
   const panelRef = useRef(null);
   const pressedOutsideRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const onBackdropPressRef = useRef(onBackdropPress);
+  const closeOnEscapeRef = useRef(closeOnEscape);
   onCloseRef.current = onClose;
   onBackdropPressRef.current = onBackdropPress;
+  closeOnEscapeRef.current = closeOnEscape;
 
   useLayoutEffect(() => {
     pressedOutsideRef.current = false;
@@ -35,7 +42,9 @@ export function useTopLayerDialog({ open, onClose, onBackdropPress }) {
 
     const handleCancel = (event) => {
       event.preventDefault();
-      onCloseRef.current?.();
+      if (closeOnEscapeRef.current) {
+        onCloseRef.current?.();
+      }
     };
 
     const handleClose = () => {

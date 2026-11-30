@@ -28,6 +28,20 @@ import {
 const PAGE_SIZE = 9;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function findMatchingCategory(categoryList, categoryId, categoryName) {
+  if (!Array.isArray(categoryList)) return null;
+  const targetName = categoryName ? String(categoryName).toLowerCase() : "";
+  return (
+    categoryList.find(
+      (c) =>
+        getCategoryOptionValue(c) === categoryId ||
+        (c.id && c.id === categoryId) ||
+        (c.slug && c.slug === categoryId) ||
+        (targetName && c.name?.toLowerCase() === targetName)
+    ) || null
+  );
+}
+
 const SELLER_PRODUCTS_FILTER_DEFAULTS = {
   search: "",
   categories: [],
@@ -96,6 +110,7 @@ export function useProducts() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(() => buildMarketplaceCategories());
   const fallbackCategoryIdRef = useRef(null);
+  const categoriesStatusRef = useRef("loading");
   const [storeInfo, setStoreInfo] = useState({
     id: null,
     name: brand.defaultStoreName,
@@ -160,16 +175,16 @@ export function useProducts() {
   const fetchCategories = useCallback(async () => {
     try {
       const res = await getCategories();
-      const raw = res?.data || res;
+      const raw = res?.data ?? res?.items ?? res;
       const list = Array.isArray(raw) ? raw : [];
       const firstUuid = list.find((c) => UUID_RE.test(String(c?.id || "")))?.id || null;
-      if (firstUuid) {
-        fallbackCategoryIdRef.current = firstUuid;
-      }
+      fallbackCategoryIdRef.current = firstUuid;
+      categoriesStatusRef.current = firstUuid ? "ready" : "empty";
       const merged = buildMarketplaceCategories(list);
       setCategories(merged);
       return merged;
     } catch {
+      categoriesStatusRef.current = "error";
       // Keep existing categories if request fails
     }
     return buildMarketplaceCategories();
@@ -392,27 +407,42 @@ export function useProducts() {
           );
         }
 
-        const freshCats = categories.length > 0 ? categories : await fetchCategories();
-        const selectedCat = freshCats.find(
-          (c) =>
-            getCategoryOptionValue(c) === newProductData.categoryId ||
-            (c.id && c.id === newProductData.categoryId) ||
-            (newProductData.categoryName &&
-              c.name?.toLowerCase() === String(newProductData.categoryName).toLowerCase())
+        const hasLoadedUuids = categories.some((c) => UUID_RE.test(String(c?.id || "")));
+        let freshCats = hasLoadedUuids ? categories : await fetchCategories();
+        let selectedCat = findMatchingCategory(
+          freshCats,
+          newProductData.categoryId,
+          newProductData.categoryName
         );
-        const selectedCategoryName = selectedCat?.name || newProductData.categoryName || "";
-        const hasRealCategoryUuid = UUID_RE.test(String(selectedCat?.id || ""));
+        let hasRealCategoryUuid = UUID_RE.test(String(selectedCat?.id || ""));
         let resolvedCategoryId = hasRealCategoryUuid
           ? selectedCat.id
           : UUID_RE.test(String(newProductData.categoryId || ""))
             ? newProductData.categoryId
             : fallbackCategoryIdRef.current;
 
-        if (!UUID_RE.test(String(resolvedCategoryId || ""))) {
-          await fetchCategories();
-          resolvedCategoryId = fallbackCategoryIdRef.current;
+        if (!UUID_RE.test(String(resolvedCategoryId || "")) && hasLoadedUuids) {
+          freshCats = await fetchCategories();
+          selectedCat = findMatchingCategory(
+            freshCats,
+            newProductData.categoryId,
+            newProductData.categoryName
+          );
+          hasRealCategoryUuid = UUID_RE.test(String(selectedCat?.id || ""));
+          resolvedCategoryId = hasRealCategoryUuid
+            ? selectedCat.id
+            : UUID_RE.test(String(newProductData.categoryId || ""))
+              ? newProductData.categoryId
+              : fallbackCategoryIdRef.current;
         }
+
+        const selectedCategoryName = selectedCat?.name || newProductData.categoryName || "";
         if (!UUID_RE.test(String(resolvedCategoryId || ""))) {
+          if (categoriesStatusRef.current === "empty") {
+            throw new Error(
+              "No product categories exist on the server yet. Seed categories in the backend database and try again."
+            );
+          }
           throw new Error("Product categories are still loading or unavailable. Please try again.");
         }
 
@@ -473,7 +503,7 @@ export function useProducts() {
         }
 
         setProducts((prev) => [created, ...prev]);
-        setCurrentPage(1);
+        setFilter("page", 1);
         emitLiveSync("products", { productId: created.id });
         emitLiveSync("verifications", { productId: created.id });
         toast.success(`Added "${created.name}" — sent to admin for approval.`);
@@ -487,7 +517,7 @@ export function useProducts() {
         setActionLoading(false);
       }
     },
-    [storeInfo?.id, categories, fetchStoreInfo, fetchCategories]
+    [storeInfo?.id, categories, fetchStoreInfo, fetchCategories, setFilter]
   );
 
   // Edit Product (uploads any newly added files, merges with kept URLs, calls PATCH /marketplace/products/:id)
@@ -536,12 +566,10 @@ export function useProducts() {
           ];
         }
 
-        const selectedCat = categories.find(
-          (c) =>
-            getCategoryOptionValue(c) === updatedData.categoryId ||
-            (c.id && c.id === updatedData.categoryId) ||
-            (updatedData.categoryName &&
-              c.name?.toLowerCase() === String(updatedData.categoryName).toLowerCase())
+        const selectedCat = findMatchingCategory(
+          categories,
+          updatedData.categoryId,
+          updatedData.categoryName
         );
         const selectedCategoryName = selectedCat?.name || updatedData.categoryName || "";
         const hasRealCategoryUuid = UUID_RE.test(String(selectedCat?.id || ""));

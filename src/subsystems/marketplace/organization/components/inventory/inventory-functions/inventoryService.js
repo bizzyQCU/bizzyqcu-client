@@ -21,6 +21,7 @@ import {
   buildMarketplaceCategories,
   resolveProductCategoryName,
 } from '../../../../../../lib/categories.js';
+import { resolveMediaUrl } from '../../../../../../lib/mediaUrl.js';
 
 // ---------------------------------------------------------------------------
 // Field normalisation
@@ -43,11 +44,22 @@ const APPROVAL_MAP = {
 };
 
 function normaliseProduct(p) {
+  const firstRawImage =
+    Array.isArray(p.imageUrls) && p.imageUrls.length > 0
+      ? p.imageUrls.find((u) => typeof u === 'string' && u.trim().length > 0)
+      : typeof p.imageUrl === 'string' && p.imageUrl.trim().length > 0
+        ? p.imageUrl
+        : null;
+  const imageUrl = firstRawImage
+    ? resolveMediaUrl(firstRawImage.trim()) || firstRawImage.trim()
+    : null;
+
   return {
     id:             p.id,
     name:           p.name,
     sku:            p.sku ?? undefined,          // not in schema — renders blank
     category:       resolveProductCategoryName(p, ''),
+    imageUrl,
     price:          Number(p.price),
     stock:          p.stockQuantity ?? 0,
     isAvailable:    p.isAvailable !== false,
