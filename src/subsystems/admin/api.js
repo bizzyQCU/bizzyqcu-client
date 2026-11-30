@@ -15,7 +15,10 @@ import apiClient from '../../lib/api-client';
  * @param {object} [params] { type: 'user'|'seller'|'store'|'product', page: number, limit: number }
  */
 export const getPendingVerifications = async (params = {}) => {
-  const response = await apiClient.get('/admin/verifications', { params });
+  const cleanParams = Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v !== '' && v !== undefined && v !== null)
+  );
+  const response = await apiClient.get('/admin/verifications', { params: cleanParams });
   return response.data;
 };
 
@@ -114,8 +117,13 @@ export const rejectProduct = (productId, rejectionReason) => reviewProduct(produ
  * Lists all complaints with pagination, status filter, and multi-field search.
  * @param {object} [params] { page, limit, status, orderId, complainantId, search }
  */
+const cleanQueryParams = (params = {}) =>
+  Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v !== '' && v !== undefined && v !== null)
+  );
+
 export const getComplaints = async (params = {}) => {
-  const response = await apiClient.get('/admin/complaints', { params });
+  const response = await apiClient.get('/admin/complaints', { params: cleanQueryParams(params) });
   return response.data;
 };
 
@@ -213,7 +221,7 @@ export const resolveComplaint = async (complaintId, status, adminResolutionNote)
  * @param {object} [params] { page, limit, subsystem, action, actorId }
  */
 export const getAuditLogs = async (params = {}) => {
-  const response = await apiClient.get('/admin/audit-logs', { params });
+  const response = await apiClient.get('/admin/audit-logs', { params: cleanQueryParams(params) });
   return response.data;
 };
 
@@ -237,7 +245,7 @@ export const createAuditLog = async (logData) => {
  * @param {object} [params] { page, limit, status, method, orderId, search }
  */
 export const getTransactionLogs = async (params = {}) => {
-  const response = await apiClient.get('/admin/transactions', { params });
+  const response = await apiClient.get('/admin/transactions', { params: cleanQueryParams(params) });
   return response.data;
 };
 
@@ -259,7 +267,7 @@ export const getTransactionById = async (transactionId) => {
  * GET /admin/refunds
  */
 export const getAdminRefunds = async (params = {}) => {
-  const response = await apiClient.get('/admin/refunds', { params });
+  const response = await apiClient.get('/admin/refunds', { params: cleanQueryParams(params) });
   return response.data;
 };
 
@@ -285,7 +293,7 @@ export const getSalesAnalytics = async (params = {}) => {
  * Get campus demand trends.
  */
 export const getDemandAnalytics = async (params = {}) => {
-  const response = await apiClient.get('/admin/analytics/demand', { params });
+  const response = await apiClient.get('/admin/analytics/demand', { params: cleanQueryParams(params) });
   return response.data;
 };
 

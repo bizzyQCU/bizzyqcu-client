@@ -37,6 +37,7 @@ import { isPdfUrl, resolveMediaUrl } from "../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import useLiveSync from "../../../hooks/useLiveSync.js";
 import AdminModal from "./AdminModal.jsx";
+import { ActiveFilterChips, FilterBar, FilterMenu } from "../../../components/filters";
 
 function MediaViewer({ url, alt, label, className = "", onInspect }) {
   const [failed, setFailed] = useState(false);
@@ -112,6 +113,10 @@ export default function VerificationTab() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [sellerTypeFilter, setSellerTypeFilter] = useState("");
+  const [memberTypeFilter, setMemberTypeFilter] = useState("");
+  const [sortOrder, setSortOrder] = useState("oldest");
   const [pagination, setPagination] = useState({ page: 1, limit: 12, total: 0, totalPages: 1 });
   const [queueCounts, setQueueCounts] = useState({
     user: 0,
@@ -128,6 +133,11 @@ export default function VerificationTab() {
   const [rejectionError, setRejectionError] = useState("");
   const [processingId, setProcessingId] = useState(null);
   const [confirmApprove, setConfirmApprove] = useState(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
 
   const loadQueueCounts = useCallback(async () => {
     const results = await Promise.allSettled(
@@ -150,15 +160,29 @@ export default function VerificationTab() {
   }, []);
 
   const loadQueue = useCallback(
-    async (queueType = activeQueue, page = 1, { background = false, search = searchTerm } = {}) => {
+    async (
+      queueType = activeQueue,
+      page = 1,
+      {
+        background = false,
+        search = debouncedSearch,
+        sellerType = sellerTypeFilter,
+        memberType = memberTypeFilter,
+        sort = sortOrder,
+      } = {}
+    ) => {
       if (!background) setLoading(true);
       try {
         const q = String(search || "").trim();
+        const isFiltered = Boolean(q || sellerType || memberType);
         const res = await getPendingVerifications({
           type: queueType,
           page,
           limit: 12,
           ...(q ? { search: q } : {}),
+          ...(sellerType && ["seller", "store", "paymongo"].includes(queueType) ? { sellerType } : {}),
+          ...(memberType && queueType === "user" ? { memberType } : {}),
+          sort,
         });
         const rows = res.items || res.data || [];
         const safeRows = Array.isArray(rows) ? rows : [];
@@ -172,7 +196,7 @@ export default function VerificationTab() {
         setPagination(nextPagination);
         setQueueCounts((prev) => ({
           ...prev,
-          [queueType]: q ? prev[queueType] : Number(nextPagination.total ?? safeRows.length),
+          [queueType]: isFiltered ? prev[queueType] : Number(nextPagination.total ?? safeRows.length),
         }));
       } catch (err) {
         if (!background) {
@@ -184,7 +208,7 @@ export default function VerificationTab() {
         if (!background) setLoading(false);
       }
     },
-    [activeQueue, searchTerm, toast]
+    [activeQueue, debouncedSearch, sellerTypeFilter, memberTypeFilter, sortOrder, toast]
   );
 
   useEffect(() => {
@@ -192,15 +216,8 @@ export default function VerificationTab() {
   }, [loadQueueCounts]);
 
   useEffect(() => {
-    setSearchTerm("");
-  }, [activeQueue]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      loadQueue(activeQueue, 1, { search: searchTerm });
-    }, searchTerm.trim() ? 250 : 0);
-    return () => clearTimeout(timer);
-  }, [activeQueue, searchTerm, loadQueue]);
+    loadQueue(activeQueue, 1);
+  }, [activeQueue, debouncedSearch, sellerTypeFilter, memberTypeFilter, sortOrder, loadQueue]);
 
   useLiveSync(
     () => {
@@ -210,28 +227,50 @@ export default function VerificationTab() {
     { topics: ["verifications", "products"], intervalMs: 8000 }
   );
 
-  const filteredItems = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((item) => {
-      const hay = [
-        item.fullName,
-        item.email,
-        item.qcuIdNumber,
-        item.name,
-        item.description,
-        item.sellerType,
-        item.user?.fullName,
-        item.user?.email,
-        item.user?.qcuIdNumber,
-        item.store?.name,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [items, searchTerm]);
+  // Server already filters and paginates; avoid double-filtering a single page on the client
+  const filteredItems = items;
+
+  const resetQueueFilters = useCallback(() => {
+    setSearchTerm("");
+    setDebouncedSearch("");
+    setSellerTypeFilter("");
+    setMemberTypeFilter("");
+    setSortOrder("oldest");
+  }, []);
+
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (debouncedSearch) {
+      list.push({
+        key: "search",
+        label: `Search: "${debouncedSearch}"`,
+        onRemove: () => {
+          setSearchTerm("");
+          setDebouncedSearch("");
+        },
+      });
+    }
+    if (memberTypeFilter && activeQueue === "user") {
+      list.push({
+        key: "memberType",
+        label: `Member: ${memberTypeFilter}`,
+        onRemove: () => setMemberTypeFilter(""),
+      });
+    }
+    if (sellerTypeFilter && ["seller", "store", "paymongo"].includes(activeQueue)) {
+      const labels = {
+        STUDENT_ENTERPRISE: "Enterprise",
+        RECOGNIZED_ORGANIZATION: "Organization",
+        INDEPENDENT_SELLER: "Independent Seller",
+      };
+      list.push({
+        key: "sellerType",
+        label: `Seller Type: ${labels[sellerTypeFilter] || sellerTypeFilter}`,
+        onRemove: () => setSellerTypeFilter(""),
+      });
+    }
+    return list;
+  }, [debouncedSearch, memberTypeFilter, sellerTypeFilter, activeQueue]);
 
   const handleApprove = async (id, type = activeQueue) => {
     setConfirmApprove(null);
@@ -399,43 +438,81 @@ export default function VerificationTab() {
           })}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="relative flex-1 lg:w-56 xl:w-64">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-            <input
-              type="text"
-              aria-label="Search pending verification items"
-              placeholder="Search name, QCU ID, store…"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-950/80 text-sm text-slate-900 dark:text-white placeholder-slate-400 pl-9 pr-9 py-2 rounded-full border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400 focus:ring-2 focus:ring-[#0284C7]/20 dark:focus:ring-amber-400/20"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchTerm("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              loadQueue(activeQueue, pagination.page || 1);
-              loadQueueCounts();
-            }}
-            disabled={loading}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            <span>Refresh</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            loadQueue(activeQueue, pagination.page || 1);
+            loadQueueCounts();
+          }}
+          disabled={loading}
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          <span>Refresh</span>
+        </button>
       </div>
+
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        onClearSearch={() => {
+          setSearchTerm("");
+          setDebouncedSearch("");
+        }}
+        searchPlaceholder="Search applicant name, email, QCU ID, or store..."
+        searchLabel="Search pending verification items"
+        sortControl={
+          <FilterMenu
+            prefix="Sort:"
+            label="Sort"
+            ariaLabel="Sort verification queue"
+            value={sortOrder}
+            options={[
+              { value: "oldest", label: "Longest Waiting First" },
+              { value: "newest", label: "Newest First" },
+            ]}
+            onChange={setSortOrder}
+            align="right"
+          />
+        }
+      >
+        {activeQueue === "user" && (
+          <FilterMenu
+            label="Member Type"
+            ariaLabel="Filter by member type"
+            value={memberTypeFilter}
+            options={[
+              { value: "", label: "All Member Types" },
+              { value: "STUDENT", label: "Student" },
+              { value: "FACULTY", label: "Faculty" },
+              { value: "STAFF", label: "Staff" },
+            ]}
+            onChange={setMemberTypeFilter}
+          />
+        )}
+
+        {["seller", "store", "paymongo"].includes(activeQueue) && (
+          <FilterMenu
+            label="Seller Type"
+            ariaLabel="Filter by seller type"
+            value={sellerTypeFilter}
+            options={[
+              { value: "", label: "All Seller Types" },
+              { value: "STUDENT_ENTERPRISE", label: "Student Enterprise" },
+              { value: "RECOGNIZED_ORGANIZATION", label: "Recognized Organization" },
+              { value: "INDEPENDENT_SELLER", label: "Independent Seller" },
+            ]}
+            onChange={setSellerTypeFilter}
+          />
+        )}
+      </FilterBar>
+
+      <ActiveFilterChips
+        chips={activeChips}
+        totalCount={loading ? undefined : pagination.total}
+        resultLabel={pagination.total === 1 ? "pending item" : "pending items"}
+        onClearAll={resetQueueFilters}
+      />
 
       {/* Content */}
       {loading ? (
@@ -445,18 +522,18 @@ export default function VerificationTab() {
           variant="verification"
           title="Verification queue is clear"
           description={
-            searchTerm
-              ? "No pending applicants match your search query."
+            activeChips.length > 0
+              ? "No pending applicants match your active filters."
               : `No items awaiting review in ${QUEUE_TABS.find((t) => t.id === activeQueue)?.label}.`
           }
           action={
-            searchTerm && (
+            activeChips.length > 0 && (
               <button
                 type="button"
-                onClick={() => setSearchTerm("")}
+                onClick={resetQueueFilters}
                 className="px-5 py-2 rounded-full bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold"
               >
-                Clear Search
+                Reset Filters
               </button>
             )
           }

@@ -6,6 +6,7 @@ import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonCard } from "../../../components/Skeleton.jsx";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import AdminModal from "./AdminModal.jsx";
+import { ActiveFilterChips, FilterBar, FilterMenu } from "../../../components/filters";
 
 const STATUS_BADGE = {
   VERIFIED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
@@ -18,6 +19,8 @@ export default function DuplicatesTab() {
   const [clusters, setClusters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sortBy, setSortBy] = useState("signals_desc");
   const [reopenTarget, setReopenTarget] = useState(null);
   const [reopenReason, setReopenReason] = useState("");
   const [reopenError, setReopenError] = useState("");
@@ -43,16 +46,55 @@ export default function DuplicatesTab() {
 
   const filteredClusters = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return clusters;
-    return clusters.filter((c) =>
-      (c.users || []).some(
+    const list = clusters.filter((c) => {
+      const users = c.users || [];
+      if (statusFilter) {
+        const hasStatus = users.some(
+          (u) => String(u.verificationStatus || "").toUpperCase() === statusFilter
+        );
+        if (!hasStatus) return false;
+      }
+      if (!q) return true;
+      const signalMatch = (c.signals || []).join(" ").toLowerCase().includes(q);
+      const userMatch = users.some(
         (u) =>
           u.fullName?.toLowerCase().includes(q) ||
           u.email?.toLowerCase().includes(q) ||
           u.qcuIdNumber?.toLowerCase().includes(q)
-      )
-    );
-  }, [clusters, searchTerm]);
+      );
+      return signalMatch || userMatch;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "users_desc") return (b.users?.length || 0) - (a.users?.length || 0);
+      return (b.signals?.length || 0) - (a.signals?.length || 0);
+    });
+  }, [clusters, searchTerm, statusFilter, sortBy]);
+
+  const resetDuplicateFilters = useCallback(() => {
+    setSearchTerm("");
+    setStatusFilter("");
+    setSortBy("signals_desc");
+  }, []);
+
+  const activeChips = useMemo(() => {
+    const list = [];
+    if (searchTerm.trim()) {
+      list.push({
+        key: "search",
+        label: `Search: "${searchTerm.trim()}"`,
+        onRemove: () => setSearchTerm(""),
+      });
+    }
+    if (statusFilter) {
+      list.push({
+        key: "status",
+        label: `Contains: ${statusFilter}`,
+        onRemove: () => setStatusFilter(""),
+      });
+    }
+    return list;
+  }, [searchTerm, statusFilter]);
 
   const handleConfirmReopen = async (e) => {
     e.preventDefault();
@@ -99,40 +141,58 @@ export default function DuplicatesTab() {
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="relative flex-1 xl:w-64">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-            <input
-              type="text"
-              aria-label="Search duplicate clusters"
-              placeholder="Search name, email, QCU ID…"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-950/80 text-sm text-slate-900 dark:text-white placeholder-slate-400 pl-9 pr-8 py-2 rounded-full border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchTerm("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={loadDuplicates}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            <span>Refresh</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={loadDuplicates}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 hover:text-[#0369A1] dark:text-slate-200 transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          <span>Refresh</span>
+        </button>
       </div>
+
+      <FilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        onClearSearch={() => setSearchTerm("")}
+        searchPlaceholder="Search name, email, QCU ID, or identity signal..."
+        searchLabel="Search duplicate clusters"
+        sortControl={
+          <FilterMenu
+            prefix="Sort:"
+            label="Sort"
+            ariaLabel="Sort duplicate clusters"
+            value={sortBy}
+            options={[
+              { value: "signals_desc", label: "Most Identity Signals" },
+              { value: "users_desc", label: "Largest Cluster" },
+            ]}
+            onChange={setSortBy}
+            align="right"
+          />
+        }
+      >
+        <FilterMenu
+          label="Account Status"
+          ariaLabel="Filter duplicate clusters by account verification status"
+          value={statusFilter}
+          options={[
+            { value: "", label: "All Clusters" },
+            { value: "REJECTED", label: "Has Rejected Account" },
+            { value: "PENDING", label: "Has Pending Account" },
+            { value: "VERIFIED", label: "Has Verified Account" },
+          ]}
+          onChange={setStatusFilter}
+        />
+      </FilterBar>
+
+      <ActiveFilterChips
+        chips={activeChips}
+        totalCount={loading ? undefined : filteredClusters.length}
+        resultLabel={filteredClusters.length === 1 ? "duplicate cluster" : "duplicate clusters"}
+        onClearAll={resetDuplicateFilters}
+      />
 
       {/* Results */}
       {loading ? (
@@ -145,9 +205,20 @@ export default function DuplicatesTab() {
           variant="duplicates"
           title="No duplicate registration clusters"
           description={
-            searchTerm
-              ? "No flagged accounts matched your search filter."
+            activeChips.length > 0
+              ? "No flagged accounts matched your active filters."
               : "All active QCU accounts appear unique with no overlapping identity signals."
+          }
+          action={
+            activeChips.length > 0 && (
+              <button
+                type="button"
+                onClick={resetDuplicateFilters}
+                className="px-5 py-2 rounded-full bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold"
+              >
+                Reset Filters
+              </button>
+            )
           }
         />
       ) : (

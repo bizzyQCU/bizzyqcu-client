@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CreditCard, ExternalLink, RefreshCw, ScrollText, Search, X } from "lucide-react";
 import { getAuditLogs, getTransactionLogs, getTransactionById } from "../api";
 import { useToast } from "../../../components/toast";
@@ -7,6 +7,13 @@ import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import useLiveSync from "../../../hooks/useLiveSync.js";
 import AdminModal from "./AdminModal.jsx";
+import {
+  ActiveFilterChips,
+  DateRangeSelect,
+  FilterBar,
+  FilterMenu,
+  PriceRangeControl,
+} from "../../../components/filters";
 
 const SUBSYSTEM_CONFIG = {
   AUTH: {
@@ -50,6 +57,8 @@ export default function AuditLogTab() {
   const [subsystemFilter, setSubsystemFilter] = useState("");
   const [actionSearch, setActionSearch] = useState("");
   const [debouncedAction, setDebouncedAction] = useState("");
+  const [auditDateRange, setAuditDateRange] = useState({ preset: "all", from: "", to: "" });
+  const [auditSort, setAuditSort] = useState("newest");
   const [auditPagination, setAuditPagination] = useState({ page: 1, limit: 15, total: 0, totalPages: 1 });
   const [selectedAuditLog, setSelectedAuditLog] = useState(null);
   const [showRawAuditJson, setShowRawAuditJson] = useState(false);
@@ -60,6 +69,9 @@ export default function AuditLogTab() {
   const [txMethodFilter, setTxMethodFilter] = useState("");
   const [txSearch, setTxSearch] = useState("");
   const [debouncedTxSearch, setDebouncedTxSearch] = useState("");
+  const [txDateRange, setTxDateRange] = useState({ preset: "all", from: "", to: "" });
+  const [txAmountRange, setTxAmountRange] = useState({ minPrice: "", maxPrice: "" });
+  const [txSort, setTxSort] = useState("newest");
   const [txPagination, setTxPagination] = useState({ page: 1, limit: 15, total: 0, totalPages: 1 });
   const [selectedTx, setSelectedTx] = useState(null);
   const [inspectingTxId, setInspectingTxId] = useState(null);
@@ -83,6 +95,9 @@ export default function AuditLogTab() {
           limit: 15,
           subsystem: subsystemFilter || undefined,
           action: debouncedAction || undefined,
+          from: auditDateRange.from || undefined,
+          to: auditDateRange.to || undefined,
+          sort: auditSort || undefined,
         });
         const rows = res.items || res.data || [];
         setLogs(Array.isArray(rows) ? rows : []);
@@ -97,7 +112,7 @@ export default function AuditLogTab() {
         if (!background) setLoadingLogs(false);
       }
     },
-    [subsystemFilter, debouncedAction, toast]
+    [subsystemFilter, debouncedAction, auditDateRange.from, auditDateRange.to, auditSort, toast]
   );
 
   const fetchTransactions = useCallback(
@@ -110,6 +125,11 @@ export default function AuditLogTab() {
           status: txStatusFilter || undefined,
           method: txMethodFilter || undefined,
           search: debouncedTxSearch || undefined,
+          from: txDateRange.from || undefined,
+          to: txDateRange.to || undefined,
+          minAmount: txAmountRange.minPrice || undefined,
+          maxAmount: txAmountRange.maxPrice || undefined,
+          sort: txSort || undefined,
         });
         const rows = res.items || res.data || [];
         setTransactions(Array.isArray(rows) ? rows : []);
@@ -124,8 +144,114 @@ export default function AuditLogTab() {
         if (!background) setLoadingTx(false);
       }
     },
-    [txStatusFilter, txMethodFilter, debouncedTxSearch, toast]
+    [
+      txStatusFilter,
+      txMethodFilter,
+      debouncedTxSearch,
+      txDateRange.from,
+      txDateRange.to,
+      txAmountRange.minPrice,
+      txAmountRange.maxPrice,
+      txSort,
+      toast,
+    ]
   );
+
+  const resetAuditFilters = useCallback(() => {
+    setSubsystemFilter("");
+    setActionSearch("");
+    setDebouncedAction("");
+    setAuditDateRange({ preset: "all", from: "", to: "" });
+    setAuditSort("newest");
+  }, []);
+
+  const resetTxFilters = useCallback(() => {
+    setTxStatusFilter("");
+    setTxMethodFilter("");
+    setTxSearch("");
+    setDebouncedTxSearch("");
+    setTxDateRange({ preset: "all", from: "", to: "" });
+    setTxAmountRange({ minPrice: "", maxPrice: "" });
+    setTxSort("newest");
+  }, []);
+
+  const auditChips = useMemo(() => {
+    const list = [];
+    if (subsystemFilter) {
+      list.push({
+        key: "subsystem",
+        label: `Area: ${SUBSYSTEM_CONFIG[subsystemFilter]?.label || subsystemFilter}`,
+        onRemove: () => setSubsystemFilter(""),
+      });
+    }
+    if (debouncedAction) {
+      list.push({
+        key: "action",
+        label: `Search: "${debouncedAction}"`,
+        onRemove: () => {
+          setActionSearch("");
+          setDebouncedAction("");
+        },
+      });
+    }
+    if (auditDateRange.from || auditDateRange.to) {
+      list.push({
+        key: "date",
+        label: `Date: ${auditDateRange.from || "…"} → ${auditDateRange.to || "…"}`,
+        onRemove: () => setAuditDateRange({ preset: "all", from: "", to: "" }),
+      });
+    }
+    return list;
+  }, [subsystemFilter, debouncedAction, auditDateRange]);
+
+  const txChips = useMemo(() => {
+    const list = [];
+    if (txStatusFilter) {
+      list.push({
+        key: "status",
+        label: `Status: ${txStatusFilter}`,
+        onRemove: () => setTxStatusFilter(""),
+      });
+    }
+    if (txMethodFilter) {
+      list.push({
+        key: "method",
+        label: `Method: ${txMethodFilter === "GCASH_PAYMONGO" ? "GCash (PayMongo)" : "Cash"}`,
+        onRemove: () => setTxMethodFilter(""),
+      });
+    }
+    if (debouncedTxSearch) {
+      list.push({
+        key: "search",
+        label: `Search: "${debouncedTxSearch}"`,
+        onRemove: () => {
+          setTxSearch("");
+          setDebouncedTxSearch("");
+        },
+      });
+    }
+    if (txAmountRange.minPrice || txAmountRange.maxPrice) {
+      const amtLabel =
+        txAmountRange.minPrice && txAmountRange.maxPrice
+          ? `₱${txAmountRange.minPrice} – ₱${txAmountRange.maxPrice}`
+          : txAmountRange.minPrice
+            ? `₱${txAmountRange.minPrice}+`
+            : `Up to ₱${txAmountRange.maxPrice}`;
+      list.push({
+        key: "amount",
+        label: `Amount: ${amtLabel}`,
+        onRemove: () => setTxAmountRange({ minPrice: "", maxPrice: "" }),
+      });
+    }
+    if (txDateRange.from || txDateRange.to) {
+      list.push({
+        key: "date",
+        label: `Date: ${txDateRange.from || "…"} → ${txDateRange.to || "…"}`,
+        onRemove: () => setTxDateRange({ preset: "all", from: "", to: "" }),
+      });
+    }
+    return list;
+  }, [txStatusFilter, txMethodFilter, debouncedTxSearch, txAmountRange, txDateRange]);
 
   useEffect(() => {
     if (activeView === "audit") fetchAuditLogs(1);
@@ -220,29 +346,47 @@ export default function AuditLogTab() {
                 </button>
               ))}
             </div>
-
-            <div className="relative min-w-[220px] lg:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-              <input
-                type="text"
-                aria-label="Filter audit logs by action"
-                placeholder="Filter by action…"
-                value={actionSearch}
-                onChange={(e) => setActionSearch(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-950/80 text-sm text-slate-900 dark:text-white placeholder-slate-400 pl-9 pr-8 py-2 rounded-full border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
-              />
-              {actionSearch && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setActionSearch("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              )}
-            </div>
           </div>
+
+          <FilterBar
+            searchValue={actionSearch}
+            onSearchChange={setActionSearch}
+            onClearSearch={() => {
+              setActionSearch("");
+              setDebouncedAction("");
+            }}
+            searchPlaceholder="Search action code, actor name, QCU ID, or target ID..."
+            searchLabel="Filter audit logs by action or actor"
+            sortControl={
+              <FilterMenu
+                prefix="Sort:"
+                label="Sort"
+                ariaLabel="Sort audit logs"
+                value={auditSort}
+                options={[
+                  { value: "newest", label: "Newest First" },
+                  { value: "oldest", label: "Oldest First" },
+                ]}
+                onChange={setAuditSort}
+                align="right"
+              />
+            }
+          >
+            <DateRangeSelect
+              preset={auditDateRange.preset}
+              from={auditDateRange.from}
+              to={auditDateRange.to}
+              onChange={setAuditDateRange}
+              align="left"
+            />
+          </FilterBar>
+
+          <ActiveFilterChips
+            chips={auditChips}
+            totalCount={loadingLogs ? undefined : auditPagination.total}
+            resultLabel={auditPagination.total === 1 ? "audit event" : "audit events"}
+            onClearAll={resetAuditFilters}
+          />
 
           {loadingLogs ? (
             <SkeletonTableRows rows={5} />
@@ -250,7 +394,18 @@ export default function AuditLogTab() {
             <EmptyState
               variant="default"
               title="No audit events found"
-              description="Adjust your area or action search filter to view recorded platform events."
+              description="Adjust your area, date range, or action search filter to view recorded platform events."
+              action={
+                auditChips.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetAuditFilters}
+                    className="px-5 py-2 rounded-full bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold"
+                  >
+                    Reset Filters
+                  </button>
+                )
+              }
             />
           ) : (
             <div className="bg-white/95 dark:bg-slate-900/85 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
@@ -342,55 +497,82 @@ export default function AuditLogTab() {
       {/* Transactions View */}
       {activeView === "transactions" && (
         <div className="space-y-4">
-          <div className="bg-white/95 dark:bg-slate-900/85 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Filter by payment status"
-                value={txStatusFilter}
-                onChange={(e) => setTxStatusFilter(e.target.value)}
-                className="bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-900 dark:text-white px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
-              >
-                <option value="">All Statuses</option>
-                <option value="PAID">PAID</option>
-                <option value="PENDING">PENDING</option>
-                <option value="FAILED">FAILED</option>
-                <option value="CANCELLED">CANCELLED</option>
-              </select>
-
-              <select
-                aria-label="Filter by payment method"
-                value={txMethodFilter}
-                onChange={(e) => setTxMethodFilter(e.target.value)}
-                className="bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-900 dark:text-white px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
-              >
-                <option value="">All Methods</option>
-                <option value="GCASH_PAYMONGO">GCash (PayMongo)</option>
-                <option value="CASH">Cash on Hand</option>
-              </select>
-            </div>
-
-            <div className="relative min-w-[220px] sm:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-              <input
-                type="text"
-                aria-label="Search by order number or PayMongo checkout ID"
-                placeholder="Search order # or PayMongo ID…"
-                value={txSearch}
-                onChange={(e) => setTxSearch(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-slate-950/80 text-sm text-slate-900 dark:text-white placeholder-slate-400 pl-9 pr-8 py-2 rounded-full border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400"
+          <FilterBar
+            searchValue={txSearch}
+            onSearchChange={setTxSearch}
+            onClearSearch={() => {
+              setTxSearch("");
+              setDebouncedTxSearch("");
+            }}
+            searchPlaceholder="Search order #, buyer, store, or PayMongo ID..."
+            searchLabel="Search by order number, buyer, store, or PayMongo checkout ID"
+            sortControl={
+              <FilterMenu
+                prefix="Sort:"
+                label="Sort"
+                ariaLabel="Sort transactions"
+                value={txSort}
+                options={[
+                  { value: "newest", label: "Newest First" },
+                  { value: "oldest", label: "Oldest First" },
+                  { value: "amount_desc", label: "Amount: High to Low" },
+                  { value: "amount_asc", label: "Amount: Low to High" },
+                ]}
+                onChange={setTxSort}
+                align="right"
               />
-              {txSearch && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => setTxSearch("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          </div>
+            }
+          >
+            <FilterMenu
+              label="Payment Status"
+              ariaLabel="Filter by payment status"
+              value={txStatusFilter}
+              options={[
+                { value: "", label: "All Statuses" },
+                { value: "PAID", label: "PAID" },
+                { value: "PENDING", label: "PENDING" },
+                { value: "PARTIALLY_REFUNDED", label: "PARTIALLY REFUNDED" },
+                { value: "REFUNDED", label: "REFUNDED" },
+                { value: "FAILED", label: "FAILED" },
+                { value: "CANCELLED", label: "CANCELLED" },
+              ]}
+              onChange={setTxStatusFilter}
+            />
+
+            <FilterMenu
+              label="Method"
+              ariaLabel="Filter by payment method"
+              value={txMethodFilter}
+              options={[
+                { value: "", label: "All Methods" },
+                { value: "GCASH_PAYMONGO", label: "GCash (PayMongo)" },
+                { value: "CASH", label: "Cash on Hand" },
+              ]}
+              onChange={setTxMethodFilter}
+            />
+
+            <PriceRangeControl
+              label="Amount"
+              minPrice={txAmountRange.minPrice}
+              maxPrice={txAmountRange.maxPrice}
+              onApply={setTxAmountRange}
+            />
+
+            <DateRangeSelect
+              preset={txDateRange.preset}
+              from={txDateRange.from}
+              to={txDateRange.to}
+              onChange={setTxDateRange}
+              align="left"
+            />
+          </FilterBar>
+
+          <ActiveFilterChips
+            chips={txChips}
+            totalCount={loadingTx ? undefined : txPagination.total}
+            resultLabel={txPagination.total === 1 ? "transaction" : "transactions"}
+            onClearAll={resetTxFilters}
+          />
 
           {loadingTx ? (
             <SkeletonTableRows rows={5} />
@@ -398,7 +580,18 @@ export default function AuditLogTab() {
             <EmptyState
               variant="orders"
               title="No transactions found"
-              description="Adjust your status, method, or search filters to locate payment records."
+              description="Adjust your status, method, amount, date range, or search filters to locate payment records."
+              action={
+                txChips.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={resetTxFilters}
+                    className="px-5 py-2 rounded-full bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 text-xs font-extrabold"
+                  >
+                    Reset Filters
+                  </button>
+                )
+              }
             />
           ) : (
             <div className="bg-white/95 dark:bg-slate-900/85 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm">
