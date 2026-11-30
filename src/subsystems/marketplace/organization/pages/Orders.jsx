@@ -81,6 +81,7 @@ import {
   Truck,
   CheckCircle2,
   MessageSquare,
+  Receipt,
   X,
   Shirt,
   Sparkles,
@@ -995,9 +996,10 @@ export default function Orders() {
                       totalAmount: Number(String(selectedOrder.total || "0").replace(/[^0-9.-]/g, "")),
                     })
                   }
-                  className="px-3.5 py-2.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold transition-colors"
+                  className="px-3.5 py-2.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold transition-colors flex items-center space-x-1.5"
                 >
-                  Receipt
+                  <Receipt className="w-4 h-4" />
+                  <span>E-Receipt</span>
                 </button>
                 <button
                   type="button"
@@ -1010,11 +1012,11 @@ export default function Orders() {
                   <span>Message Buyer</span>
                 </button>
 
-                {(["PENDING_PAYMENT", "PENDING_CONFIRMATION", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"].includes(
+                {(["PENDING_PAYMENT", "PREPARING", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"].includes(
                   selectedOrder._rawStatus
                 ) &&
                   selectedOrder._rawPaymentStatus !== "PAID") ||
-                (["PENDING_CONFIRMATION", "PREPARING"].includes(selectedOrder._rawStatus) &&
+                (selectedOrder._rawStatus === "PREPARING" &&
                   selectedOrder._rawPaymentStatus === "PAID") ? (
                   <button
                     type="button"

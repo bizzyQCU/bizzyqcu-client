@@ -735,32 +735,77 @@ export default function OrderDetailPage() {
               Manage transaction status and campus communication
             </p>
 
-            <div>
+            <div className="space-y-2.5 print:hidden">
               <button
                 type="button"
-                className="flex w-full items-center justify-center space-x-2 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-bold text-[#0369A1] dark:text-sky-300 transition-colors hover:bg-sky-50 dark:hover:bg-sky-950/40 print:hidden"
+                className="flex w-full items-center justify-center space-x-2 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-bold text-[#0369A1] dark:text-sky-300 transition-colors hover:bg-sky-50 dark:hover:bg-sky-950/40"
                 onClick={() => openSeller({ key: `order-${order.id}`, name: seller, initials })}
               >
                 <Icon name="chat" className="h-4 w-4 text-[#0369A1] dark:text-sky-300" />
                 <span>Message seller</span>
               </button>
+
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="mt-2.5 flex w-full items-center justify-center space-x-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-700 dark:text-slate-100 transition-colors hover:bg-slate-50 dark:hover:bg-slate-700 print:hidden"
+                onClick={() => setShowReceipt(true)}
+                className="flex w-full items-center justify-center space-x-2 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-700 dark:text-slate-100 transition-colors hover:bg-slate-100 dark:hover:bg-slate-700"
               >
-                <FileText className="h-4 w-4 text-slate-600 dark:text-slate-300" aria-hidden="true" />
-                <span>Print / Save E-Receipt</span>
+                <Icon name="receipt" className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+                <span>E-Receipt</span>
               </button>
+
               {order.orderStatus === "PENDING_PAYMENT" && order.payment?.method === "GCASH_PAYMONGO" && (
                 <button
                   type="button"
                   disabled={verifyingPayment}
                   onClick={handleVerifyOrResumePayment}
-                  className="mt-2.5 flex w-full items-center justify-center space-x-2 rounded-full bg-[#0369A1] dark:bg-amber-400 px-4 py-2.5 text-sm font-bold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#075985] dark:hover:bg-amber-300 disabled:opacity-50 print:hidden"
+                  className="flex w-full items-center justify-center space-x-2 rounded-full bg-[#0369A1] dark:bg-amber-400 px-4 py-2.5 text-sm font-bold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#075985] dark:hover:bg-amber-300 disabled:opacity-50"
                 >
                   <Icon name="wallet" className="h-4 w-4" />
                   <span>{verifyingPayment ? "Checking PayMongo…" : "Complete / Verify Payment"}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={order.orderStatus !== "COMPLETED"}
+                onClick={() => setShowRating(true)}
+                className="flex w-full items-center justify-center space-x-1.5 rounded-full border border-amber-300 dark:border-amber-600/60 px-4 py-2.5 text-sm font-bold text-amber-600 dark:text-amber-300 transition hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <span>
+                  {Array.isArray(order.reviews) && order.reviews.length > 0
+                    ? "★ Edit product rating"
+                    : "★ Rate products"}
+                </span>
+              </button>
+
+              {canRequestRefund(order) && (
+                <button
+                  type="button"
+                  onClick={() => setShowRefundModal(true)}
+                  className="flex w-full items-center justify-center rounded-full border border-rose-300 dark:border-rose-800 px-4 py-2.5 text-sm font-bold text-rose-600 dark:text-rose-400 transition hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                >
+                  Request Refund
+                </button>
+              )}
+
+              {canReportIssue(order) && (
+                <Link
+                  to={`/marketplace/support?orderId=${encodeURIComponent(order.id)}`}
+                  className="flex w-full items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-600 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  Open Support Ticket
+                </Link>
+              )}
+
+              {canCancelOrder && (
+                <button
+                  type="button"
+                  disabled={cancelling}
+                  onClick={() => setConfirmCancel(true)}
+                  className="flex w-full items-center justify-center rounded-full border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 px-4 py-2.5 text-sm font-semibold text-rose-600 dark:text-rose-400 transition-colors hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {cancelling ? "Cancelling…" : "Cancel order"}
                 </button>
               )}
             </div>
@@ -786,67 +831,16 @@ export default function OrderDetailPage() {
               </div>
             )}
 
-            {canCancelOrder ? (
-              <div className="mt-3 text-center">
-                <button
-                  type="button"
-                  disabled={cancelling}
-                  onClick={() => setConfirmCancel(true)}
-                  className="text-xs font-semibold text-slate-500 dark:text-slate-400 transition-colors hover:text-rose-600 dark:hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {cancelling ? "Cancelling…" : "Cancel order"}
-                </button>
-              </div>
-            ) : (cancelRestrictionReason || (orderHasPerishable && !isTerminalNegative && order.orderStatus !== "COMPLETED")) ? (
+            {!canCancelOrder && (cancelRestrictionReason || (orderHasPerishable && !isTerminalNegative && order.orderStatus !== "COMPLETED")) && (
               <div className="mt-3 rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
                 <p className="font-semibold">Non-cancellable (Perishable Goods)</p>
                 <p className="mt-0.5 text-[11px] opacity-90">
                   {cancelRestrictionReason || "Perishable goods (Food & Beverages) cannot be cancelled once the order has been placed."}
                 </p>
               </div>
-            ) : null}
+            )}
             {cancelError && (
               <p className="mt-2 text-center text-xs font-medium text-rose-600 dark:text-rose-400">{cancelError}</p>
-            )}
-
-            <div className="mt-4">
-              <button
-                type="button"
-                disabled={order.orderStatus !== "COMPLETED"}
-                onClick={() => setShowRating(true)}
-                className="w-full rounded-full border border-amber-300 dark:border-amber-600/60 px-4 py-2.5 text-sm font-bold text-amber-600 dark:text-amber-300 transition hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {Array.isArray(order.reviews) && order.reviews.length > 0 ? "★ Edit product rating" : "★ Rate products"}
-              </button>
-            </div>
-
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={() => setShowReceipt(true)}
-                className="flex w-full items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-700"
-              >
-                View / Print Receipt
-              </button>
-            </div>
-
-            {canRequestRefund(order) && (
-              <button
-                type="button"
-                onClick={() => setShowRefundModal(true)}
-                className="mt-3 flex w-full items-center justify-center rounded-full border border-rose-300 dark:border-rose-800 px-4 py-2.5 text-sm font-bold text-rose-600 dark:text-rose-400 transition hover:bg-rose-50 dark:hover:bg-rose-950/40"
-              >
-                Request Refund
-              </button>
-            )}
-
-            {canReportIssue(order) && (
-              <Link
-                to={`/marketplace/support?orderId=${encodeURIComponent(order.id)}`}
-                className="mt-2.5 flex w-full items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                Open Support Ticket
-              </Link>
             )}
 
             <div className="mt-6 space-y-3.5 border-t border-slate-100 dark:border-slate-800 pt-5 text-xs">

@@ -37,6 +37,9 @@ const paths = {
   checkCircle: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z",
   logout: "M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1",
   storefront: "M3 9l1-5h16l1 5M4 9v11a1 1 0 001 1h14a1 1 0 001-1V9M9 21v-6a2 2 0 012-2h2a2 2 0 012 2v6M3 9a3 3 0 006 0M9 9a3 3 0 006 0M15 9a3 3 0 006 0",
+  receipt: "M9 14l6-6 M4 4v16l2-1.5 2 1.5 2-1.5 2 1.5 2-1.5 2 1.5V4l-2 1.5L12 4l-2 1.5L8 4 6 5.5 4 4z M9 8h6 M9 11h6",
+  download: "M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4",
+  printer: "M6 9V2h12v7 M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2 M6 14h12v8H6v-8z",
 };
 
 export default function Icon({ name, className = "w-4 h-4", fill = false, strokeWidth = 2 }) {
