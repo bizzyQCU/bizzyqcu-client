@@ -35,6 +35,10 @@ const getStoredCooldowns = (userId) => {
     const now = Date.now();
     const result = { ...DEFAULT_COOLDOWNS };
     Object.keys(DEFAULT_COOLDOWNS).forEach((field) => {
+      if (field === 'location' || field === 'bio') {
+        result[field] = 0;
+        return;
+      }
       const val = Number(parsed[field]);
       if (!isNaN(val) && val > now) {
         result[field] = val;
@@ -184,7 +188,7 @@ export function useAccountSettings() {
         if (cooldownsData) {
           const now = Date.now();
           const serverCooldowns = {};
-          for (const key of ['name', 'location', 'bio', 'email', 'contact', 'password']) {
+          for (const key of ['name', 'email', 'contact', 'password']) {
             if (cooldownsData[key]) {
               const expireTime = new Date(cooldownsData[key]).getTime() + SEVEN_DAYS_MS;
               if (expireTime > now) {
@@ -320,7 +324,7 @@ export function useAccountSettings() {
 
   // Modal Handlers
   const handleOpenModal = (type) => {
-    if (timeLefts[type] > 0) return;
+    if (!['location', 'bio'].includes(type) && timeLefts[type] > 0) return;
     setActiveModal(type);
     setModalError('');
     if (type === 'email' || type === 'contact') {
@@ -338,7 +342,7 @@ export function useAccountSettings() {
 
   const handleConfirmChange = async (e) => {
     e.preventDefault();
-    if (!activeModal || timeLefts[activeModal] > 0) return;
+    if (!activeModal || (!['location', 'bio'].includes(activeModal) && timeLefts[activeModal] > 0)) return;
 
     const trimmed = modalInput.trim();
 
@@ -395,7 +399,9 @@ export function useAccountSettings() {
       }
 
       // Apply 7-day cooldown strictly to this field only!
-      applyFieldCooldown(activeModal);
+      if (activeModal !== 'location' && activeModal !== 'bio') {
+        applyFieldCooldown(activeModal);
+      }
       handleCloseModal();
     } catch (err) {
       console.error('Settings update error:', err);
