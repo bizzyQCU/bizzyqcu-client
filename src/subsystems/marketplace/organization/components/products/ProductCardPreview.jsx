@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { ImageOff } from "lucide-react";
-import { getDisplayCategoryName } from "../../../../../lib/categories.js";
+import {
+  getDisplayCategoryName,
+  isPerishableCategory,
+  PERISHABLE_BADGE_LABEL,
+} from "../../../../../lib/categories.js";
 
 export default function ProductCardPreview({
   name = "",
@@ -126,9 +130,16 @@ export default function ProductCardPreview({
       <div className="flex-1 flex flex-col justify-between mt-3">
         <div>
           {/* Category Pill */}
-          <span className="inline-block text-[10px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-md mb-1.5">
-            {displayCategory}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+            <span className="inline-block text-[10px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-md">
+              {displayCategory}
+            </span>
+            {isPerishableCategory(displayCategory) && (
+              <span className="inline-block text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                {PERISHABLE_BADGE_LABEL}
+              </span>
+            )}
+          </div>
 
           {/* Product Name */}
           <h3

@@ -183,4 +183,27 @@ describe('Marketplace Categories & QA Category Filtering', () => {
       ]);
     });
   });
+
+  it('automatically classifies Food & Beverages products as perishable', async () => {
+    const { isPerishableCategory, isPerishableProduct } = await import('../src/lib/categories.js');
+
+    assert.strictEqual(isPerishableCategory({ name: 'Food & Beverages', slug: 'food-beverages' }), true);
+    assert.strictEqual(isPerishableCategory('Food and Beverages'), true);
+    assert.strictEqual(isPerishableCategory('food-beverages'), true);
+    assert.strictEqual(isPerishableCategory({ name: 'Tech & Accessories', slug: 'tech-accessories' }), false);
+    assert.strictEqual(isPerishableCategory(null), false);
+
+    assert.strictEqual(
+      isPerishableProduct({ id: 'p1', category: { name: 'Food & Beverages', slug: 'food-beverages' } }),
+      true
+    );
+    assert.strictEqual(
+      isPerishableProduct({ id: 'p2', isPerishable: true, category: { name: 'Other' } }),
+      true
+    );
+    assert.strictEqual(
+      isPerishableProduct({ id: 'p3', category: { name: 'Academic & Stationery', slug: 'academic-stationery' } }),
+      false
+    );
+  });
 });

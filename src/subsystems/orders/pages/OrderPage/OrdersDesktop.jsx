@@ -12,6 +12,7 @@ import { categories } from "./orderCategories.js";
 import { getMyOrders } from "../../api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from "../../../../lib/constants.js";
+import { hasPerishableItems } from "../../../../lib/orderRules.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
 import { useFilterParams } from "../../../../hooks/useFilterParams.js";
 import { filterAndSortOrders } from "../../../../lib/filterUtils.js";
@@ -92,6 +93,7 @@ function mapOrders(list) {
       hasRefundRequest: Array.isArray(order.refundRequests) && order.refundRequests.length > 0,
       itemsSummary,
       itemNames: itemNames.join(" "),
+      hasPerishableItems: hasPerishableItems(order),
       tone: getOrderTone(order.orderStatus),
       total: Number(order.totalAmount || 0),
       deliveryMethod: order.deliveryMethod || "PICKUP",

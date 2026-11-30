@@ -11,6 +11,7 @@ import { createMultiStoreOrders, getPickupLocations } from "../../api.js";
 import { getPublicProduct, getStore } from "../../../marketplace/api.js";
 import { emitLiveSync } from "../../../../lib/liveSync.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
+import { isPerishableProduct, PERISHABLE_ORDER_NOTICE } from "../../../../lib/categories.js";
 
 const PENDING_PAYMONGO_KEY = "bizzyqcu_pending_paymongo_items";
 const DEFAULT_CAMPUS_BUILDINGS = [
@@ -374,7 +375,8 @@ export default function CheckoutPage() {
   ];
 
   const phoneDigits = phone.replace(/\D/g, "").length;
-  const phoneIncomplete = phoneDigits < 10;
+  const phoneRawDigits = phone.replace(/\D/g, "");
+  const phoneInvalid = phoneDigits !== 10 || !/^9\d{9}$/.test(phoneRawDigits);
 
   const hasOutOfStockItem = items.some(
     (item) => item.stockQuantity !== undefined && item.stockQuantity <= 0
@@ -414,7 +416,7 @@ export default function CheckoutPage() {
 
   const canPlaceOrder =
     isVerifiedAccount &&
-    !phoneIncomplete &&
+    !phoneInvalid &&
     !hasOutOfStockItem &&
     !hasUnavailableItem &&
     !hasClosedStore &&
@@ -628,6 +630,11 @@ export default function CheckoutPage() {
     }
   }
 
+  const hasPerishableInCheckout = useMemo(
+    () => items.some((i) => isPerishableProduct(i)),
+    [items]
+  );
+
   return (
     <>
       <ConfirmDialog
@@ -647,7 +654,7 @@ export default function CheckoutPage() {
         title="Confirm your order?"
         message={`You're about to place an order for ₱${displayTotal.toFixed(2)} via ${
           paymentMethod === "GCASH_PAYMONGO" ? "GCash / PayMongo" : "Cash"
-        }.`}
+        }.${hasPerishableInCheckout ? ` Note: ${PERISHABLE_ORDER_NOTICE}` : ""}`}
         confirmLabel="Confirm & Place Order"
         tone="primary"
         onCancel={() => setOrderConfirm(false)}
@@ -1022,12 +1029,12 @@ export default function CheckoutPage() {
                   id="phone"
                   value={phone}
                   onChange={setPhone}
-                  invalid={phoneIncomplete && phoneDigits > 0}
+                  invalid={phoneInvalid && phoneDigits > 0}
                   placeholder="9XX XXX XXXX"
                 />
-                {phoneIncomplete && phoneDigits > 0 && (
+                {phoneInvalid && phoneDigits > 0 && (
                   <p className="mt-1 text-[11px] font-medium leading-tight text-red-500">
-                    Please enter a valid 10-digit mobile number.
+                    Enter a valid Philippine mobile number: 10 digits starting with 9.
                   </p>
                 )}
               </div>
@@ -1291,6 +1298,13 @@ export default function CheckoutPage() {
               <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-300">
                 <p className="font-semibold">Price updated</p>
                 <p className="mt-0.5">The seller updated this product&apos;s price. Review the updated total above before placing your order.</p>
+              </div>
+            )}
+
+            {hasPerishableInCheckout && (
+              <div className="mt-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-300">
+                <p className="font-semibold">Perishable Goods Notice</p>
+                <p className="mt-0.5">{PERISHABLE_ORDER_NOTICE}</p>
               </div>
             )}
 

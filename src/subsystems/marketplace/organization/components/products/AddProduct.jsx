@@ -17,6 +17,8 @@ import { useSellerBrand } from "../../../shared/SellerBrandContext.jsx";
 import {
   buildMarketplaceCategories,
   getCategoryOptionValue,
+  isPerishableCategory,
+  PERISHABLE_PRODUCT_NOTICE,
 } from "../../../../../lib/categories.js";
 
 const MAX_IMAGES = 3;
@@ -355,6 +357,17 @@ export default function AddProduct({
                   <span className="text-xs text-rose-600 font-medium mt-1 block">
                     {fieldErrors.categoryId}
                   </span>
+                )}
+                {isPerishableCategory(
+                  availableCategories.find((c) => getCategoryOptionValue(c) === categoryId)
+                ) && (
+                  <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-800">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-semibold">Automatic Perishable Classification: </span>
+                      <span>{PERISHABLE_PRODUCT_NOTICE}</span>
+                    </div>
+                  </div>
                 )}
               </div>
 

@@ -18,7 +18,12 @@ import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
 import { useFilterParams } from "../../../../hooks/useFilterParams.js";
-import { buildMarketplaceCategoryOptions, resolveProductCategoryName } from "../../../../lib/categories.js";
+import {
+  buildMarketplaceCategoryOptions,
+  isPerishableProduct,
+  PERISHABLE_BADGE_LABEL,
+  resolveProductCategoryName,
+} from "../../../../lib/categories.js";
 import { ActiveFilterChips, FilterBar, FilterMenu, PriceRangeControl } from "../../../../components/filters";
 import Lightbox from "../../components/MarketPage/Lightbox.jsx";
 import { galleryFor } from "../../components/MarketPage/ProductArt.jsx";
@@ -600,9 +605,19 @@ function MarketDesktop() {
                             setZoomState({ product: prod, initialIndex: idx })
                           }
                         />
-                        <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-white/95 dark:bg-slate-900/90 px-2.5 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200/80 dark:border-slate-700">
-                          {categoryName}
-                        </span>
+                        <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full bg-white/95 dark:bg-slate-900/90 px-2.5 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-200 shadow-sm border border-slate-200/80 dark:border-slate-700">
+                            {categoryName}
+                          </span>
+                          {isPerishableProduct(p) && (
+                            <span
+                              className="rounded-full bg-amber-50/95 dark:bg-amber-950/90 px-2.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 shadow-sm border border-amber-200/90 dark:border-amber-800"
+                              title="Perishable goods cannot be cancelled once ordered"
+                            >
+                              {PERISHABLE_BADGE_LABEL}
+                            </span>
+                          )}
+                        </div>
                         <span
                           className={`pointer-events-none absolute right-3 top-3 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-sm ${
                             isStoreClosed

@@ -473,7 +473,7 @@ export function useProducts() {
         }
 
         setProducts((prev) => [created, ...prev]);
-        setCurrentPage(1);
+        setFilter("page", 1);
         emitLiveSync("products", { productId: created.id });
         emitLiveSync("verifications", { productId: created.id });
         toast.success(`Added "${created.name}" — sent to admin for approval.`);
@@ -487,7 +487,7 @@ export function useProducts() {
         setActionLoading(false);
       }
     },
-    [storeInfo?.id, categories, fetchStoreInfo, fetchCategories]
+    [storeInfo?.id, categories, fetchStoreInfo, fetchCategories, setFilter]
   );
 
   // Edit Product (uploads any newly added files, merges with kept URLs, calls PATCH /marketplace/products/:id)
