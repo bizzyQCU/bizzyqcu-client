@@ -19,7 +19,7 @@ export default function ModalShell({
     el.classList.add("modal-shake");
   }, []);
 
-  const { dialogRef, panelRef, dialogPointerProps } = useTopLayerDialog({
+  const { dialogRef, panelRef } = useTopLayerDialog({
     open,
     onClose,
     onBackdropPress: shake,
@@ -32,7 +32,6 @@ export default function ModalShell({
       ref={dialogRef}
       aria-label={label || undefined}
       className="top-layer-dialog"
-      {...dialogPointerProps}
     >
       <div
         className={`min-h-full w-full flex items-center justify-center p-4 modal-overlay ${overlayClassName}`}

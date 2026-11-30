@@ -28,7 +28,7 @@ export default function AdminModal({
     if (closeOnBackdrop) onClose?.();
   }, [closeOnBackdrop, onClose]);
 
-  const { dialogRef, panelRef, dialogPointerProps } = useTopLayerDialog({
+  const { dialogRef, panelRef } = useTopLayerDialog({
     open,
     onClose,
     onBackdropPress: handleBackdropPress,
@@ -44,7 +44,6 @@ export default function AdminModal({
       aria-labelledby={labelledBy || undefined}
       aria-label={labelledBy ? undefined : label || undefined}
       className="top-layer-dialog"
-      {...dialogPointerProps}
     >
       <div
         className={`min-h-full w-full flex items-center justify-center p-4 modal-overlay ${backdropClassName}`}
