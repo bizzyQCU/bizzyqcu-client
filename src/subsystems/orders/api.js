@@ -115,6 +115,25 @@ export const markAllNotificationsRead = async () => {
 };
 
 // ============================================================================
+// PRODUCT REVIEWS (/api/v1/reviews)
+// ============================================================================
+
+export const submitProductReview = async (payload) => {
+  const response = await apiClient.post('/reviews', payload);
+  return response.data;
+};
+
+export const getProductReviews = async (productId, params = {}) => {
+  const response = await apiClient.get(`/reviews/product/${encodeURIComponent(productId)}`, { params });
+  return response.data;
+};
+
+export const getStoreReviews = async (storeId, params = {}) => {
+  const response = await apiClient.get(`/reviews/store/${encodeURIComponent(storeId)}`, { params });
+  return response.data;
+};
+
+// ============================================================================
 // SERVER-BACKED CART (/api/v1/cart)
 // ============================================================================
 

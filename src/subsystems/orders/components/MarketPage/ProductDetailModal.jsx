@@ -7,6 +7,8 @@ import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
 import { resolveProductCategoryName } from "../../../../lib/categories.js";
 import { clampPurchaseQuantity } from "./marketplaceHelpers.js";
+import { useAuth } from "../../../../hooks/useAuth";
+import { getProductReviews } from "../../api.js";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
@@ -31,9 +33,11 @@ export default function ProductDetailModal({
   isAdding = false,
   lightboxOpen = false,
 }) {
+  const { isAdmin } = useAuth();
   const [activeIndex, setActiveIndex] = useState(0);
   const [failedMap, setFailedMap] = useState({});
   const [quantity, setQuantity] = useState(1);
+  const [reviewsState, setReviewsState] = useState({ items: [], summary: null });
 
   const images = useMemo(
     () =>
@@ -48,6 +52,22 @@ export default function ProductDetailModal({
     setActiveIndex(0);
     setFailedMap({});
     setQuantity(1);
+    let cancelled = false;
+    getProductReviews(product.id, { page: 1, limit: 5 })
+      .then((res) => {
+        if (!cancelled) {
+          setReviewsState({
+            items: Array.isArray(res?.items) ? res.items : [],
+            summary: res?.summary || null,
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setReviewsState({ items: [], summary: null });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [open, product?.id]);
 
   const hasNumericStock = typeof product?.stockQuantity === "number";
@@ -250,6 +270,20 @@ export default function ProductDetailModal({
                   {sellerTypeLabel}
                 </span>
               )}
+
+              {(reviewsState.summary?.reviewCount ?? product.reviewCount ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                  <Icon name="star" fill className="h-3.5 w-3.5 text-[#FFD444]" />
+                  <span>
+                    {Number(
+                      reviewsState.summary?.averageRating ?? product.averageRating ?? 0
+                    ).toFixed(1)}
+                  </span>
+                  <span className="font-normal opacity-80">
+                    ({reviewsState.summary?.reviewCount ?? product.reviewCount})
+                  </span>
+                </span>
+              )}
             </div>
 
             <div className="mt-4 max-h-36 overflow-y-auto pr-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
@@ -295,6 +329,34 @@ export default function ProductDetailModal({
                     : "QCU Campus Pickup & Room-to-Room Delivery"}
                 </span>
               </div>
+
+              {reviewsState.items.length > 0 && (
+                <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Recent Buyer Reviews
+                  </p>
+                  <ul className="mt-2 max-h-28 space-y-2 overflow-y-auto pr-1">
+                    {reviewsState.items.map((rev) => (
+                      <li key={rev.id} className="text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            {rev.buyer?.fullName || "QCU Buyer"}
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-0.5 font-bold text-amber-600 dark:text-amber-300">
+                            <Icon name="star" fill className="h-3 w-3 text-[#FFD444]" />
+                            {rev.rating}
+                          </span>
+                        </div>
+                        {rev.comment && (
+                          <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-600 dark:text-slate-300">
+                            {rev.comment}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <div className="mt-auto pt-5 border-t border-slate-100 dark:border-slate-800">
@@ -310,7 +372,7 @@ export default function ProductDetailModal({
                   </span>
                 </div>
 
-                {canPurchase && (
+                {!isAdmin && canPurchase && (
                   <div
                     className="inline-flex items-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-1"
                     role="group"
@@ -343,25 +405,31 @@ export default function ProductDetailModal({
                 )}
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={isAdding || !canPurchase}
-                  onClick={(e) => onAddToCart?.(product, e, safeQty)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-xs font-bold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
-                >
-                  <Icon name="cart" className="h-4 w-4 shrink-0" />
-                  <span>{isAdding ? "Adding…" : "Add to Cart"}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={isAdding || !canPurchase}
-                  onClick={() => onBuyNow?.(product, safeQty)}
-                  className="inline-flex items-center justify-center rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-4 py-2.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
-                >
-                  Buy Now
-                </button>
-              </div>
+              {isAdmin ? (
+                <div className="mt-4 rounded-2xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-500/10 px-4 py-2.5 text-center text-xs font-semibold text-amber-900 dark:text-amber-200">
+                  Admin read-only preview — purchasing actions are disabled.
+                </div>
+              ) : (
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={isAdding || !canPurchase}
+                    onClick={(e) => onAddToCart?.(product, e, safeQty)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2.5 text-xs font-bold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
+                  >
+                    <Icon name="cart" className="h-4 w-4 shrink-0" />
+                    <span>{isAdding ? "Adding…" : "Add to Cart"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isAdding || !canPurchase}
+                    onClick={() => onBuyNow?.(product, safeQty)}
+                    className="inline-flex items-center justify-center rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-4 py-2.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
+                  >
+                    Buy Now
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

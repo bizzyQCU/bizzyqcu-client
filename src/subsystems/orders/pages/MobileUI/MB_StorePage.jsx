@@ -11,10 +11,9 @@ import { useToast } from "../../../../components/toast";
 import { useAuth } from "../../../../hooks/useAuth";
 import { useCart } from "../../../../lib/CartContext.jsx";
 import { useMessages } from "../../../../lib/MessageContext.jsx";
-import { useRatings } from "../../../../lib/RatingContext.jsx";
 import ReviewsSection from "../../components/MarketPage/ReviewsSection.jsx";
 import { PRODUCT_SORT } from "../../../../lib/constants.js";
-import { getStore } from "../../../marketplace/api.js";
+import { getStore, getStoreBySlug } from "../../../marketplace/api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
@@ -58,11 +57,10 @@ export default function MB_StorePage() {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isAdmin } = useAuth();
   const goBack = () => (location.key !== "default" ? navigate(-1) : navigate("/marketplace"));
   const { add, count } = useCart();
   const { openSeller } = useMessages();
-  const { getRating } = useRatings();
 
   const [store, setStore] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -88,7 +86,8 @@ export default function MB_StorePage() {
       if (!background) setError(null);
 
       try {
-        const data = await getStore(id);
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || ""));
+        const data = isUuid ? await getStore(id) : await getStoreBySlug(id);
         const s = data?.data || data || null;
         setStore(s);
         setSelectedId((prev) =>
@@ -222,8 +221,10 @@ export default function MB_StorePage() {
     );
   }
 
-  const rating = getRating(store.name);
-  const initials = store.name
+  const ratingAvg = Number(store.rating || 0);
+  const ratingCount = Number(store.reviewCount || 0);
+  const storeName = store.name || "Campus Store";
+  const initials = storeName
     .split(/\s+/)
     .slice(0, 2)
     .map((w) => w[0])
@@ -307,6 +308,7 @@ export default function MB_StorePage() {
             storeVerified,
             isAvailable: selected.isAvailable !== false,
             name: selected.name,
+            description: selected.description || "",
             price: parseFloat(selected.price),
             quantity: 1,
             stockQuantity: selected.stockQuantity,
@@ -344,7 +346,7 @@ export default function MB_StorePage() {
             >
               <Icon name="refresh" className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
             </button>
-            {isAuthenticated && (
+            {isAuthenticated && !isAdmin && (
               <button
                 type="button"
                 id="cart-button-store"
@@ -364,38 +366,44 @@ export default function MB_StorePage() {
         </div>
       }
       footer={
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={!isAuthenticated}
-              title={!isAuthenticated ? "Sign in to message this seller" : undefined}
-              onClick={handleMessageSeller}
-              className="flex flex-col items-center gap-0.5 px-2 text-[10px] font-semibold text-slate-600 dark:text-slate-300 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Icon name="chat" className="h-5 w-5" />
-              Message
-            </button>
-            <button
-              type="button"
-              disabled={!isAuthenticated || !selected || outOfStock || !storeIsOpen}
-              title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
-              onClick={(e) => addSelected(e.currentTarget)}
-              className="flex-1 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-[#0369A1] dark:text-sky-300 transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Add to Cart
-            </button>
-            <button
-              type="button"
-              disabled={!isAuthenticated || !selected || outOfStock || !storeIsOpen}
-              title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
-              onClick={buySelected}
-              className="flex-1 rounded-full bg-[#0284C7] dark:bg-amber-400 py-2.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Buy Now
-            </button>
+        isAdmin ? (
+          <div className="rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-2 text-center text-xs font-semibold text-amber-900 dark:text-amber-200">
+            Admin read-only preview — purchasing disabled
           </div>
-        </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!isAuthenticated}
+                title={!isAuthenticated ? "Sign in to message this seller" : undefined}
+                onClick={handleMessageSeller}
+                className="flex flex-col items-center gap-0.5 px-2 text-[10px] font-semibold text-slate-600 dark:text-slate-300 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Icon name="chat" className="h-5 w-5" />
+                Message
+              </button>
+              <button
+                type="button"
+                disabled={!isAuthenticated || !selected || outOfStock || !storeIsOpen}
+                title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
+                onClick={(e) => addSelected(e.currentTarget)}
+                className="flex-1 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-[#0369A1] dark:text-sky-300 transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Add to Cart
+              </button>
+              <button
+                type="button"
+                disabled={!isAuthenticated || !selected || outOfStock || !storeIsOpen}
+                title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
+                onClick={buySelected}
+                className="flex-1 rounded-full bg-[#0284C7] dark:bg-amber-400 py-2.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Buy Now
+              </button>
+            </div>
+          </div>
+        )
       }
     >
       <div className="h-32 bg-[#0F2756]">
@@ -421,8 +429,8 @@ export default function MB_StorePage() {
         <div className="mt-4 grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 text-center">
           <Stat value={products.length} label="Items" />
           <Stat
-            value={rating.avg ? rating.avg.toFixed(1) : store.rating ? Number(store.rating).toFixed(1) : "New"}
-            label={`${rating.count || store.reviewCount || 0} ${(rating.count || store.reviewCount || 0) === 1 ? "rating" : "ratings"}`}
+            value={ratingCount > 0 ? ratingAvg.toFixed(1) : "New"}
+            label={`${ratingCount} ${ratingCount === 1 ? "rating" : "ratings"}`}
           />
           <Stat value={SELLER_TYPE_LABELS[store.sellerProfile?.sellerType] ?? "Verified"} label="Seller type" />
         </div>
@@ -592,6 +600,7 @@ export default function MB_StorePage() {
                             p.stockQuantity <= 0 ? "Out of stock" : `${p.stockQuantity} left`
                           }`
                         : ""}
+                      {p.reviewCount > 0 && ` · ★ ${Number(p.averageRating || 0).toFixed(1)} (${p.reviewCount})`}
                     </span>
                   </span>
                   <span className="text-sm font-extrabold text-slate-900 dark:text-amber-300">
@@ -605,7 +614,7 @@ export default function MB_StorePage() {
         )}
 
         <div className="mt-6">
-          <ReviewsSection storeName={store.name} />
+          <ReviewsSection storeId={store.id} />
         </div>
       </div>
 

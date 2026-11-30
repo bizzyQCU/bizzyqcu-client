@@ -15,9 +15,8 @@ import { useAuth } from "../../../../hooks/useAuth";
 import { galleryFor } from "../../components/MarketPage/ProductArt.jsx";
 import { useCart } from "../../../../lib/CartContext.jsx";
 import { useMessages } from "../../../../lib/MessageContext.jsx";
-import { useRatings } from "../../../../lib/RatingContext.jsx";
 import { PRODUCT_SORT } from "../../../../lib/constants.js";
-import { getStore } from "../../../marketplace/api.js";
+import { getStore, getStoreBySlug } from "../../../marketplace/api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
 import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import { makeProductSvg } from "../../../../lib/productPlaceholder.js";
@@ -86,10 +85,9 @@ function StoreDesktop() {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isAdmin } = useAuth();
   const { add } = useCart();
   const { openSeller } = useMessages();
-  const { getRating } = useRatings();
 
   const [store, setStore] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -115,7 +113,8 @@ function StoreDesktop() {
       if (!background) setError(null);
 
       try {
-        const data = await getStore(id);
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || ""));
+        const data = isUuid ? await getStore(id) : await getStoreBySlug(id);
         setStore(data?.data || data || null);
       } catch (err) {
         if (!background) {
@@ -233,8 +232,10 @@ function StoreDesktop() {
     );
   }
 
-  const rating = getRating(store.name);
-  const initials = store.name
+  const ratingAvg = Number(store.rating || 0);
+  const ratingCount = Number(store.reviewCount || 0);
+  const storeName = store.name || "Campus Store";
+  const initials = storeName
     .split(/\s+/)
     .slice(0, 2)
     .map((w) => w[0])
@@ -315,6 +316,7 @@ function StoreDesktop() {
             storeVerified,
             isAvailable: p.isAvailable !== false,
             name: p.name,
+            description: p.description || "",
             price: parseFloat(p.price),
             quantity: 1,
             stockQuantity: p.stockQuantity,
@@ -390,24 +392,25 @@ function StoreDesktop() {
 
           <div className="flex flex-col items-end gap-2 pt-4">
             <div className="flex items-center gap-2">
-              <Stars value={rating.avg ?? store.rating ?? 0} />
+              <Stars value={ratingAvg} />
               <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
-                {rating.avg ? rating.avg.toFixed(1) : store.rating ? Number(store.rating).toFixed(1) : "New"}
+                {ratingCount > 0 ? ratingAvg.toFixed(1) : "New"}
               </span>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                ({rating.count || store.reviewCount || 0}{" "}
-                {(rating.count || store.reviewCount || 0) === 1 ? "rating" : "ratings"})
+                ({ratingCount} {ratingCount === 1 ? "rating" : "ratings"})
               </span>
             </div>
-            <button
-              type="button"
-              disabled={!isAuthenticated}
-              title={!isAuthenticated ? "Sign in to message this seller" : undefined}
-              onClick={handleMessageSeller}
-              className="mt-1 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-semibold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Message seller
-            </button>
+            {!isAdmin && (
+              <button
+                type="button"
+                disabled={!isAuthenticated}
+                title={!isAuthenticated ? "Sign in to message this seller" : undefined}
+                onClick={handleMessageSeller}
+                className="mt-1 rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-semibold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Message seller
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -569,39 +572,46 @@ function StoreDesktop() {
                           {outOfStock ? "Out of stock" : `${p.stockQuantity} left`}
                         </span>
                       )}
+                      {p.reviewCount > 0 && (
+                        <span className="ml-2 inline-flex items-center gap-0.5 font-semibold text-amber-600 dark:text-amber-300">
+                          ★ {Number(p.averageRating || 0).toFixed(1)} ({p.reviewCount})
+                        </span>
+                      )}
                     </p>
                     <p className="mt-1 text-sm font-extrabold text-slate-900 dark:text-amber-300">
                       ₱{Number(p.price).toLocaleString("en-PH")}
                     </p>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={!isAuthenticated || outOfStock || !storeIsOpen}
-                    title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
-                    onClick={(e) => handleAddToCart(p, e.currentTarget)}
-                    className="rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Add to cart
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!isAuthenticated || outOfStock || !storeIsOpen}
-                    title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
-                    onClick={() => handleBuyNow(p)}
-                    className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-3.5 py-2 text-xs font-semibold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#0369A1] dark:hover:bg-amber-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Buy now
-                  </button>
-                </div>
+                {!isAdmin && (
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!isAuthenticated || outOfStock || !storeIsOpen}
+                      title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
+                      onClick={(e) => handleAddToCart(p, e.currentTarget)}
+                      className="rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Add to cart
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!isAuthenticated || outOfStock || !storeIsOpen}
+                      title={!isAuthenticated ? "Sign in required" : !storeIsOpen ? "Store is closed" : undefined}
+                      onClick={() => handleBuyNow(p)}
+                      className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-3.5 py-2 text-xs font-semibold text-white dark:text-slate-950 shadow-sm transition hover:bg-[#0369A1] dark:hover:bg-amber-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Buy now
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       )}
 
-      <ReviewsSection storeName={store.name} />
+      <ReviewsSection storeId={store.id} />
 
       <ConfirmDialog
         open={!!confirm}
