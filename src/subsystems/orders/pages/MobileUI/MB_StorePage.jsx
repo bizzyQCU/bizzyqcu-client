@@ -119,58 +119,6 @@ export default function MB_StorePage() {
     { topics: ["products", "orders", "verifications"], intervalMs: 8000 }
   );
 
-  if (loading) {
-    return (
-      <FullScreenPage
-        header={
-          <div className="flex items-center px-4 py-3">
-            <button
-              type="button"
-              aria-label="Back"
-              onClick={goBack}
-              className="rounded-full p-1.5 text-slate-700 dark:text-slate-200"
-            >
-              <Icon name="arrowLeft" className="h-5 w-5" />
-            </button>
-          </div>
-        }
-      >
-        <div className="space-y-4 p-4">
-          <Skeleton className="h-32 w-full rounded-2xl" />
-          <SkeletonGrid count={2} columns="grid-cols-1" />
-        </div>
-      </FullScreenPage>
-    );
-  }
-
-  if (error || !store) {
-    return (
-      <div className="p-6">
-        <EmptyState
-          variant="products"
-          title="Store not found"
-          description={error ?? "This store doesn't exist."}
-          action={
-            <button
-              type="button"
-              onClick={() => navigate("/marketplace")}
-              className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
-            >
-              Back to marketplace
-            </button>
-          }
-        />
-      </div>
-    );
-  }
-
-  const rating = getRating(store.name);
-  const initials = store.name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
   const rawProducts = Array.isArray(store?.products) ? store.products : [];
   const allApprovedProducts = useMemo(
     () =>
@@ -228,6 +176,59 @@ export default function MB_StorePage() {
     }
     return list;
   }, [values, clearSearch, setFilter, setFilters]);
+
+  if (loading) {
+    return (
+      <FullScreenPage
+        header={
+          <div className="flex items-center px-4 py-3">
+            <button
+              type="button"
+              aria-label="Back"
+              onClick={goBack}
+              className="rounded-full p-1.5 text-slate-700 dark:text-slate-200"
+            >
+              <Icon name="arrowLeft" className="h-5 w-5" />
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-4 p-4">
+          <Skeleton className="h-32 w-full rounded-2xl" />
+          <SkeletonGrid count={2} columns="grid-cols-1" />
+        </div>
+      </FullScreenPage>
+    );
+  }
+
+  if (error || !store) {
+    return (
+      <div className="p-6">
+        <EmptyState
+          variant="products"
+          title="Store not found"
+          description={error ?? "This store doesn't exist."}
+          action={
+            <button
+              type="button"
+              onClick={() => navigate("/marketplace")}
+              className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
+            >
+              Back to marketplace
+            </button>
+          }
+        />
+      </div>
+    );
+  }
+
+  const rating = getRating(store.name);
+  const initials = store.name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
   const selected = products.find((p) => p.id === selectedId) ?? products[0];
   const bannerSrc = store.bannerUrl ? resolveMediaUrl(store.bannerUrl) : null;
   const logoSrc = store.logoUrl ? resolveMediaUrl(store.logoUrl) : null;

@@ -142,46 +142,7 @@ function StoreDesktop() {
     { topics: ["products", "orders", "verifications"], intervalMs: 8000 }
   );
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-4 w-36" />
-        <Skeleton className="h-60 w-full rounded-2xl" />
-        <SkeletonGrid count={4} columns="grid-cols-1 sm:grid-cols-2" />
-      </div>
-    );
-  }
-
-  if (error || !store) {
-    return (
-      <div className="py-12">
-        <EmptyState
-          variant="products"
-          title="Store not found"
-          description={error || "This store may be unavailable or pending verification."}
-          action={
-            <Link
-              to="/marketplace"
-              className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
-            >
-              Back to Marketplace
-            </Link>
-          }
-        />
-      </div>
-    );
-  }
-
-  const rating = getRating(store.name);
-  const initials = store.name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
-  const bannerSrc = store.bannerUrl ? resolveMediaUrl(store.bannerUrl) : null;
-  const logoSrc = store.logoUrl ? resolveMediaUrl(store.logoUrl) : null;
-  const rawProducts = Array.isArray(store.products) ? store.products : [];
+  const rawProducts = Array.isArray(store?.products) ? store.products : [];
   const allApprovedProducts = useMemo(
     () =>
       rawProducts.filter(
@@ -241,6 +202,46 @@ function StoreDesktop() {
     }
     return list;
   }, [values, clearSearch, setFilter, setFilters]);
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-4 w-36" />
+        <Skeleton className="h-60 w-full rounded-2xl" />
+        <SkeletonGrid count={4} columns="grid-cols-1 sm:grid-cols-2" />
+      </div>
+    );
+  }
+
+  if (error || !store) {
+    return (
+      <div className="py-12">
+        <EmptyState
+          variant="products"
+          title="Store not found"
+          description={error || "This store may be unavailable or pending verification."}
+          action={
+            <Link
+              to="/marketplace"
+              className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950"
+            >
+              Back to Marketplace
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  const rating = getRating(store.name);
+  const initials = store.name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+  const bannerSrc = store.bannerUrl ? resolveMediaUrl(store.bannerUrl) : null;
+  const logoSrc = store.logoUrl ? resolveMediaUrl(store.logoUrl) : null;
   const storeVerified = !store.approvalStatus || store.approvalStatus === "VERIFIED";
   const storeIsOpen = store.isOpen !== false;
   const isPaymongoVerified = Boolean(store.sellerProfile?.isPaymongoVerified);
