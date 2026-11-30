@@ -376,16 +376,12 @@ export default function Settings() {
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                       Campus Location
                     </label>
-                    {timeLefts.location > 0 ? (
-                      <span className="text-[10px] font-semibold text-slate-400">Locked ({formatTime(timeLefts.location)})</span>
-                    ) : (
-                      <button
-                        onClick={() => handleOpenModal('location')}
-                        className="text-xs font-semibold text-[#0284C7] hover:text-[#0369A1]"
-                      >
-                        Change
-                      </button>
-                    )}
+                    <button
+                      onClick={() => handleOpenModal('location')}
+                      className="text-xs font-semibold text-[#0284C7] hover:text-[#0369A1]"
+                    >
+                      Change
+                    </button>
                   </div>
                   <p className="text-sm font-medium text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200">
                     {orgInfo.location || 'Not set'}
@@ -396,16 +392,12 @@ export default function Settings() {
                 <div>
                   <div className="flex justify-between items-center mb-1">
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Short Bio</label>
-                    {timeLefts.bio > 0 ? (
-                      <span className="text-[10px] font-semibold text-slate-400">Locked ({formatTime(timeLefts.bio)})</span>
-                    ) : (
-                      <button
-                        onClick={() => handleOpenModal('bio')}
-                        className="text-xs font-semibold text-[#0284C7] hover:text-[#0369A1]"
-                      >
-                        Change
-                      </button>
-                    )}
+                    <button
+                      onClick={() => handleOpenModal('bio')}
+                      className="text-xs font-semibold text-[#0284C7] hover:text-[#0369A1]"
+                    >
+                      Change
+                    </button>
                   </div>
                   <p className="text-sm font-medium text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200">
                     {orgInfo.bio || 'Not set'}
@@ -835,7 +827,9 @@ export default function Settings() {
                   : 'Email Address'}
               </h3>
               <p className="text-sm text-slate-500 mb-6">
-                Update your details. This action starts a 7-day cooldown for this field.
+                {activeModal === 'location' || activeModal === 'bio'
+                  ? 'Update your details whenever you need.'
+                  : 'Update your details. This action starts a 7-day cooldown for this field.'}
               </p>
 
               <form onSubmit={handleConfirmChange}>
