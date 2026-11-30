@@ -25,6 +25,7 @@ export default function MB_MessagesPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("All");
   const [draft, setDraft] = useState("");
+  const [selectedOrderId, setSelectedOrderId] = useState("");
   const endRef = useRef(null);
   const swipe = useRef(null);
 
@@ -41,6 +42,8 @@ export default function MB_MessagesPage() {
 
   const contact = contacts.find((c) => c.id === activeId);
   const messages = activeId ? threads[activeId] ?? [] : [];
+
+  useEffect(() => setSelectedOrderId(""), [activeId]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -73,7 +76,7 @@ export default function MB_MessagesPage() {
     if (!draft.trim()) return;
     const text = draft;
     setDraft("");
-    await sendText(activeId, text);
+    await sendText(activeId, text, selectedOrderId || undefined);
   }
 
   const list = contacts
@@ -98,10 +101,10 @@ export default function MB_MessagesPage() {
             {contact.id !== SUPPORT && (
               <button
                 type="button"
-                onClick={() => navigate(contact.orderId ? `/orders/${contact.orderId}` : "/orders")}
+              onClick={() => navigate(contact.orders?.[0]?.id ? `/orders/${contact.orders[0].id}` : "/orders")}
                 className="text-xs font-semibold text-sky-600"
               >
-                View order
+                {contact.orders?.length ? "View orders" : "My orders"}
               </button>
             )}
           </>
@@ -209,6 +212,7 @@ export default function MB_MessagesPage() {
           </div>
 
           <form onSubmit={send} className="flex shrink-0 items-center gap-2 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 pb-[max(env(safe-area-inset-bottom),12px)]">
+            {contact.orders?.length > 0 && <select value={selectedOrderId} onChange={(e) => setSelectedOrderId(e.target.value)} aria-label="Associate message with ticket" className="max-w-36 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-2 text-[10px]"><option value="">Direct · No ticket</option>{contact.orders.map((order) => <option key={order.id} value={order.id}>Ticket #{order.ticket?.id?.slice(0, 8)} · #{order.orderNumber} · {order.orderStatus}</option>)}</select>}
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}

@@ -60,6 +60,7 @@ export default function MessageWidget() {
   const { open, setOpen, view, setView, activeId, contacts, threads, typing, loadThread, openChat, sendText } = useMessages();
   const [minimized, setMinimized] = useState(false);
   const [draft, setDraft] = useState("");
+  const [selectedOrderId, setSelectedOrderId] = useState("");
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
   const [closing, setClosing] = useState(false);
@@ -97,6 +98,8 @@ export default function MessageWidget() {
   const isSupport = activeId === SUPPORT;
   const activeContact = contacts.find((c) => c.id === activeId);
   const activeMessages = threads[activeId] ?? [];
+
+  useEffect(() => setSelectedOrderId(""), [activeId]);
 
   // Cooldown countdown effect
   useEffect(() => {
@@ -136,7 +139,7 @@ export default function MessageWidget() {
 
     lastSentRef.current = Date.now();
     setCooldownRemaining(2);
-    sendText(activeId, clean);
+    sendText(activeId, clean, selectedOrderId || undefined);
     setDraft("");
   };
 
@@ -259,6 +262,7 @@ export default function MessageWidget() {
             className="space-y-3 overflow-y-auto bg-slate-50 dark:bg-slate-950 p-4 text-xs"
             style={{ maxHeight: "min(400px, calc(100vh - 14rem))" }}
           >
+            {activeContact?.orders?.map((order) => <a key={order.id} href={`/orders/${order.id}`} className="mr-1 inline-block rounded-full border border-sky-200 dark:border-sky-800 px-2 py-1 text-[10px] font-semibold text-sky-700 dark:text-sky-300">Ticket #{order.ticket?.id?.slice(0, 8)} · Order #{order.orderNumber} · {order.orderStatus}</a>)}
             {activeMessages.map((m) =>
               m.type === "system" ? (
                 <div key={m.id} className="flex justify-center">
@@ -269,6 +273,7 @@ export default function MessageWidget() {
               ) : m.from === "me" ? (
                 <PopIn key={m.id} className="flex justify-end">
                   <div className="inline-block max-w-[80%]">
+                    {m.orderNumber && <span className="mb-1 block text-[10px] font-semibold text-sky-700 dark:text-amber-300">Ticket #{m.ticketId?.slice(0, 8)} · Order #{m.orderNumber}</span>}
                     <div className="rounded-2xl rounded-br-sm bg-[#0284C7] px-3.5 py-2.5 leading-relaxed text-white shadow-sm break-words">
                       {m.text}
                     </div>
@@ -283,6 +288,7 @@ export default function MessageWidget() {
                     {activeContact?.initials}
                   </span>
                   <div className="inline-block max-w-[85%]">
+                    {m.orderNumber && <span className="mb-1 block text-[10px] font-semibold text-sky-700 dark:text-amber-300">Ticket #{m.ticketId?.slice(0, 8)} · Order #{m.orderNumber}</span>}
                     <div className="rounded-2xl rounded-tl-sm border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 leading-relaxed text-slate-800 dark:text-slate-100 shadow-sm break-words">
                       {m.text}
                     </div>
@@ -321,6 +327,7 @@ export default function MessageWidget() {
             }}
             className="border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-3"
           >
+            {activeContact?.orders?.length > 0 && <select value={selectedOrderId} onChange={(e) => setSelectedOrderId(e.target.value)} aria-label="Associate message with ticket" className="mb-2 w-full rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"><option value="">Direct message · No ticket</option>{activeContact.orders.map((order) => <option key={order.id} value={order.id}>Ticket #{order.ticket?.id?.slice(0, 8)} · Order #{order.orderNumber} · {order.orderStatus}</option>)}</select>}
             <div className="flex items-center gap-2">
               <input
                 ref={inputRef}

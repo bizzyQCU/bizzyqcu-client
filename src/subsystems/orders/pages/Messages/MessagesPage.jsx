@@ -10,6 +10,7 @@ function MessagesDesktop() {
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState(() => contacts[0]?.id ?? SUPPORT);
   const [draft, setDraft] = useState("");
+  const [selectedOrderId, setSelectedOrderId] = useState("");
 
   const list = useMemo(() => {
     const q = query.toLowerCase();
@@ -22,6 +23,8 @@ function MessagesDesktop() {
   const active = contacts.find((c) => c.id === activeId) ?? contacts[0];
   const messages = active ? threads[active.id] ?? [] : [];
 
+  useEffect(() => setSelectedOrderId(""), [active?.id]);
+
   useEffect(() => {
     if (!active?.id) return;
     setContextActiveId(active.id);
@@ -33,7 +36,7 @@ function MessagesDesktop() {
     if (!active || !draft.trim()) return;
     const text = draft;
     setDraft("");
-    await sendText(active.id, text);
+    await sendText(active.id, text, selectedOrderId || undefined);
   }
 
   return (
@@ -130,13 +133,23 @@ function MessagesDesktop() {
                 </div>
               </div>
               <Link
-                to={active.orderId ? `/orders/${active.orderId}` : "/orders"}
+              to={active.orders?.[0]?.id ? `/orders/${active.orders[0].id}` : "/orders"}
                 className="flex items-center gap-1 text-xs font-semibold text-sky-600 hover:text-sky-700"
               >
-                {active.orderId ? "View order" : "My orders"}
+                {active.orders?.length ? "View orders" : "My orders"}
                 <Icon name="chevronDown" className="h-3.5 w-3.5 -rotate-90" />
               </Link>
             </div>
+
+            {active.orders?.length > 0 && (
+              <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-2">
+                {active.orders.map((order) => (
+                  <Link key={order.id} to={`/orders/${order.id}`} className="rounded-full border border-sky-200 dark:border-sky-800 px-2.5 py-1 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                    Ticket #{order.ticket?.id?.slice(0, 8)} · Order #{order.orderNumber || order.id.slice(0, 8)} · {order.orderStatus}
+                  </Link>
+                ))}
+              </div>
+            )}
 
             <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
               {messages.map((m) =>
@@ -149,6 +162,7 @@ function MessagesDesktop() {
                 ) : m.from === "me" ? (
                   <div key={m.id} className="ml-auto flex max-w-[80%] items-end justify-end gap-2">
                     <div className="flex flex-col items-end">
+                      {m.orderNumber && <span className="mb-1 text-[10px] font-semibold text-sky-700 dark:text-amber-300">Ticket #{m.ticketId?.slice(0, 8)} · Order #{m.orderNumber}</span>}
                       <div className="rounded-2xl rounded-br-sm bg-sky-600 p-3.5 leading-relaxed text-white shadow-sm">
                         {m.text}
                       </div>
@@ -161,6 +175,7 @@ function MessagesDesktop() {
                       {active.initials}
                     </div>
                     <div>
+                      {m.orderNumber && <span className="mb-1 block text-[10px] font-semibold text-sky-700 dark:text-amber-300">Ticket #{m.ticketId?.slice(0, 8)} · Order #{m.orderNumber}</span>}
                       <div className="rounded-2xl rounded-bl-sm border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 leading-relaxed text-slate-800 dark:text-slate-100 shadow-sm">
                         {m.text}
                       </div>
@@ -171,7 +186,8 @@ function MessagesDesktop() {
               )}
             </div>
 
-            <form onSubmit={send} className="flex items-center gap-2 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+            <form onSubmit={send} className="flex flex-wrap items-center gap-2 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+              {active.orders?.length > 0 && <select value={selectedOrderId} onChange={(e) => setSelectedOrderId(e.target.value)} aria-label="Associate message with ticket" className="w-full rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-xs"><option value="">Direct message · No ticket</option>{active.orders.map((order) => <option key={order.id} value={order.id}>Ticket #{order.ticket?.id?.slice(0, 8)} · Order #{order.orderNumber} · {order.orderStatus}</option>)}</select>}
               <input
                 id="chat-input"
                 value={draft}

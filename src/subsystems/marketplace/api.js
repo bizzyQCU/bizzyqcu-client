@@ -376,6 +376,16 @@ export const createOrderMessage = async (orderId, message) => {
   return response.data;
 };
 
+export const getConversations = async () => (await apiClient.get("/conversations")).data;
+export const getConversationMessages = async (conversationId) => (await apiClient.get(`/conversations/${conversationId}/messages`)).data;
+export const sendConversationMessage = async (conversationId, message, orderId) => {
+  const response = await apiClient.post(`/conversations/${conversationId}/messages`, {
+    message,
+    ...(orderId ? { orderId } : {}),
+  });
+  return response.data;
+};
+
 /**
  * GET /orders/pickup-locations
  */

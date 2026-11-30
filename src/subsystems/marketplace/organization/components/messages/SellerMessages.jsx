@@ -9,9 +9,9 @@ import { emitLiveSync } from '../../../../../lib/liveSync.js'
 import { SkeletonMessages } from '../../../../../components/Skeleton.jsx'
 import { useToast } from '../../../../../components/toast'
 import {
-  getSellerOrders,
-  getOrderMessages,
-  createOrderMessage,
+  getConversations,
+  getConversationMessages,
+  sendConversationMessage,
   getErrorMessage,
 } from '../../../api'
 import './SellerMessages.css'
@@ -37,44 +37,19 @@ function formatMessageTime(value) {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-function mapOrderToConversation(order) {
-  const buyerName = order.buyer?.fullName || 'QCU Buyer'
-  const displayName = order.orderNumber
-    ? `${buyerName} (#${order.orderNumber})`
-    : buyerName
-  const msgCount = order._count?.messages ?? 0
-  const itemSummary =
-    order.items
-      ?.map((i) => i.productNameSnapshot || i.product?.name || 'Item')
-      .join(' + ') || ''
-
-  const inlineMessages = Array.isArray(order.messages) ? order.messages : []
-  const lastInline = inlineMessages[inlineMessages.length - 1]
-  const inlineText = lastInline?.message || lastInline?.text || ''
-  const inlineTime = lastInline?.createdAt
-    ? formatMessageTime(lastInline.createdAt)
-    : ''
-  const inlineTs = lastInline?.createdAt
-    ? new Date(lastInline.createdAt).getTime() || 0
-    : 0
-  const orderTs = new Date(order.updatedAt || order.createdAt || 0).getTime() || 0
-
+function mapConversation(conversation) {
+  const buyerName = conversation.buyer?.fullName || 'QCU Buyer'
+  const inline = conversation.messages?.[0]
+  const orders = conversation.orders || []
   return {
-    id: order.id,
-    realOrderId: order.id,
-    orderId: order.orderNumber,
+    id: conversation.id,
     buyerName,
     displayName,
     initials: initialsFromName(buyerName),
-    orderStatus: order.orderStatus,
-    product: itemSummary,
-    updatedTs: Math.max(orderTs, inlineTs),
-    time: inlineTime,
-    last: inlineText
-      ? inlineText
-      : msgCount > 0
-        ? `${msgCount} message${msgCount === 1 ? '' : 's'}`
-        : 'Start a conversation',
+    orders,
+    updatedTs: new Date(inline?.createdAt || conversation.updatedAt || conversation.createdAt || 0).getTime() || 0,
+    time: inline?.createdAt ? formatMessageTime(inline.createdAt) : '',
+    last: inline?.message || (orders.length ? `${orders.length} linked order${orders.length === 1 ? '' : 's'}` : 'Start a conversation'),
     messages: [],
     messagesLoaded: false,
   }
@@ -91,6 +66,7 @@ export default function SellerMessages() {
   const [activeId, setActiveId] = useState(null)
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState('')
+  const [selectedOrderId, setSelectedOrderId] = useState('')
   const [mobileChat, setMobileChat] = useState(Boolean(orderIdParam))
   const [loadingOrders, setLoadingOrders] = useState(true)
   const [loadingThread, setLoadingThread] = useState(false)
@@ -105,13 +81,13 @@ export default function SellerMessages() {
         setError(null)
       }
       try {
-        const res = await getSellerOrders()
+        const res = await getConversations()
         const rawOrders = Array.isArray(res?.data)
           ? res.data
           : Array.isArray(res)
             ? res
             : []
-        const mapped = rawOrders.map(mapOrderToConversation)
+        const mapped = rawOrders.map(mapConversation)
 
         setConversations((prev) =>
           mapped.map((nextItem) => {
@@ -139,9 +115,7 @@ export default function SellerMessages() {
         const sortedInitial = [...mapped].sort((a, b) => b.updatedTs - a.updatedTs)
         setActiveId((prev) => {
           if (orderIdParam) {
-            const matched = mapped.find(
-              (c) => c.id === orderIdParam || c.orderId === orderIdParam,
-            )
+            const matched = mapped.find((c) => c.orders.some((order) => order.id === orderIdParam || order.orderNumber === orderIdParam))
             if (matched) return matched.id
           }
           if (prev && mapped.some((c) => c.id === prev)) return prev
@@ -174,6 +148,8 @@ export default function SellerMessages() {
   const active =
     sortedConversations.find((c) => c.id === activeId) ?? sortedConversations[0] ?? null
 
+  useEffect(() => setSelectedOrderId(''), [active?.id])
+
   const loadThread = useCallback(
     async (orderId, { background = false } = {}) => {
       if (!orderId) return
@@ -182,7 +158,7 @@ export default function SellerMessages() {
         setError(null)
       }
       try {
-        const res = await getOrderMessages(orderId)
+        const res = await getConversationMessages(orderId)
         const rawMessages = Array.isArray(res?.data)
           ? res.data
           : Array.isArray(res)
@@ -199,6 +175,9 @@ export default function SellerMessages() {
                 ? 'seller'
                 : 'buyer',
           text: msg.message,
+          orderId: msg.orderId,
+          orderNumber: msg.order?.orderNumber,
+          ticketId: msg.order?.ticket?.id,
           time: formatMessageTime(msg.createdAt),
           createdAt: msg.createdAt,
         }))
@@ -258,7 +237,7 @@ export default function SellerMessages() {
     const q = query.toLowerCase()
     if (!q) return sortedConversations
     return sortedConversations.filter((c) =>
-      `${c.displayName} ${c.buyerName} ${c.orderId || ''} ${c.product} ${c.last}`
+      `${c.displayName} ${c.buyerName} ${c.orders.map((order) => order.orderNumber).join(' ')} ${c.last}`
         .toLowerCase()
         .includes(q),
     )
@@ -281,7 +260,7 @@ export default function SellerMessages() {
     setSending(true)
     setError(null)
     try {
-      const res = await createOrderMessage(active.realOrderId, text)
+      const res = await sendConversationMessage(active.id, text, selectedOrderId || undefined)
       const created = res?.data || res
       const createdAt = created?.createdAt || new Date().toISOString()
       const time = formatMessageTime(createdAt)
@@ -289,6 +268,9 @@ export default function SellerMessages() {
         id: created?.id || `${Date.now()}`,
         from: 'seller',
         text: created?.message || text,
+        orderId: created?.orderId,
+        orderNumber: created?.order?.orderNumber,
+        ticketId: created?.order?.ticket?.id,
         time,
         createdAt,
       }
@@ -307,7 +289,7 @@ export default function SellerMessages() {
             : item,
         ),
       )
-      emitLiveSync('messages', { orderId: active.realOrderId })
+      emitLiveSync('messages', { conversationId: active.id })
       setDraft('')
     } catch (err) {
       const msg = getErrorMessage(err, 'Failed to send message.')
@@ -462,15 +444,15 @@ export default function SellerMessages() {
                       </span>
                     </div>
                     <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                      Campus order chat
+                      Buyer conversation
                     </p>
                   </div>
                 </div>
                 <Link
-                  to={`${basePrefix}/orders?orderId=${encodeURIComponent(active.realOrderId)}`}
+                  to={`${basePrefix}/orders${active.orders[0]?.id ? `?orderId=${encodeURIComponent(active.orders[0].id)}` : ''}`}
                   className="sm-link flex shrink-0 items-center gap-1 text-xs font-semibold"
                 >
-                  View order
+                  View orders
                   <Icon name="chevronDown" className="h-3.5 w-3.5 -rotate-90" />
                 </Link>
               </div>
@@ -487,8 +469,7 @@ export default function SellerMessages() {
               >
                 <div className="flex justify-center">
                   <span className="sm-system-pill rounded-full border px-3 py-1 text-[10px] font-medium">
-                    Order #{active.orderId || active.realOrderId} ·{' '}
-                    {statusLabel(active.orderStatus)}
+                    {active.orders.length ? `${active.orders.length} linked transaction${active.orders.length === 1 ? '' : 's'}` : 'Direct conversation · No ticket'}
                   </span>
                 </div>
 
@@ -502,6 +483,7 @@ export default function SellerMessages() {
                         className="ml-auto flex max-w-[80%] items-end justify-end gap-2"
                       >
                         <div className="flex flex-col items-end">
+                          {m.orderNumber && <span className="mb-1 text-[10px] font-semibold text-sky-700 dark:text-amber-300">Ticket #{m.ticketId?.slice(0, 8)} · Order #{m.orderNumber}</span>}
                           <div className="sm-bubble-out break-words rounded-2xl rounded-br-sm p-3.5 leading-relaxed shadow-sm">
                             {m.text}
                           </div>
@@ -519,6 +501,7 @@ export default function SellerMessages() {
                           {active.initials}
                         </div>
                         <div>
+                          {m.orderNumber && <span className="mb-1 block text-[10px] font-semibold text-sky-700 dark:text-amber-300">Ticket #{m.ticketId?.slice(0, 8)} · Order #{m.orderNumber}</span>}
                           <div className="sm-bubble-in break-words rounded-2xl rounded-bl-sm border p-3.5 leading-relaxed shadow-sm">
                             {m.text}
                           </div>
@@ -537,6 +520,7 @@ export default function SellerMessages() {
                 onSubmit={sendMessage}
                 className="sm-header-surface flex items-center gap-2 border-t p-3"
               >
+                {active.orders.length > 0 && <select value={selectedOrderId} onChange={(e) => setSelectedOrderId(e.target.value)} aria-label="Associate message with ticket" className="sm-input rounded-full border px-3 py-2 text-xs"><option value="">Direct message · No ticket</option>{active.orders.map((order) => <option key={order.id} value={order.id}>Ticket #{order.ticket?.id?.slice(0, 8)} · Order #{order.orderNumber} · {statusLabel(order.orderStatus)}</option>)}</select>}
                 <input
                   id="seller-chat-input"
                   value={draft}

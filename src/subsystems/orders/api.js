@@ -85,6 +85,12 @@ export const sendOrderMessage = async (orderId, message) => {
   return response.data;
 };
 
+export const getConversations = async () => (await apiClient.get('/conversations')).data;
+export const openConversation = async (storeId) => (await apiClient.post('/conversations', { storeId })).data;
+export const getConversationMessages = async (conversationId) => (await apiClient.get(`/conversations/${conversationId}/messages`)).data;
+export const sendConversationMessage = async (conversationId, message, orderId) =>
+  (await apiClient.post(`/conversations/${conversationId}/messages`, { message, ...(orderId ? { orderId } : {}) })).data;
+
 // ============================================================================
 // REFUNDS & NOTIFICATIONS
 // ============================================================================
