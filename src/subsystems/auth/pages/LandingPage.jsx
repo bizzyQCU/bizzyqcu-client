@@ -194,21 +194,21 @@ export default function LandingPage() {
         <div className="relative z-10 w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           {/* Left Column: Texts, CTAs, and Trust Pills */}
           <div className="lg:col-span-7 flex flex-col items-start text-left justify-center">
-            <h1 className="text-4xl sm:text-5xl xl:text-6xl font-black tracking-tight uppercase leading-[1.06] shine-text">
+            <h1 className="py-5 px-5 -mx-5 xl:px-8 xl:-mx-8 text-4xl sm:text-5xl xl:text-6xl font-black tracking-tight uppercase leading-[1.06] text-balance shine-text">
               BUY FROM A QCian.
               <span className="block mt-1 sm:mt-2">SELL AS A QCian.</span>
             </h1>
 
             <FadeUpLines
               text="Find snacks, merch, printing, and handmade goods from verified QCU student sellers—delivered around campus or ready for pickup between classes."
-              className="mt-5 text-base sm:text-lg text-slate-600 dark:text-slate-200/90 leading-relaxed max-w-xl"
+              className="mt-1 text-base sm:text-lg text-slate-700 dark:text-slate-200/95 leading-relaxed max-w-xl text-pretty"
             />
 
             {/* Clear Buyer + Seller Dual CTAs */}
             <div className="mt-8 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-start gap-3.5 w-full sm:w-auto">
               <Link
                 to="/marketplace"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 active:scale-[0.98] text-white dark:text-slate-950 font-black text-base px-8 py-3.5 rounded-full shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 active:scale-[0.98] text-white dark:text-slate-950 font-black text-base px-8 py-3.5 rounded-full shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
               >
                 <ShoppingBag className="w-5 h-5" aria-hidden="true" />
                 <span>Start Shopping</span>
@@ -218,14 +218,14 @@ export default function LandingPage() {
                 <>
                   <Link
                     to="/signup"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white hover:bg-sky-50 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] active:scale-[0.98] text-[#0369A1] dark:text-white font-bold text-base px-7 py-3.5 rounded-full border-[1.5px] border-[#8ACFF8] hover:border-[#0284C7] dark:border-white/15 dark:hover:border-amber-400/50 shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white hover:bg-sky-50 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] active:scale-[0.98] text-[#0369A1] dark:text-white font-bold text-base px-7 py-3.5 rounded-full border-[1.5px] border-[#8ACFF8] hover:border-[#0369A1] dark:border-white/15 dark:hover:border-amber-400/50 shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
                   >
                     <span>Create Buyer Account</span>
                   </Link>
 
                   <Link
                     to="/seller-signup"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-400/10 dark:hover:bg-amber-400/20 text-amber-800 dark:text-amber-300 font-bold text-base px-7 py-3.5 rounded-full border border-amber-300 dark:border-amber-400/35 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-amber-50 hover:bg-amber-100 dark:bg-amber-400/10 dark:hover:bg-amber-400/20 text-amber-900 dark:text-amber-300 font-bold text-base px-7 py-3.5 rounded-full border border-amber-300 dark:border-amber-400/35 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                   >
                     <Store className="w-4 h-4" aria-hidden="true" />
                     <span>Become a Seller</span>
@@ -275,16 +275,16 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto space-y-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white text-balance">
                 Shop by Campus Category
               </h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 max-w-xl">
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300 max-w-xl text-pretty">
                 Jump straight into verified listings across Quezon City University student booths and org shops.
               </p>
             </div>
             <Link
               to="/marketplace"
-              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#0284C7] dark:text-amber-300 hover:underline self-start md:self-auto"
+              className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#0369A1] dark:text-amber-300 hover:underline self-start md:self-auto"
             >
               <span>View full marketplace</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -301,17 +301,19 @@ export default function LandingPage() {
                   className="group rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 shadow-sm hover:shadow-md hover:border-[#8ACFF8] dark:hover:border-amber-400/40 transition-all flex flex-col justify-between"
                 >
                   <div>
-                    <div className={`w-11 h-11 rounded-xl border flex items-center justify-center mb-4 ${cat.color}`}>
-                      <IconComp className="w-5 h-5" aria-hidden="true" />
+                    <div className="flex items-center gap-3 mb-2.5">
+                      <span className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${cat.color}`}>
+                        <IconComp className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                      <h3 className="text-base font-extrabold text-slate-900 dark:text-white group-hover:text-[#0369A1] dark:group-hover:text-amber-300 transition-colors">
+                        {cat.name}
+                      </h3>
                     </div>
-                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white group-hover:text-[#0284C7] dark:group-hover:text-amber-300 transition-colors">
-                      {cat.name}
-                    </h3>
-                    <p className="mt-1.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed text-pretty">
                       {cat.desc}
                     </p>
                   </div>
-                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#0284C7] dark:text-amber-400">
+                  <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#0369A1] dark:text-amber-400">
                     Browse listings <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
                   </span>
                 </Link>
@@ -325,7 +327,7 @@ export default function LandingPage() {
               <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
                 Popular Around Campus
               </h3>
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                 Live campus catalog
               </span>
             </div>
@@ -340,12 +342,12 @@ export default function LandingPage() {
               </div>
             ) : featuredPicks.length === 0 ? (
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-8 text-center">
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 text-pretty">
                   Verified campus listings will appear here as stores publish approved products.
                 </p>
                 <Link
                   to="/marketplace"
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0284C7] dark:text-amber-300 hover:underline"
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0369A1] dark:text-amber-300 hover:underline"
                 >
                   <span>Browse Marketplace</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -375,7 +377,7 @@ export default function LandingPage() {
                         />
                       </div>
                       <div className="p-4 space-y-1">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#0284C7] dark:text-amber-400 truncate">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#0369A1] dark:text-amber-400 truncate">
                           {item.store?.name || 'Verified QCU Store'}
                         </p>
                         <h4 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
@@ -385,7 +387,7 @@ export default function LandingPage() {
                           <span className="text-base font-black text-slate-900 dark:text-amber-300">
                             ₱{Number(item.price || 0).toFixed(2)}
                           </span>
-                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 truncate">
                             {item.store?.pickupLocation || 'QCU Campus'}
                           </span>
                         </div>
@@ -403,10 +405,10 @@ export default function LandingPage() {
       <section id="how-it-works" className="scroll-mt-24 px-4 sm:px-6 lg:px-10 py-14 sm:py-16">
         <div className="max-w-6xl mx-auto">
           <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white text-balance">
               How BizzyQCU Works
             </h2>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 text-pretty">
               Switch between buyer and seller guides to see how campus verification, checkout, and fulfillment run smoothly.
             </p>
 
@@ -421,8 +423,8 @@ export default function LandingPage() {
                 aria-selected={flowTab === 'buyers'}
                 onClick={() => setFlowTab('buyers')}
                 className={`px-5 py-2 rounded-full text-xs sm:text-sm font-extrabold transition-colors ${flowTab === 'buyers'
-                  ? 'bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#0369A1] dark:bg-amber-400 text-white dark:text-slate-950'
+                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
               >
                 For Buyers
@@ -433,8 +435,8 @@ export default function LandingPage() {
                 aria-selected={flowTab === 'sellers'}
                 onClick={() => setFlowTab('sellers')}
                 className={`px-5 py-2 rounded-full text-xs sm:text-sm font-extrabold transition-colors ${flowTab === 'sellers'
-                  ? 'bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#0369A1] dark:bg-amber-400 text-white dark:text-slate-950'
+                  : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
               >
                 For Sellers
@@ -448,11 +450,11 @@ export default function LandingPage() {
                 key={s.step}
                 className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/80 p-6 shadow-sm space-y-3"
               >
-                <span className="inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-black bg-sky-50 dark:bg-amber-400/15 text-[#0284C7] dark:text-amber-300 border border-sky-200 dark:border-amber-400/30">
+                <span className="inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-black bg-sky-50 dark:bg-amber-400/15 text-[#0369A1] dark:text-amber-300 border border-sky-200 dark:border-amber-400/30">
                   Step {s.step}
                 </span>
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">{s.title}</h3>
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{s.body}</p>
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed text-pretty">{s.body}</p>
               </div>
             ))}
           </div>
@@ -463,10 +465,10 @@ export default function LandingPage() {
       <section id="enterprises" className="scroll-mt-24 px-4 sm:px-6 lg:px-10 py-14 sm:py-16 border-t border-slate-200/70 dark:border-white/10 bg-white/50 dark:bg-slate-950/35">
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-10">
-            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white text-balance">
               Three Seller Tiers Across Campus
             </h2>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 text-pretty">
               Whether you run a recognized student organization, a class enterprise, or an independent side hustle, apply directly under your tier.
             </p>
           </div>
@@ -480,16 +482,18 @@ export default function LandingPage() {
                   className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/85 p-6 shadow-sm flex flex-col justify-between space-y-5"
                 >
                   <div>
-                    <div className="w-11 h-11 rounded-xl bg-sky-50 dark:bg-amber-400/15 border border-sky-200 dark:border-amber-400/30 text-[#0284C7] dark:text-amber-400 flex items-center justify-center mb-4">
-                      <IconComp className="w-5 h-5" aria-hidden="true" />
+                    <div className="flex items-center gap-3 mb-2.5">
+                      <span className="w-9 h-9 rounded-lg bg-sky-50 dark:bg-amber-400/15 border border-sky-200 dark:border-amber-400/30 text-[#0369A1] dark:text-amber-400 flex items-center justify-center shrink-0">
+                        <IconComp className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                      <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">{tier.title}</h3>
                     </div>
-                    <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">{tier.title}</h3>
-                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{tier.desc}</p>
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed text-pretty">{tier.desc}</p>
                   </div>
                   {!isAdmin && (
                     <Link
                       to={tier.to}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-amber-400 hover:bg-[#0284C7] dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-extrabold transition-colors"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-amber-400 hover:bg-[#0369A1] dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs sm:text-sm font-extrabold transition-colors"
                     >
                       <span>Register as {tier.title}</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -506,23 +510,23 @@ export default function LandingPage() {
       <section id="about" className="scroll-mt-24 px-4 sm:px-6 lg:px-10 py-14 sm:py-16">
         <div className="max-w-6xl mx-auto rounded-3xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/85 p-6 sm:p-10 shadow-sm grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
           <div className="space-y-4">
-            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white text-balance">
               Safe Campus Commerce Backed by Verification &amp; Support
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-w-[65ch] text-pretty">
               Unlike open social feeds filled with unverified accounts, BizzyQCU verifies every student buyer and seller with QCU ID and live selfie checks, pairs PayMongo e-wallet checkout with campus cash handoff, and provides an active Admin Dispute &amp; Support Desk.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setPrivacyModalOpen(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] dark:focus-visible:ring-amber-400"
               >
                 Read Privacy Policy (RA 10173)
               </button>
               <Link
                 to="/contact-admin"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-amber-300 dark:border-amber-400/35 bg-amber-50 dark:bg-amber-400/10 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-400/20 transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-amber-300 dark:border-amber-400/35 bg-amber-50 dark:bg-amber-400/10 text-xs font-bold text-amber-900 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-400/20 transition-colors"
               >
                 <LifeBuoy className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Support &amp; Dispute Desk</span>
@@ -530,7 +534,7 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5 lg:border-l lg:border-slate-200/80 dark:lg:border-slate-800 lg:pl-8">
             {[
               { title: 'ID & Live Selfie Review', desc: 'Admins inspect IDs and selfies before marketplace access.' },
               { title: 'PayMongo Gateway', desc: 'Secure GCash checkout sessions with automated status tracking.' },
@@ -539,13 +543,13 @@ export default function LandingPage() {
             ].map((item) => (
               <div
                 key={item.title}
-                className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-1.5"
+                className="pt-3 sm:pt-0 border-t border-slate-200/70 dark:border-slate-800 sm:border-t-0 space-y-1"
               >
-                <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900 dark:text-white">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                   <span>{item.title}</span>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{item.desc}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed text-pretty">{item.desc}</p>
               </div>
             ))}
           </div>
@@ -556,7 +560,7 @@ export default function LandingPage() {
       <section id="faq" className="scroll-mt-24 px-4 sm:px-6 lg:px-10 py-14 sm:py-16 border-t border-slate-200/70 dark:border-white/10 bg-white/50 dark:bg-slate-950/35">
         <div className="max-w-3xl mx-auto">
           <div className="text-center mb-8">
-            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white text-balance">
               Frequently Asked Questions
             </h2>
           </div>
@@ -581,7 +585,7 @@ export default function LandingPage() {
                     aria-expanded={isOpen}
                     aria-controls={panelId}
                     onClick={() => setOpenFaq(isOpen ? -1 : idx)}
-                    className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
+                    className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0369A1] dark:focus-visible:ring-amber-400"
                   >
                     <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                       {item.q}
@@ -604,7 +608,7 @@ export default function LandingPage() {
                   >
                     <div className="overflow-hidden">
                       <div className="px-5 pb-4 pt-0 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-100 dark:border-slate-800/80">
-                        <p className="pt-3">{item.a}</p>
+                        <p className="pt-3 max-w-[54ch] text-pretty">{item.a}</p>
                       </div>
                     </div>
                   </div>

@@ -115,9 +115,9 @@ export default function CameraCapture({ id, label = 'Live Selfie', capture, erro
 
   return (
     <div className="flex flex-col h-full">
-      <p id={`${id}-label`} className="flex items-center gap-1 min-h-[16px] text-[10.5px] font-bold tracking-wider uppercase text-slate-700 dark:text-slate-300 min-w-0">
+      <p id={`${id}-label`} className="flex items-center gap-1 min-h-[16px] text-[11px] font-bold tracking-wider uppercase text-slate-700 dark:text-slate-300 min-w-0">
         <span className="truncate">{label}</span>
-        <span className="text-red-500 dark:text-red-400 shrink-0" aria-hidden="true">*</span>
+        <span className="text-red-600 dark:text-red-400 shrink-0" aria-hidden="true">*</span>
       </p>
       <div
         role="group"
@@ -133,7 +133,7 @@ export default function CameraCapture({ id, label = 'Live Selfie', capture, erro
                 <div className="absolute inset-0 flex items-center justify-center text-slate-200 dark:text-slate-300 text-xs">Starting camera…</div>
               )}
             </div>
-            <p className="text-[10px] text-center text-slate-500 dark:text-slate-400">Center your face in the circle in good lighting.</p>
+            <p className="text-[11px] text-center text-slate-600 dark:text-slate-400">Center your face in the circle in good lighting.</p>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -146,7 +146,7 @@ export default function CameraCapture({ id, label = 'Live Selfie', capture, erro
                 type="button"
                 onClick={takePhoto}
                 disabled={state !== 'live'}
-                className="flex-[2] py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+                className="flex-[2] py-1.5 rounded-lg bg-[#0369A1] hover:bg-[#075985] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
               >
                 <Icon name="photo_camera" className="text-[16px]" />
                 <span>Capture</span>
@@ -160,13 +160,13 @@ export default function CameraCapture({ id, label = 'Live Selfie', capture, erro
               <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1 truncate leading-tight">
                 <Icon name="check_circle" className="text-[14px]" /> Captured
               </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate leading-tight">Admin verified</p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate leading-tight">Admin verified</p>
             </div>
             <button
               type="button"
               onClick={retake}
               disabled={disabled}
-              className="px-2 py-1 rounded-lg text-[10px] font-semibold text-[#0369A1] bg-white hover:bg-sky-50 border border-[#8ACFF8] dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-400/10 dark:border-amber-400/30 disabled:opacity-60 shrink-0"
+              className="px-2 py-1 rounded-lg text-[11px] font-semibold text-[#0369A1] bg-white hover:bg-sky-50 border border-[#8ACFF8] dark:bg-transparent dark:text-amber-300 dark:hover:bg-amber-400/10 dark:border-amber-400/30 disabled:opacity-60 shrink-0"
             >
               Retake
             </button>
@@ -183,7 +183,7 @@ export default function CameraCapture({ id, label = 'Live Selfie', capture, erro
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-xs font-bold text-slate-900 dark:text-white truncate leading-tight">Open camera</span>
-              <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate leading-tight">
+              <span className="block text-[11px] text-slate-600 dark:text-slate-400 truncate leading-tight">
                 Take a selfie
               </span>
             </span>

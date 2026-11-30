@@ -34,7 +34,7 @@ const submitBtn = (done) =>
   `w-full py-2.5 rounded-xl font-extrabold text-sm sm:text-base transition-all duration-200 flex items-center justify-center gap-2 active:scale-[0.98] disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200 ${
     done
       ? 'bg-emerald-600 dark:bg-emerald-500 text-white shadow-sm'
-      : 'bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 shadow-sm disabled:opacity-60'
+      : 'bg-[#0369A1] hover:bg-[#075985] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 shadow-sm disabled:opacity-60'
   }`;
 
 const formatClock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -51,7 +51,7 @@ function QcuIdInput({ id, value, error, onChange, disabled, inputRef }) {
   return (
     <div>
       <label className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200" htmlFor={id}>
-        <Icon name="badge" className="text-[16px] text-[#0284C7] dark:text-amber-400" />
+        <Icon name="badge" className="text-[16px] text-[#0369A1] dark:text-amber-400" />
         <span>QCU ID Number</span>
         <span className="text-red-500 dark:text-red-400" aria-hidden="true">*</span>
       </label>

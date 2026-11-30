@@ -2,6 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+  accent-color: #0369A1;
+}
+
+html.dark {
+  color-scheme: dark;
+  accent-color: #FBBF24;
+}
+
+::selection {
+  background-color: rgba(3, 105, 161, 0.18);
+  color: #0F172A;
+}
+
+html.dark ::selection {
+  background-color: rgba(251, 191, 36, 0.25);
+  color: #FFFFFF;
+}
+
 .material-symbols-outlined {
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
 }
@@ -81,6 +101,13 @@
 .anim-in { animation: popIn 0.18s ease-out both; }
 .anim-out { animation: popOut 0.14s ease-in both; }
 
+/* Accessible default placeholders in light and dark mode */
+input::placeholder,
+textarea::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
 /* Buyer dark mode: form controls and dropdown options (active only when html has .dark) */
 html.dark input:not([type="checkbox"]):not([type="radio"]):not(.input-unstyled):not(.bg-transparent),
 html.dark select:not(.input-unstyled),
@@ -89,7 +116,7 @@ html.dark textarea:not(.input-unstyled):not(.bg-transparent) {
   color: #f1f5f9 !important;
   border-color: #334155 !important;
 }
-html.dark input::placeholder, html.dark textarea::placeholder { color: #64748b !important; }
+html.dark input::placeholder, html.dark textarea::placeholder { color: #94a3b8 !important; }
 html.dark select option { background-color: #0f172a; color: #f1f5f9; }
 
 /* ============================================================================

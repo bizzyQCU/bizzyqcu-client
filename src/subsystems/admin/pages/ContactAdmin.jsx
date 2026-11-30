@@ -206,9 +206,9 @@ export default function ContactAdmin({ embedded = false }) {
           <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
             Contact Campus Administrator
           </h1>
-          <p className="text-slate-600 dark:text-slate-300 max-w-2xl mx-auto text-sm sm:text-base">
+          <p className="text-slate-600 dark:text-slate-300 max-w-2xl mx-auto text-sm sm:text-base text-pretty">
             Report an order discrepancy, request help with a seller, or ask a marketplace policy question. Check our{" "}
-            <Link to="/#faq" className="font-bold text-[#0284C7] dark:text-amber-300 hover:underline">
+            <Link to="/#faq" className="font-bold text-[#0369A1] dark:text-amber-300 hover:underline">
               FAQ
             </Link>{" "}
             or submit a support ticket below.
@@ -250,8 +250,8 @@ export default function ContactAdmin({ embedded = false }) {
             <div className="space-y-1">
               <h2 className="text-xs font-extrabold uppercase text-emerald-700 dark:text-emerald-400 tracking-wider">Operating Hours</h2>
               <p className="text-sm font-bold text-slate-900 dark:text-white">Monday – Friday: 8:00 AM – 5:00 PM</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Closed during university holidays and weekends.
+              <p className="text-xs text-slate-600 dark:text-slate-400 text-pretty">
+                Closed during university holidays and&nbsp;weekends.
               </p>
             </div>
           </div>
@@ -264,8 +264,8 @@ export default function ContactAdmin({ embedded = false }) {
             onClick={() => setActiveTab("submit")}
             className={`pb-3 px-2 text-sm font-bold inline-flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors ${
               activeTab === "submit"
-                ? "border-[#0284C7] text-[#0284C7] dark:border-amber-400 dark:text-amber-400"
-                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                ? "border-[#0369A1] text-[#0369A1] dark:border-amber-400 dark:text-amber-400"
+                : "border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
             <PenLine className="w-4 h-4" aria-hidden="true" />
@@ -277,8 +277,8 @@ export default function ContactAdmin({ embedded = false }) {
             onClick={() => setActiveTab("tickets")}
             className={`pb-3 px-2 text-sm font-bold inline-flex items-center gap-2 border-b-2 whitespace-nowrap transition-colors ${
               activeTab === "tickets"
-                ? "border-[#0284C7] text-[#0284C7] dark:border-amber-400 dark:text-amber-400"
-                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                ? "border-[#0369A1] text-[#0369A1] dark:border-amber-400 dark:text-amber-400"
+                : "border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
             <ClipboardList className="w-4 h-4" aria-hidden="true" />
@@ -303,14 +303,14 @@ export default function ContactAdmin({ embedded = false }) {
               </div>
 
               {!isAuthenticated && (
-                <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-amber-800 dark:text-amber-300">
+                <div className="bg-amber-50/90 dark:bg-amber-500/10 py-3 px-4 rounded-xl flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs text-amber-900 dark:text-amber-300">
                     You are browsing as a guest. Log in with your QCU account to submit tickets and track administrator responses.
                   </div>
                   <Link
                     to="/login"
                     state={{ from: location.pathname }}
-                    className="px-4 py-1.5 bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs rounded-lg whitespace-nowrap"
+                    className="px-4 py-1.5 bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 font-bold text-xs rounded-lg whitespace-nowrap transition-colors"
                   >
                     Log In Now
                   </Link>
@@ -340,7 +340,7 @@ export default function ContactAdmin({ embedded = false }) {
                           onClick={() => setCategory(c.id)}
                           className={`p-3 rounded-xl border text-left text-xs font-semibold flex items-center gap-2.5 transition-all ${
                             category === c.id
-                              ? "bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 border-[#0284C7] dark:border-amber-400 shadow-sm font-bold"
+                              ? "bg-[#0369A1] dark:bg-amber-400 text-white dark:text-slate-950 border-[#0369A1] dark:border-amber-400 shadow-sm font-bold"
                               : "bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#8ACFF8] dark:hover:border-slate-500"
                           }`}
                         >
@@ -355,7 +355,7 @@ export default function ContactAdmin({ embedded = false }) {
                 <div className="space-y-1.5">
                   <label htmlFor="contact-order-id" className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center justify-between">
                     <span>Related Order (Optional)</span>
-                    <span className="text-slate-400 text-[11px] normal-case">Attach to a transaction</span>
+                    <span className="text-slate-600 dark:text-slate-400 text-[11px] normal-case tracking-normal font-medium">Attach to a transaction</span>
                   </label>
                   {myOrders.length > 0 ? (
                     <select
@@ -416,7 +416,7 @@ export default function ContactAdmin({ embedded = false }) {
                 <div className="space-y-1.5">
                   <label htmlFor="contact-evidence" className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center justify-between">
                     <span>Evidence Photos or URLs (Optional)</span>
-                    <span className="text-slate-400 text-[11px] normal-case">Upload images or paste links</span>
+                    <span className="text-slate-600 dark:text-slate-400 text-[11px] normal-case tracking-normal font-medium">Upload images or paste links</span>
                   </label>
                   <input
                     type="file"
@@ -456,7 +456,7 @@ export default function ContactAdmin({ embedded = false }) {
                     value={evidenceUrlsText}
                     onChange={(e) => setEvidenceUrlsText(e.target.value)}
                     placeholder="Screenshot or photo URLs (one link per line)…"
-                    className="w-full bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0284C7] dark:focus:border-amber-400 font-mono"
+                    className="w-full bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white p-3 rounded-xl border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0369A1] dark:focus:border-amber-400 font-mono"
                   />
                 </div>
                 </fieldset>
@@ -464,7 +464,7 @@ export default function ContactAdmin({ embedded = false }) {
                 <button
                   type="submit"
                   disabled={submitting || !isAuthenticated}
-                  className="w-full py-3 px-6 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 font-extrabold text-sm shadow-md transition-colors flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="w-full py-3 px-6 rounded-xl bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 font-extrabold text-sm shadow-md transition-colors flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" aria-hidden="true" />
                   <span>

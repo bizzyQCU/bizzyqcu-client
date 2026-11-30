@@ -430,7 +430,7 @@ function MarketDesktop() {
             setSellerType(e.target.value || null);
             setPage(1);
           }}
-          className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm focus:border-sky-500 focus:outline-none"
+          className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-sm focus:border-[#0369A1] focus:outline-none"
         >
           <option value="">All Seller Types</option>
           {SELLER_TYPE_ENUMS.map((enumVal) => (
@@ -460,7 +460,7 @@ function MarketDesktop() {
                 <button
                   type="button"
                   onClick={clearAllFilters}
-                  className="rounded-full bg-[#0284C7] dark:bg-amber-400 px-5 py-2 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition hover:opacity-90"
+                  className="rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-5 py-2 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition"
                 >
                   Reset Filters
                 </button>
@@ -562,7 +562,7 @@ function MarketDesktop() {
                                 e.stopPropagation();
                                 handleAddToCart(p, e);
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 px-3.5 py-1.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-3.5 py-1.5 text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <Icon name="cart" className="h-3.5 w-3.5" />
                               <span>{isBusy ? "Adding…" : "Add to Cart"}</span>

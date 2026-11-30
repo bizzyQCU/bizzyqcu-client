@@ -24,9 +24,9 @@ const logo = '/logo-clear.png'
 const READ_NOTIFS_KEY = 'bizzyqcu_buyer_notifs_read_v1'
 
 const navClass = ({ isActive }) =>
-  `relative pb-1 whitespace-nowrap transition-colors hover:text-[#0284C7] dark:hover:text-amber-300 ${
+  `relative pb-1 whitespace-nowrap transition-colors hover:text-[#0369A1] dark:hover:text-amber-300 ${
     isActive
-      ? "text-[#0284C7] dark:text-amber-400 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:rounded-full after:bg-[#FFD444] dark:after:bg-amber-400 after:content-['']"
+      ? "text-[#0369A1] dark:text-amber-400 after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2.5px] after:rounded-full after:bg-[#FFD444] dark:after:bg-amber-400 after:content-['']"
       : 'text-slate-600 dark:text-slate-200'
   }`
 
@@ -345,7 +345,7 @@ export default function OrdersLayout() {
                 aria-label="Search marketplace products or stores"
                 value={navSearch}
                 onChange={(e) => setNavSearch(e.target.value)}
-                className="w-full rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 py-1.5 pl-8 pr-8 text-xs placeholder:text-slate-400 dark:placeholder:text-slate-500 text-slate-800 dark:text-slate-100 focus:border-sky-500 dark:focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:focus:ring-amber-400"
+                className="w-full rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 py-1.5 pl-8 pr-8 text-xs placeholder:text-slate-600 dark:placeholder:text-slate-400 text-slate-800 dark:text-slate-100 focus:border-[#0369A1] dark:focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-[#0369A1] dark:focus:ring-amber-400"
               />
               {navSearch && (
                 <button
@@ -429,7 +429,7 @@ export default function OrdersLayout() {
                   </Link>
                   <Link
                     to="/signup"
-                    className="px-3.5 py-1.5 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap"
+                    className="px-3.5 py-1.5 rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap"
                   >
                     Sign Up
                   </Link>

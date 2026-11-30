@@ -85,7 +85,7 @@ export default function AuthLayout() {
     >
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#0284C7] focus:text-white focus:font-bold focus:text-xs"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#0369A1] focus:text-white focus:font-bold focus:text-xs"
       >
         Skip to main content
       </a>
@@ -105,7 +105,7 @@ export default function AuthLayout() {
 
       <Footer
         variant={isPublicContentPage ? 'full' : 'compact'}
-        textClassName="text-slate-500 dark:text-slate-300"
+        textClassName="text-slate-600 dark:text-slate-300"
       />
 
       {showScrollTop && (
@@ -114,7 +114,7 @@ export default function AuthLayout() {
           onClick={handleScrollToTop}
           aria-label="Scroll back to top"
           title="Back to top"
-          className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 shadow-lg shadow-slate-900/15 dark:shadow-black/40 ring-1 ring-white/20 dark:ring-amber-200/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
+          className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-40 inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#0369A1] hover:bg-[#075985] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 shadow-lg shadow-slate-900/15 dark:shadow-black/40 ring-1 ring-white/20 dark:ring-amber-200/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
         >
           <ArrowUp className="w-5 h-5" aria-hidden="true" />
         </button>

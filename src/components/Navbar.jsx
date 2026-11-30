@@ -145,9 +145,9 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
                 key={l.label}
                 to={l.to}
                 className={({ isActive }) =>
-                  `transition-colors hover:text-[#0284C7] dark:hover:text-amber-300 ${
+                  `transition-colors hover:text-[#0369A1] dark:hover:text-amber-300 ${
                     isActive
-                      ? 'text-[#0284C7] dark:text-amber-400 border-b-2 border-[#0284C7] dark:border-amber-400 pb-0.5'
+                      ? 'text-[#0369A1] dark:text-amber-400 border-b-2 border-[#0369A1] dark:border-amber-400 pb-0.5'
                       : 'text-slate-700 dark:text-slate-300'
                   }`
                 }
@@ -158,7 +158,7 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
               <Link
                 key={l.label}
                 to={l.to}
-                className="text-slate-700 dark:text-slate-300 hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors whitespace-nowrap"
+                className="text-slate-700 dark:text-slate-300 hover:text-[#0369A1] dark:hover:text-amber-300 transition-colors whitespace-nowrap"
               >
                 {l.label}
               </Link>
@@ -170,8 +170,8 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
             className={({ isActive }) =>
               `transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
                 isActive
-                  ? 'text-amber-600 dark:text-amber-400 border-b-2 border-amber-500 pb-0.5'
-                  : 'text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 font-bold'
+                  ? 'text-amber-800 dark:text-amber-400 border-b-2 border-amber-700 dark:border-amber-400 pb-0.5'
+                  : 'text-amber-800 dark:text-amber-400 hover:text-amber-950 dark:hover:text-amber-300 font-bold'
               }`
             }
           >
@@ -191,7 +191,7 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search campus items…"
                 aria-label="Search marketplace items"
-                className="w-full rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 pl-8 pr-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0284C7]/40 dark:focus:ring-amber-400/40"
+                className="w-full rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 pl-8 pr-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0369A1]/40 dark:focus:ring-amber-400/40"
               />
             </form>
           )}
@@ -203,11 +203,11 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
               type="button"
               aria-label={`Cart (${count} items)`}
               onClick={() => navigate('/cart')}
-              className="relative p-2 rounded-full text-[#103D84] dark:text-slate-200 hover:text-[#0284C7] dark:hover:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
+              className="relative p-2 rounded-full text-[#103D84] dark:text-slate-200 hover:text-[#0369A1] dark:hover:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] dark:focus-visible:ring-amber-400"
             >
               <ShoppingCart className="w-5 h-5" aria-hidden="true" />
               {count > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 bg-[#0284C7] dark:bg-amber-400 text-white dark:text-slate-950 text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                <span className="absolute -top-0.5 -right-0.5 bg-[#0369A1] dark:bg-amber-400 text-white dark:text-slate-950 text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
                   {count}
                 </span>
               )}
@@ -219,7 +219,7 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
               <button
                 type="button"
                 onClick={() => navigate(isAdmin ? '/admin' : isSeller ? destinationFor(user) : '/account')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8ACFF8] dark:focus-visible:ring-amber-200"
               >
                 <span>{isAdmin ? 'Admin' : isSeller ? 'Seller Portal' : 'Account'}</span>
               </button>
@@ -228,7 +228,7 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
                 onClick={() => setConfirmSignOut(true)}
                 aria-label="Log out"
                 title="Log out"
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
               >
                 <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Log Out</span>
@@ -244,7 +244,7 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
               </Link>
               <Link
                 to="/signup"
-                className="hidden sm:inline-flex px-3.5 py-1.5 rounded-full bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap"
+                className="hidden sm:inline-flex px-3.5 py-1.5 rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap"
               >
                 Sign Up
               </Link>
@@ -280,7 +280,7 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
                 key={l.label}
                 to={l.to}
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 hover:text-[#0284C7] dark:hover:text-amber-300 transition-colors"
+                className="px-3 py-2.5 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-slate-800 hover:text-[#0369A1] dark:hover:text-amber-300 transition-colors"
               >
                 {l.label}
               </Link>
@@ -288,7 +288,7 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
             <Link
               to="/contact-admin"
               onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2.5 rounded-xl text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-slate-800 flex items-center gap-2"
+              className="px-3 py-2.5 rounded-xl text-amber-800 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-slate-800 flex items-center gap-2"
             >
               <Shield className="w-4 h-4" aria-hidden="true" />
               <span>SUPPORT &amp; CONTACT ADMIN</span>
