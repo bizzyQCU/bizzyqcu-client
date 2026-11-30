@@ -7,6 +7,8 @@ export default function ModalShell({
   open,
   onClose,
   label,
+  closeOnBackdrop = false,
+  closeOnEscape = true,
   overlayClassName = "bg-slate-900/40 backdrop-blur-sm",
   panelClassName = "w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl",
   children,
@@ -14,22 +16,30 @@ export default function ModalShell({
   const overlayRef = useRef(null);
   const panelRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     previousFocusRef.current = document.activeElement;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e) => e.key === "Escape" && onClose?.();
-    document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
       if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
         previousFocusRef.current.focus();
       }
     };
-  }, [open, onClose]);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !closeOnEscape) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") onCloseRef.current?.();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, closeOnEscape]);
 
   function shake() {
     const el = panelRef.current;
@@ -46,7 +56,10 @@ export default function ModalShell({
       ref={overlayRef}
       className={`modal-overlay fixed inset-0 z-[90] flex items-center justify-center p-4 ${overlayClassName}`}
       onMouseDown={(e) => {
-        if (e.target === overlayRef.current) shake();
+        if (e.target === overlayRef.current) {
+          if (closeOnBackdrop) onCloseRef.current?.();
+          else shake();
+        }
       }}
     >
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label={label} className={`modal-spring ${panelClassName}`}>

@@ -1,8 +1,13 @@
 import { useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import Layout from '../layouts/Layout.jsx';
 import AuthLayout from '../layouts/AuthLayout.jsx';
+import ThemeToggleButton from '../components/ThemeToggleButton.jsx';
+import { SkeletonProfile } from '../components/Skeleton.jsx';
 import { useAuth } from '../hooks/useAuth';
+import { destinationFor as sellerDestinationFor } from '../subsystems/auth/utils/sellerRedirect.js';
+import darkLogoImage from '../subsystems/auth/assets/bizzyqcu-logo.png';
 import {
   LandingPage,
   Login,
@@ -88,6 +93,55 @@ function DenyAdminSignup({ children }) {
   return children;
 }
 
+/**
+ * Renders /account inside the clean Buyer Marketplace shell for buyers/admins,
+ * or a matching minimal top-bar shell for sellers reviewing verification documents.
+ */
+function AccountRouteShell() {
+  const { user, isSeller, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0b1120] px-4 py-10">
+        <SkeletonProfile />
+      </div>
+    );
+  }
+
+  if (isSeller) {
+    const sellerDashboard = sellerDestinationFor(user);
+    return (
+      <div className="min-h-screen flex flex-col bg-[#f8fafc] dark:bg-[#0b1120] text-slate-800 dark:text-slate-100 font-sans antialiased">
+        <header className="h-16 bg-white/95 dark:bg-[#0b1120]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sticky top-0 z-30 shrink-0">
+          <Link to={sellerDashboard} className="flex items-center shrink-0" aria-label="BizzyQCU Seller Portal">
+            <img src="/logo-clear.png" alt="BizzyQCU" className="h-8 w-auto dark:hidden" />
+            <img src={darkLogoImage} alt="BizzyQCU" className="hidden h-8 w-auto dark:block" />
+          </Link>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Link
+              to={sellerDashboard}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] hover:bg-slate-50 dark:hover:bg-white/[0.08] px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Back to Seller Dashboard</span>
+            </Link>
+            <ThemeToggleButton />
+          </div>
+        </header>
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          <AccountSecurity />
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <OrdersLayout>
+      <AccountSecurity />
+    </OrdersLayout>
+  );
+}
+
 export default function AppRoutes() {
   return (
     <>
@@ -104,14 +158,6 @@ export default function AppRoutes() {
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<DenyAdminSignup><Signup /></DenyAdminSignup>} />
-          <Route
-            path="/account"
-            element={
-              <RequireAuth>
-                <AccountSecurity />
-              </RequireAuth>
-            }
-          />
 
           {/* Seller Login Form */}
           <Route path="/seller-login-form" element={<SellerLoginForm />} />
@@ -125,6 +171,16 @@ export default function AppRoutes() {
           <Route path="/seller-signup/individual" element={<DenyAdminSignup><IndividualSeller /></DenyAdminSignup>} />
           <Route path="/seller-signup/organization" element={<DenyAdminSignup><OrganizationSeller /></DenyAdminSignup>} />
         </Route>
+
+        {/* Account Settings (Buyer Marketplace shell or Seller clean shell) */}
+        <Route
+          path="/account"
+          element={
+            <RequireAuth>
+              <AccountRouteShell />
+            </RequireAuth>
+          }
+        />
 
         {/* Buyer Marketplace & Orders Shell */}
         <Route element={<OrdersLayout />}>

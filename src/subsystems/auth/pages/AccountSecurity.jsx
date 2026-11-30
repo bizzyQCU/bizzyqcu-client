@@ -1,6 +1,31 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
+  AlertCircle,
+  BadgeCheck,
+  Check,
+  CheckCircle2,
+  Clock,
+  Cloud,
+  Eye,
+  EyeOff,
+  Fingerprint,
+  KeyRound,
+  Loader2,
+  Lock,
+  LogOut,
+  Mail,
+  Pencil,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Store,
+  Trash2,
+  Upload,
+  User,
+  X,
+} from 'lucide-react'
+import {
   applyForSeller,
   changePassword,
   deleteDevice,
@@ -14,17 +39,6 @@ import {
   updateEmail,
 } from '../api'
 import { uploadVerificationImage } from '../upload'
-import {
-  Alert,
-  AuthCard,
-  Field,
-  fieldBorder,
-  Icon,
-  inputBase,
-  PasswordToggle,
-  Spinner,
-  VerificationBadge,
-} from '../components/AuthUI.jsx'
 import ImageDropzone from '../components/ImageDropzone.jsx'
 import CameraCapture from '../components/CameraCapture.jsx'
 import PasskeySetup from '../components/PasskeySetup.jsx'
@@ -34,7 +48,6 @@ import { useToast } from '../../../components/toast'
 import ConfirmDialog from '../../orders/components/Dialogs/ConfirmDialog.jsx'
 import { getErrorMessage } from '../../../lib/api-client'
 import { MEMBER_TYPES, MIN_PASSWORD_LENGTH, SELLER_TYPES } from '../../../lib/constants'
-import { destinationFor as sellerDestinationFor } from '../utils/sellerRedirect.js'
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: 'Student Enterprise (BSE / OJT)',
@@ -61,23 +74,79 @@ const TRANSPORT_LABELS = {
 const formatDate = (value) =>
   value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null
 
-function initials(name = '') {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join('')
+function formatEnumLabel(value, fallback = '—') {
+  if (!value) return fallback
+  const lower = String(value).toLowerCase()
+  return lower.charAt(0).toUpperCase() + lower.slice(1)
 }
 
-function SectionTitle({ icon, title, children }) {
+function initials(name = '') {
   return (
-    <div className="flex items-center justify-between gap-3 mb-4">
-      <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-        <Icon name={icon} className="text-[20px] text-[#0284C7] dark:text-amber-400" />
-        <span>{title}</span>
-      </h2>
-      {children}
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase())
+      .join('') || 'Q'
+  )
+}
+
+function getVerificationMeta(status) {
+  if (status === 'VERIFIED') {
+    return {
+      label: 'Verified',
+      pillClass:
+        'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-400/30',
+    }
+  }
+  if (status === 'REJECTED') {
+    return {
+      label: 'Action Required',
+      pillClass:
+        'text-rose-700 bg-rose-50 border-rose-200 dark:text-rose-300 dark:bg-rose-500/15 dark:border-rose-400/30',
+    }
+  }
+  return {
+    label: 'Pending',
+    pillClass:
+      'text-amber-800 bg-amber-50 border-amber-200 dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-400/30',
+  }
+}
+
+const BANNER_STYLES = {
+  success:
+    'bg-green-50 border-green-200 text-green-800 dark:bg-emerald-500/15 dark:border-emerald-400/30 dark:text-emerald-200',
+  error:
+    'bg-red-50 border-red-200 text-red-800 dark:bg-rose-500/15 dark:border-rose-400/30 dark:text-rose-200',
+  warning:
+    'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400/30 dark:text-amber-200',
+  info:
+    'bg-sky-50 border-sky-200 text-[#0369A1] dark:bg-sky-500/15 dark:border-sky-400/30 dark:text-sky-200',
+}
+
+function InlineBanner({ tone = 'info', children, action = null, className = '' }) {
+  const isError = tone === 'error'
+  return (
+    <div
+      role={isError ? 'alert' : 'status'}
+      className={`p-4 rounded-xl border text-sm flex flex-wrap items-center justify-between gap-3 ${BANNER_STYLES[tone] || BANNER_STYLES.info} ${className}`}
+    >
+      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+        {tone === 'success' ? (
+          <CheckCircle2 className="w-5 h-5 text-green-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+        ) : tone === 'warning' ? (
+          <Clock className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+        ) : (
+          <AlertCircle
+            className={`w-5 h-5 shrink-0 mt-0.5 ${
+              isError ? 'text-red-600 dark:text-rose-400' : 'text-[#0284C7] dark:text-sky-400'
+            }`}
+            aria-hidden="true"
+          />
+        )}
+        <div className="min-w-0 flex-1">{children}</div>
+      </div>
+      {action}
     </div>
   )
 }
@@ -123,14 +192,18 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
   const synced = device.deviceType === 'multiDevice'
 
   return (
-    <li className="rounded-2xl bg-[#F8FAFC] border border-slate-200 dark:bg-white/[0.03] dark:border-white/10 p-4">
+    <li className="rounded-xl bg-slate-50 border border-slate-200 dark:bg-white/[0.04] dark:border-white/10 p-4">
       <div className="flex items-start gap-3">
-        <span className="w-10 h-10 rounded-xl bg-[#8ACFF8]/25 border border-[#8ACFF8] text-[#0369A1] dark:bg-amber-400/10 dark:border-amber-400/30 dark:text-amber-300 flex items-center justify-center shrink-0">
-          <Icon name={synced ? 'cloud_sync' : 'phonelink_lock'} className="text-[20px]" />
+        <span className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200 text-[#0284C7] dark:bg-amber-400/15 dark:border-amber-400/30 dark:text-amber-300 flex items-center justify-center shrink-0">
+          {synced ? (
+            <Cloud className="w-5 h-5" aria-hidden="true" />
+          ) : (
+            <Smartphone className="w-5 h-5" aria-hidden="true" />
+          )}
         </span>
         <div className="flex-1 min-w-0">
           {editing ? (
-            <form onSubmit={handleRename} className="flex items-center gap-2">
+            <form onSubmit={handleRename} className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 maxLength={100}
@@ -138,13 +211,13 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 disabled={savingName}
-                className={`${inputBase} border-slate-200 dark:border-white/15 py-1.5 px-3 text-xs`}
+                className="flex-1 min-w-[160px] px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 rounded-lg text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0284C7] dark:focus:ring-amber-400"
                 autoFocus
               />
               <button
                 type="submit"
                 disabled={savingName}
-                className="px-2.5 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 text-xs font-bold"
+                className="px-3 py-1.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 text-xs font-bold transition-colors disabled:opacity-60"
               >
                 {savingName ? 'Saving…' : 'Save'}
               </button>
@@ -152,27 +225,33 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
                 type="button"
                 onClick={() => {
                   setEditing(false)
+                  setError(null)
                   setNameInput(device.deviceName || '')
                 }}
-                className="px-2 py-1.5 rounded-lg text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-white/[0.08] transition-colors"
               >
                 Cancel
               </button>
             </form>
           ) : (
-            <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{device.deviceName || 'Unnamed device'}</p>
+            <p className="text-sm font-bold text-slate-800 dark:text-white truncate">
+              {device.deviceName || 'Unnamed device'}
+            </p>
           )}
-          <div className="mt-1 flex flex-wrap gap-1.5">
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
             <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white text-slate-600 border border-slate-200 dark:bg-white/[0.06] dark:text-slate-300 dark:border-white/10">
               {synced ? 'Synced passkey' : 'Device-bound'}
             </span>
             {device.backedUp && (
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-300 dark:border-emerald-400/25">
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30">
                 Backed up
               </span>
             )}
             {(device.transports || []).map((t) => (
-              <span key={t} className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white text-slate-500 border border-slate-200 dark:bg-white/[0.06] dark:text-slate-400 dark:border-white/10">
+              <span
+                key={t}
+                className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white text-slate-500 border border-slate-200 dark:bg-white/[0.06] dark:text-slate-400 dark:border-white/10"
+              >
                 {TRANSPORT_LABELS[t] || t}
               </span>
             ))}
@@ -183,22 +262,22 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
           </p>
         </div>
         {!confirming && !editing && (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => setEditing(true)}
               aria-label={`Rename device ${device.deviceName || ''}`}
-              className="p-2 rounded-lg text-slate-400 hover:text-[#0369A1] hover:bg-sky-50 dark:hover:text-amber-300 dark:hover:bg-amber-400/10 transition-colors"
+              className="p-2 rounded-lg text-slate-400 hover:text-[#0284C7] hover:bg-sky-50 dark:hover:text-amber-300 dark:hover:bg-amber-400/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
             >
-              <Icon name="edit" className="text-[18px]" />
+              <Pencil className="w-4 h-4" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => setConfirming(true)}
               aria-label={`Remove device ${device.deviceName || ''}`}
-              className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-red-300 dark:hover:bg-red-500/10 transition-colors"
+              className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-300 dark:hover:bg-rose-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             >
-              <Icon name="delete" className="text-[18px]" />
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -217,8 +296,91 @@ function DeviceRow({ device, isLast, onRename, onDelete }) {
         onCancel={() => setConfirming(false)}
         onConfirm={handleDelete}
       />
-      {error && <p className="mt-2 text-[11px] text-rose-600 dark:text-red-400">{error}</p>}
+      {error && <p className="mt-2 text-[11px] font-medium text-rose-600 dark:text-rose-400">{error}</p>}
     </li>
+  )
+}
+
+function SellerEndorsementForm({
+  isResubmit,
+  sellerType,
+  onSellerTypeChange,
+  docFile,
+  onDocChange,
+  submitting,
+  error,
+  message,
+  onError,
+  onSubmit,
+}) {
+  const selectId = isResubmit ? 'resubmit-seller-type' : 'apply-seller-type'
+  const dropzoneId = isResubmit ? 'resubmit-seller-doc' : 'apply-seller-doc'
+  const submitLabel = submitting
+    ? isResubmit
+      ? 'Uploading…'
+      : 'Submitting application…'
+    : isResubmit
+      ? 'Resubmit Seller Endorsement'
+      : 'Submit Seller Application'
+
+  return (
+    <form
+      onSubmit={(e) => onSubmit(e, isResubmit)}
+      className={isResubmit ? 'pt-4 border-t border-slate-100 dark:border-white/10 space-y-4' : 'space-y-4'}
+    >
+      {isResubmit ? (
+        <h3 className="text-xs font-bold uppercase tracking-wider text-[#0369A1] dark:text-amber-300">
+          Update / Resubmit Seller Endorsement Document
+        </h3>
+      ) : (
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          Want to open a store on BizzyQCU? Select your seller category and upload your required endorsement document.
+        </p>
+      )}
+      {error && <InlineBanner tone="error">{error}</InlineBanner>}
+      {message && <InlineBanner tone="success">{message}</InlineBanner>}
+
+      <div>
+        <label htmlFor={selectId} className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+          Seller Category
+        </label>
+        <select
+          id={selectId}
+          value={sellerType}
+          onChange={(e) => onSellerTypeChange(e.target.value)}
+          disabled={submitting}
+          className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 rounded-lg text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-[#0284C7] dark:focus:ring-amber-400 outline-none disabled:opacity-60"
+        >
+          {Object.entries(SELLER_TYPE_LABELS).map(([val, label]) => (
+            <option key={val} value={val} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <ImageDropzone
+        id={dropzoneId}
+        label="Supporting Endorsement Document"
+        hint={SELLER_DOC_HINTS[sellerType]}
+        allowPdf
+        file={docFile}
+        disabled={submitting}
+        onChange={onDocChange}
+        onError={onError}
+      />
+
+      <div className="pt-3 flex justify-end border-t border-slate-100 dark:border-white/10">
+        <button
+          type="submit"
+          disabled={submitting || !docFile}
+          className="px-6 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 font-bold text-xs shadow-sm inline-flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+          <span>{submitLabel}</span>
+        </button>
+      </div>
+    </form>
   )
 }
 
@@ -232,16 +394,7 @@ export default function AccountSecurity() {
   const sellerRole = !adminRole && (isSeller || effectiveUser?.role === 'SELLER')
   // Dual-role: a SELLER who applied from their buyer account can navigate to both portals.
   const dualRole = sellerRole && Boolean(effectiveUser?.sellerProfile || effectiveUser?.hasSellerProfile)
-  const returnDestination = adminRole
-    ? '/admin'
-    : sellerRole
-      ? sellerDestinationFor(effectiveUser)
-      : '/marketplace'
-  const returnLabel = adminRole
-    ? 'Back to Admin Console'
-    : sellerRole
-      ? 'Back to Seller Dashboard'
-      : 'Back to Marketplace'
+
   const [statusData, setStatusData] = useState(null)
   const [devices, setDevices] = useState([])
   const [loading, setLoading] = useState(true)
@@ -263,20 +416,24 @@ export default function AccountSecurity() {
   const [sellerMsg, setSellerMsg] = useState(null)
   const [sellerErr, setSellerErr] = useState(null)
 
-  // Email & Password update state
-  const [newEmail, setNewEmail] = useState('')
+  // Email modal & status state
+  const [emailModalOpen, setEmailModalOpen] = useState(false)
+  const [emailDraft, setEmailDraft] = useState('')
+  const [emailModalError, setEmailModalError] = useState('')
   const [savingEmail, setSavingEmail] = useState(false)
   const [emailMsg, setEmailMsg] = useState(null)
   const [emailErr, setEmailErr] = useState(null)
 
+  // Password state
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' })
   const [showCurrPass, setShowCurrPass] = useState(false)
   const [showNewPass, setShowNewPass] = useState(false)
   const [savingPass, setSavingPass] = useState(false)
   const [passMsg, setPassMsg] = useState(null)
   const [passErr, setPassErr] = useState(null)
+
+  // Confirm dialogs
   const [confirmSignOut, setConfirmSignOut] = useState(false)
-  const [confirmEmailUpdate, setConfirmEmailUpdate] = useState(false)
   const [confirmPasswordChange, setConfirmPasswordChange] = useState(false)
 
   const load = useCallback(async () => {
@@ -288,7 +445,7 @@ export default function AccountSecurity() {
         getAccountStatus().catch(() => null),
       ])
       setProfile(profileRes.data)
-      setNewEmail(profileRes.data?.email || '')
+      setEmailDraft(profileRes.data?.email || '')
       if (profileRes.data?.sellerProfile?.sellerType) {
         setSellerTypeInput(profileRes.data.sellerProfile.sellerType)
       }
@@ -306,6 +463,18 @@ export default function AccountSecurity() {
   useEffect(() => {
     load()
   }, [load])
+
+  useEffect(() => {
+    if (!emailModalOpen) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !savingEmail) {
+        setEmailModalOpen(false)
+        setEmailModalError('')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [emailModalOpen, savingEmail])
 
   const reloadDevices = async () => {
     const res = await listDevices().catch(() => listPasskeys())
@@ -416,36 +585,67 @@ export default function AccountSecurity() {
     }
   }
 
-  // PATCH /auth/email
-  const handleUpdateEmail = (e) => {
-    e.preventDefault()
+  const openEmailModal = () => {
+    setEmailDraft(profile?.email || '')
+    setEmailModalError('')
     setEmailErr(null)
-    setEmailMsg(null)
-    if (!/^\S+@\S+\.\S+$/.test(newEmail.trim())) {
-      setEmailErr('Enter a valid email address.')
-      toast.error('Enter a valid email address.')
-      return
-    }
-    setConfirmEmailUpdate(true)
+    setEmailModalOpen(true)
   }
 
-  const executeUpdateEmail = async () => {
-    setConfirmEmailUpdate(false)
+  const closeEmailModal = () => {
+    if (savingEmail) return
+    setEmailModalOpen(false)
+    setEmailModalError('')
+  }
+
+  // PATCH /auth/email
+  const handleConfirmEmailModal = async (e) => {
+    e.preventDefault()
+    const clean = emailDraft.trim()
+    if (!/^\S+@\S+\.\S+$/.test(clean)) {
+      setEmailModalError('Enter a valid email address.')
+      return
+    }
+    if (clean === profile?.email) {
+      setEmailModalOpen(false)
+      setEmailModalError('')
+      return
+    }
     setSavingEmail(true)
+    setEmailModalError('')
+    setEmailErr(null)
+    setEmailMsg(null)
     try {
-      await updateEmail({ email: newEmail.trim() })
+      await updateEmail({ email: clean })
       setEmailMsg('Email address updated.')
       toast.success('Email address updated.')
+      setEmailModalOpen(false)
       await refreshUser()
       await load()
     } catch (err) {
       const msg = getErrorMessage(err)
+      setEmailModalError(msg)
       setEmailErr(msg)
       toast.error(msg)
     } finally {
       setSavingEmail(false)
     }
   }
+
+  // Password strength & validation (preserving buyer passkey-only support)
+  const passLength = passwords.newPassword.length >= MIN_PASSWORD_LENGTH
+  const passSymbol = /[^A-Za-z0-9]/.test(passwords.newPassword)
+  const passNumber = /[0-9]/.test(passwords.newPassword)
+  const passUpper = /[A-Z]/.test(passwords.newPassword)
+  const strengthScore = [passLength, passSymbol, passNumber, passUpper].filter(Boolean).length
+
+  const isMatched =
+    passwords.newPassword.length > 0 &&
+    passwords.confirmPassword.length > 0 &&
+    passwords.newPassword === passwords.confirmPassword
+  const isMismatch =
+    passwords.confirmPassword.length > 0 && passwords.newPassword !== passwords.confirmPassword
+  const canSavePassword = passLength && isMatched && !savingPass
 
   // PATCH /auth/password
   const handleChangePassword = (e) => {
@@ -496,38 +696,57 @@ export default function AccountSecurity() {
 
   if (loading) {
     return (
-      <main className="flex-grow w-full px-4 pt-20 pb-8">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-white/10 p-6 shadow-sm">
         <SkeletonProfile />
-      </main>
+      </div>
     )
   }
 
   if (error && !profile) {
     return (
-      <main className="flex-1 min-h-0 flex items-center justify-center px-4 pt-20 pb-6">
-        <AuthCard fixedHeight={false} className="w-full max-w-md space-y-4">
-          <Alert tone="error">{error}</Alert>
-          <button
-            type="button"
-            onClick={() => {
-              setLoading(true)
-              load()
-            }}
-            className="w-full py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm transition-all"
-          >
-            Try again
-          </button>
-        </AuthCard>
-      </main>
+      <div className="max-w-md mx-auto my-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-white/10 p-6 shadow-sm space-y-4">
+        <InlineBanner tone="error">{error}</InlineBanner>
+        <button
+          type="button"
+          onClick={() => {
+            setLoading(true)
+            load()
+          }}
+          className="w-full py-2.5 rounded-xl font-bold text-xs text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm transition-colors"
+        >
+          Try again
+        </button>
+      </div>
     )
   }
 
   const seller = statusData?.sellerProfile || profile.sellerProfile
   const accountRejectionReason = statusData?.accountRejectionReason || profile.rejectionReason
   const sellerRejectionReason = seller?.rejectionReason
+  const accountMeta = getVerificationMeta(profile.verificationStatus)
+
+  const sellerBadge = !seller
+    ? {
+        label: 'Buyer Account',
+        cls: 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-white/[0.05] dark:text-slate-300 dark:border-white/10',
+      }
+    : seller.verificationStatus === 'VERIFIED'
+      ? {
+          label: 'Verified Seller',
+          cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30',
+        }
+      : seller.verificationStatus === 'REJECTED'
+        ? {
+            label: 'Action Required',
+            cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/30',
+          }
+        : {
+            label: 'Pending Admin Approval',
+            cls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/30',
+          }
 
   return (
-    <main className="flex-1 min-h-0 overflow-y-auto auth-card-scroll w-full max-w-3xl mx-auto px-4 sm:px-6 pt-20 pb-8 space-y-5">
+    <div className="w-full font-sans text-slate-800 dark:text-slate-100">
       <ConfirmDialog
         open={confirmSignOut}
         title="Are you sure you want to log out?"
@@ -540,15 +759,6 @@ export default function AccountSecurity() {
         onConfirm={handleLogout}
       />
       <ConfirmDialog
-        open={confirmEmailUpdate}
-        title="Update registered email?"
-        message={`Login verification codes will be sent to ${newEmail.trim()}.`}
-        confirmLabel="Update Email"
-        loading={savingEmail}
-        onCancel={() => setConfirmEmailUpdate(false)}
-        onConfirm={executeUpdateEmail}
-      />
-      <ConfirmDialog
         open={confirmPasswordChange}
         title="Save new password?"
         message="Your account password will be updated immediately."
@@ -558,433 +768,733 @@ export default function AccountSecurity() {
         onConfirm={executeChangePassword}
       />
 
-      {/* Top Role-Aware Return Navigation */}
-      <div className="flex items-center justify-between gap-3">
-        <Link
-          to={returnDestination}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl font-bold text-xs text-[#0284C7] dark:text-amber-400 bg-white/80 dark:bg-white/[0.04] border border-[#8ACFF8]/60 dark:border-white/10 hover:border-[#0284C7] dark:hover:border-amber-400/50 hover:bg-sky-50 dark:hover:bg-white/[0.08] transition-all"
-        >
-          <Icon name="arrow_back" className="text-[18px]" />
-          <span>{returnLabel}</span>
-        </Link>
+      {/* Page Header */}
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-800 dark:text-white tracking-tight">
+            Account Settings
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Manage your QCU profile, security credentials, passkeys, and campus seller status.
+          </p>
+        </div>
 
-        <div className="flex items-center gap-2">
-          {/* Dual-role shortcut: seller accounts can also jump to marketplace */}
+        <div className="flex flex-wrap items-center gap-2.5">
           {dualRole && (
             <Link
               to="/marketplace"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0284C7] dark:text-slate-400 dark:hover:text-amber-300 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] hover:bg-slate-50 dark:hover:bg-white/[0.08] px-3.5 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
             >
-              <Icon name="storefront" className="text-[16px]" />
+              <Store className="w-4 h-4" aria-hidden="true" />
               <span>Marketplace</span>
             </Link>
           )}
-
-          {!sellerRole && (
+          {!sellerRole && !adminRole && (
             <Link
               to="/profile"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0284C7] dark:text-slate-400 dark:hover:text-amber-300 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] hover:bg-slate-50 dark:hover:bg-white/[0.08] px-3.5 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
             >
-              <Icon name="person" className="text-[16px]" />
+              <User className="w-4 h-4" aria-hidden="true" />
               <span>View Profile</span>
             </Link>
           )}
-        </div>
-      </div>
-
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">Account &amp; Security</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Manage your QCU identity verification, seller endorsement, and registered passkey devices.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setConfirmSignOut(true)}
-          className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 border-[1.5px] dark:border border-[#8ACFF8] hover:border-[#0284C7] text-[#0369A1] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] dark:border-white/10 dark:hover:border-amber-400/50 text-sm font-semibold dark:text-slate-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
-        >
-          <Icon name="logout" className="text-[18px]" />
-          <span>Sign out</span>
-        </button>
-      </div>
-
-      {error && <Alert tone="error">{error}</Alert>}
-
-      {/* 1. Profile & Verification Status */}
-      <AuthCard fixedHeight={false}>
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-sky-50 border border-sky-200 text-[#0284C7] dark:bg-amber-400/15 dark:border-amber-400/30 dark:text-amber-300 flex items-center justify-center text-xl font-black shrink-0">
-            {initials(profile.fullName)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-lg font-bold text-slate-900 dark:text-white truncate">{profile.fullName}</p>
-              <VerificationBadge status={profile.verificationStatus} />
-            </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 truncate">{profile.email}</p>
-          </div>
-        </div>
-
-        <dl className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-          {[
-            ['QCU ID', profile.qcuIdNumber, 'badge'],
-            ['Member Type', profile.memberType, 'school'],
-            ['Account Role', profile.role, 'manage_accounts'],
-          ].map(([k, v, icon]) => (
-            <div key={k} className="rounded-xl bg-[#F8FAFC] border border-slate-200 dark:bg-white/[0.03] dark:border-white/10 px-3.5 py-2.5">
-              <dt className="flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-slate-500">
-                <Icon name={icon} className="text-[14px] text-[#0284C7] dark:text-slate-500" />
-                {k}
-              </dt>
-              <dd className="mt-0.5 text-slate-900 dark:text-white font-semibold">{v}</dd>
-            </div>
-          ))}
-        </dl>
-
-        {profile.verificationStatus === 'PENDING' && (
-          <Alert tone="info" icon="hourglass_top" className="mt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>Your QCU ID and live selfie are awaiting administrator verification.</span>
-              <button
-                type="button"
-                onClick={handleRefreshStatus}
-                disabled={refreshingStatus}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 border border-sky-200 dark:border-amber-400/30 text-xs font-bold text-[#0369A1] dark:text-amber-300 hover:bg-white dark:hover:bg-slate-700 disabled:opacity-60"
-              >
-                <Icon name="refresh" className={`text-[14px] ${refreshingStatus ? 'animate-spin' : ''}`} />
-                <span>{refreshingStatus ? 'Checking…' : 'Refresh status'}</span>
-              </button>
-            </div>
-          </Alert>
-        )}
-
-        {profile.verificationStatus === 'REJECTED' && (
-          <Alert tone="error" icon="block" className="mt-4">
-            Your QCU identity verification was rejected
-            {accountRejectionReason ? `: "${accountRejectionReason}"` : '.'} Please resubmit clear documents below.
-          </Alert>
-        )}
-
-        {/* Resubmit User Verification Form (POST /auth/resubmit-verification) */}
-        {profile.verificationStatus !== 'VERIFIED' && (
-          <form onSubmit={handleResubmitUserVerification} className="mt-4 pt-4 border-t border-slate-200 dark:border-white/10 space-y-3.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#0369A1] dark:text-amber-300 flex items-center gap-1.5">
-              <Icon name="upload_file" className="text-[16px]" />
-              <span>Resubmit QCU ID / Live Selfie Verification</span>
-            </h3>
-            {resubmitUserErr && <Alert tone="error">{resubmitUserErr}</Alert>}
-            {resubmitUserMsg && <Alert tone="success">{resubmitUserMsg}</Alert>}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <ImageDropzone
-                id="resubmit-qcu-id"
-                label="New QCU ID Photo"
-                file={resubmitIdFile}
-                disabled={resubmittingUser}
-                onChange={setResubmitIdFile}
-                onError={setResubmitUserErr}
-              />
-              <CameraCapture
-                id="resubmit-selfie"
-                label="New Live Selfie"
-                capture={resubmitSelfie}
-                disabled={resubmittingUser}
-                onCapture={setResubmitSelfie}
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={resubmittingUser || (!resubmitIdFile && !resubmitSelfie)}
-              className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center gap-2 disabled:opacity-60"
+          {adminRole && (
+            <Link
+              to="/admin"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/[0.04] hover:bg-slate-50 dark:hover:bg-white/[0.08] px-3.5 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400"
             >
-              {resubmittingUser && <Spinner className="text-[16px]" />}
-              <span>{resubmittingUser ? 'Resubmitting…' : 'Resubmit Identity Documents'}</span>
-            </button>
-          </form>
-        )}
-      </AuthCard>
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              <span>Admin Console</span>
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => setConfirmSignOut(true)}
+            className="inline-flex items-center gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 px-4 py-2.5 text-xs font-bold text-rose-700 dark:text-rose-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+          >
+            <LogOut className="w-4 h-4" aria-hidden="true" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </div>
 
-      {/* 2. Seller Profile & Endorsement Status / Application */}
-      <AuthCard fixedHeight={false}>
-        <SectionTitle icon="storefront" title="Campus Seller Status">
-          {seller && <VerificationBadge status={seller.verificationStatus} />}
-        </SectionTitle>
+      {/* Top Status & Feedback Banners */}
+      {(notice || error || profile.verificationStatus !== 'VERIFIED') && (
+        <div className="space-y-4 mb-6">
+          {notice && <InlineBanner tone="success">{notice}</InlineBanner>}
+          {error && <InlineBanner tone="error">{error}</InlineBanner>}
 
-        {seller ? (
-          <div className="space-y-3.5">
-            <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 dark:bg-white/[0.03] dark:border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <div>
-                <span className="text-slate-500 dark:text-slate-400">Seller Category: </span>
-                <span className="text-slate-900 dark:text-white font-semibold">
-                  {SELLER_TYPE_LABELS[seller.sellerType] || seller.sellerType}
+          {profile.verificationStatus === 'REJECTED' && (
+            <InlineBanner tone="error">
+              <p className="font-bold">Account Verification Not Approved</p>
+              <p className="text-xs leading-relaxed mt-0.5 opacity-90">
+                {accountRejectionReason
+                  ? `Administrator Reason: "${accountRejectionReason}".`
+                  : 'Your QCU identity verification was rejected by an administrator.'}{' '}
+                Resubmit your QCU ID photo or live selfie below to request a new review.
+              </p>
+            </InlineBanner>
+          )}
+
+          {profile.verificationStatus === 'PENDING' && (
+            <InlineBanner
+              tone="warning"
+              action={
+                <button
+                  type="button"
+                  onClick={handleRefreshStatus}
+                  disabled={refreshingStatus}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/90 dark:bg-slate-900 border border-amber-300 dark:border-amber-400/30 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-white dark:hover:bg-slate-800 transition-colors disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingStatus ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  <span>{refreshingStatus ? 'Checking…' : 'Refresh status'}</span>
+                </button>
+              }
+            >
+              <p className="font-bold">Identity Verification Pending</p>
+              <p className="text-xs leading-relaxed mt-0.5 opacity-90">
+                Your QCU ID and live selfie are awaiting administrator verification.
+              </p>
+            </InlineBanner>
+          )}
+        </div>
+      )}
+
+      {/* Main 3-Column Asymmetric Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start pb-10">
+        {/* LEFT COLUMN: BUYER / ACCOUNT PROFILE */}
+        <section className="lg:col-span-1 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-white/10 p-6">
+          <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-1">
+            {adminRole ? 'Admin Profile' : sellerRole ? 'Seller Account Profile' : 'Buyer Profile'}
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-6">
+            Your verified QCU identity and campus membership details.
+          </p>
+
+          <div className="flex flex-col items-center mb-6">
+            <div className="relative mb-3">
+              <div className="w-24 h-24 rounded-full bg-slate-100 dark:bg-white/[0.06] border-2 border-slate-200 dark:border-white/15 flex items-center justify-center">
+                <span className="text-2xl font-bold text-slate-600 dark:text-amber-300">
+                  {initials(profile.fullName)}
                 </span>
               </div>
-              <span
-                className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${
-                  seller.isPaymongoVerified
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30'
-                    : 'bg-white text-slate-600 border-slate-200 dark:bg-white/[0.06] dark:text-slate-400 dark:border-white/10'
+              <div
+                className={`absolute -bottom-1 -right-1 w-8 h-8 border-2 border-white dark:border-slate-900 rounded-full flex items-center justify-center text-white ${
+                  profile.verificationStatus === 'VERIFIED'
+                    ? 'bg-green-500'
+                    : profile.verificationStatus === 'REJECTED'
+                      ? 'bg-rose-500'
+                      : 'bg-amber-500'
                 }`}
+                title={accountMeta.label}
               >
-                {seller.isPaymongoVerified ? 'GCash (PayMongo) Verified' : 'Cash on Delivery / Pickup'}
+                {profile.verificationStatus === 'VERIFIED' ? (
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                ) : profile.verificationStatus === 'REJECTED' ? (
+                  <X className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Clock className="w-4 h-4" aria-hidden="true" />
+                )}
+              </div>
+            </div>
+
+            <p className="text-base font-bold text-slate-800 dark:text-white text-center">{profile.fullName}</p>
+            <span className={`mt-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${accountMeta.pillClass}`}>
+              {accountMeta.label}
+            </span>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                Full Name
+              </span>
+              <p className="text-sm font-bold text-slate-800 dark:text-white bg-slate-50 dark:bg-white/[0.04] p-3 rounded-lg border border-slate-200 dark:border-white/10">
+                {profile.fullName}
+              </p>
+            </div>
+
+            <div>
+              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                QCU ID Number
+              </span>
+              <p className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-white/[0.04] p-3 rounded-lg border border-slate-200 dark:border-white/10">
+                {profile.qcuIdNumber}
+              </p>
+            </div>
+
+            <div>
+              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                Member Type
+              </span>
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-white/[0.04] p-3 rounded-lg border border-slate-200 dark:border-white/10">
+                {formatEnumLabel(profile.memberType)}
+              </p>
+            </div>
+
+            <div>
+              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                Account Role
+              </span>
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-white/[0.04] p-3 rounded-lg border border-slate-200 dark:border-white/10">
+                {formatEnumLabel(profile.role)}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN: SECURITY, CREDENTIALS, PASSKEYS & SELLER STATUS */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* RESUBMIT USER VERIFICATION (ONLY WHEN NOT VERIFIED) */}
+          {profile.verificationStatus !== 'VERIFIED' && (
+            <section className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-white/10 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-5 border-b border-slate-100 dark:border-white/10 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-full bg-sky-50 dark:bg-amber-400/15 flex items-center justify-center text-[#0284C7] dark:text-amber-300 shrink-0">
+                    <Upload className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-800 dark:text-white">
+                      Resubmit Identity Verification
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Upload a clearer QCU ID photo or capture a new live selfie for review.
+                    </p>
+                  </div>
+                </div>
+                <span className={`px-3 py-1 rounded-full border text-xs font-bold ${accountMeta.pillClass}`}>
+                  {accountMeta.label}
+                </span>
+              </div>
+
+              <form onSubmit={handleResubmitUserVerification} className="space-y-4">
+                {resubmitUserErr && <InlineBanner tone="error">{resubmitUserErr}</InlineBanner>}
+                {resubmitUserMsg && <InlineBanner tone="success">{resubmitUserMsg}</InlineBanner>}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <ImageDropzone
+                    id="resubmit-qcu-id"
+                    label="New QCU ID Photo"
+                    file={resubmitIdFile}
+                    disabled={resubmittingUser}
+                    onChange={setResubmitIdFile}
+                    onError={setResubmitUserErr}
+                  />
+                  <CameraCapture
+                    id="resubmit-selfie"
+                    label="New Live Selfie"
+                    capture={resubmitSelfie}
+                    disabled={resubmittingUser}
+                    onCapture={setResubmitSelfie}
+                  />
+                </div>
+
+                <div className="pt-4 flex justify-end border-t border-slate-100 dark:border-white/10">
+                  <button
+                    type="submit"
+                    disabled={resubmittingUser || (!resubmitIdFile && !resubmitSelfie)}
+                    className="px-6 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 font-bold text-xs shadow-sm inline-flex items-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {resubmittingUser && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                    <span>{resubmittingUser ? 'Resubmitting…' : 'Resubmit Identity Documents'}</span>
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {/* SECURITY & PASSWORD MANAGEMENT */}
+          <section className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-white/10 p-6">
+            <div className="flex items-center gap-2.5 mb-6 border-b border-slate-100 dark:border-white/10 pb-4">
+              <div className="w-8 h-8 rounded-full bg-sky-50 dark:bg-amber-400/15 flex items-center justify-center text-[#0284C7] dark:text-amber-300 shrink-0">
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <h2 className="text-lg font-bold text-slate-800 dark:text-white">Security &amp; Password Management</h2>
+            </div>
+
+            <form onSubmit={handleChangePassword} className="space-y-5">
+              {passErr && <InlineBanner tone="error">{passErr}</InlineBanner>}
+              {passMsg && <InlineBanner tone="success">{passMsg}</InlineBanner>}
+
+              {/* CURRENT PASSWORD */}
+              <div>
+                <div className="flex justify-between items-center mb-1">
+                  <label htmlFor="curr-password" className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    Current Password
+                  </label>
+                  <Link
+                    to="/contact-admin"
+                    className="text-[11px] font-medium text-[#0284C7] dark:text-amber-400 hover:underline"
+                  >
+                    Need password help?
+                  </Link>
+                </div>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
+                    <Lock className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <input
+                    id="curr-password"
+                    type={showCurrPass ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    disabled={savingPass}
+                    value={passwords.currentPassword}
+                    onChange={(e) => setPasswords((p) => ({ ...p, currentPassword: e.target.value }))}
+                    placeholder="Enter current password"
+                    className="w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 rounded-lg text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-[#0284C7] dark:focus:ring-amber-400 outline-none disabled:opacity-50"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showCurrPass ? 'Hide current password' : 'Show current password'}
+                    aria-pressed={showCurrPass}
+                    onClick={() => setShowCurrPass((s) => !s)}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-amber-300"
+                  >
+                    {showCurrPass ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Leave blank if your account was created with a passkey only.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* NEW PASSWORD */}
+                <div>
+                  <label htmlFor="new-password" className="text-xs font-bold text-slate-700 dark:text-slate-200 mb-1 block">
+                    New Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="new-password"
+                      type={showNewPass ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      disabled={savingPass}
+                      value={passwords.newPassword}
+                      onChange={(e) => setPasswords((p) => ({ ...p, newPassword: e.target.value }))}
+                      placeholder="Create new password"
+                      className="w-full pl-4 pr-10 py-2.5 bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 rounded-lg text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-[#0284C7] dark:focus:ring-amber-400 outline-none disabled:opacity-50"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showNewPass ? 'Hide new password' : 'Show new password'}
+                      aria-pressed={showNewPass}
+                      onClick={() => setShowNewPass((s) => !s)}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-amber-300"
+                    >
+                      {showNewPass ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* CONFIRM NEW PASSWORD */}
+                <div>
+                  <label
+                    htmlFor="confirm-new-password"
+                    className="text-xs font-bold text-slate-700 dark:text-slate-200 mb-1 block"
+                  >
+                    Confirm New Password
+                  </label>
+                  <input
+                    id="confirm-new-password"
+                    type={showNewPass ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    disabled={savingPass}
+                    value={passwords.confirmPassword}
+                    onChange={(e) => setPasswords((p) => ({ ...p, confirmPassword: e.target.value }))}
+                    placeholder="Repeat new password"
+                    className="w-full px-4 py-2.5 bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 rounded-lg text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-[#0284C7] dark:focus:ring-amber-400 outline-none disabled:opacity-50"
+                  />
+                </div>
+              </div>
+
+              {/* LIVE MATCHING STATUS */}
+              {isMatched && (
+                <p className="text-xs text-green-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Passwords match!</span>
+                </p>
+              )}
+
+              {isMismatch && (
+                <p className="text-xs text-red-500 dark:text-rose-400 font-semibold flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Passwords do not match.</span>
+                </p>
+              )}
+
+              {/* PASSWORD STRENGTH METER */}
+              <div>
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-200 mb-2 block">
+                  Password Strength
+                </span>
+                <div className="flex gap-1 h-1.5 mb-2">
+                  <div
+                    className={`flex-1 rounded-full transition-colors ${
+                      strengthScore > 0 ? 'bg-red-400' : 'bg-slate-200 dark:bg-white/10'
+                    }`}
+                  />
+                  <div
+                    className={`flex-1 rounded-full transition-colors ${
+                      strengthScore > 1 ? 'bg-amber-400' : 'bg-slate-200 dark:bg-white/10'
+                    }`}
+                  />
+                  <div
+                    className={`flex-1 rounded-full transition-colors ${
+                      strengthScore > 2 ? 'bg-green-400' : 'bg-slate-200 dark:bg-white/10'
+                    }`}
+                  />
+                  <div
+                    className={`flex-1 rounded-full transition-colors ${
+                      strengthScore > 3 ? 'bg-green-500' : 'bg-slate-200 dark:bg-white/10'
+                    }`}
+                  />
+                </div>
+                <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 mb-4">
+                  <span>Weak</span>
+                  <span>Strong</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 text-xs text-slate-600 dark:text-slate-300">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full ${
+                        passLength ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'
+                      }`}
+                    />
+                    <span>{MIN_PASSWORD_LENGTH}+ Characters</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full ${
+                        passSymbol ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'
+                      }`}
+                    />
+                    <span>Special symbol (!@#$)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full ${
+                        passNumber ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'
+                      }`}
+                    />
+                    <span>At least 1 number</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full ${
+                        passUpper ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'
+                      }`}
+                    />
+                    <span>At least 1 uppercase</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 flex justify-end border-t border-slate-100 dark:border-white/10">
+                <button
+                  type="submit"
+                  disabled={!canSavePassword}
+                  className={`px-6 py-2.5 rounded-lg font-bold text-xs shadow-sm inline-flex items-center gap-2 transition-colors ${
+                    !canSavePassword
+                      ? 'bg-slate-300 dark:bg-white/10 text-slate-600 dark:text-slate-400 cursor-not-allowed'
+                      : 'bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950 cursor-pointer'
+                  }`}
+                >
+                  {savingPass && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  <span>{savingPass ? 'Updating…' : 'Update Password'}</span>
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* CONTACT & INSTITUTIONAL CREDENTIALS */}
+          <section className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-white/10 p-6 space-y-5">
+            <h2 className="text-lg font-bold text-slate-800 dark:text-white border-b border-slate-100 dark:border-white/10 pb-3">
+              Contact &amp; Institutional Credentials
+            </h2>
+
+            {emailErr && <InlineBanner tone="error">{emailErr}</InlineBanner>}
+            {emailMsg && <InlineBanner tone="success">{emailMsg}</InlineBanner>}
+
+            {/* EMAIL ADDRESS */}
+            <div>
+              <div className="flex justify-between items-center mb-1">
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                  Email Address
+                </span>
+                <button
+                  type="button"
+                  onClick={openEmailModal}
+                  className="text-xs font-semibold text-[#0284C7] hover:text-[#0369A1] dark:text-amber-400 dark:hover:text-amber-300 transition-colors"
+                >
+                  Change
+                </button>
+              </div>
+              <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-white/[0.04] p-3 rounded-lg border border-slate-200 dark:border-white/10">
+                <Mail className="w-5 h-5 text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true" />
+                <span className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">
+                  {profile.email || 'No email registered'}
+                </span>
+                <span className={`ml-auto shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${accountMeta.pillClass}`}>
+                  {accountMeta.label}
+                </span>
+              </div>
+            </div>
+
+            {/* QCU ID NUMBER */}
+            <div>
+              <div className="flex justify-between items-center mb-1">
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                  QCU ID Number
+                </span>
+                <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500">Institutional ID</span>
+              </div>
+              <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-white/[0.04] p-3 rounded-lg border border-slate-200 dark:border-white/10">
+                <BadgeCheck className="w-5 h-5 text-slate-400 dark:text-slate-500 shrink-0" aria-hidden="true" />
+                <span className="text-sm font-medium tabular-nums text-slate-800 dark:text-slate-100">
+                  {profile.qcuIdNumber}
+                </span>
+                <span className={`ml-auto shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${accountMeta.pillClass}`}>
+                  {accountMeta.label}
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* REGISTERED DEVICES & PASSKEYS */}
+          <section className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-white/10 p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-sky-50 dark:bg-amber-400/15 flex items-center justify-center text-[#0284C7] dark:text-amber-300 shrink-0">
+                  <KeyRound className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-800 dark:text-white">
+                    Registered Devices &amp; Passkeys
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Sign in with Face ID, Touch ID, Windows Hello, or device PIN.
+                  </p>
+                </div>
+              </div>
+              <span className="px-3 py-1 rounded-full border text-xs font-bold bg-slate-50 text-slate-600 border-slate-200 dark:bg-white/[0.05] dark:text-slate-300 dark:border-white/10">
+                {devices.length} registered
               </span>
             </div>
 
-            {seller.verificationStatus === 'PENDING' && (
-              <Alert tone="info" icon="hourglass_top">
-                Your seller endorsement document is pending administrator review.
-              </Alert>
-            )}
-
-            {seller.verificationStatus === 'REJECTED' && (
-              <Alert tone="error" icon="block">
-                Your seller endorsement was rejected
-                {sellerRejectionReason ? `: "${sellerRejectionReason}"` : '.'} Upload an updated endorsement document below.
-              </Alert>
-            )}
-
-            {/* Resubmit Seller Endorsement (POST /auth/seller/resubmit) */}
-            {seller.verificationStatus !== 'VERIFIED' && (
-              <form onSubmit={(e) => handleSellerSubmit(e, true)} className="pt-3 border-t border-slate-200 dark:border-white/10 space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0369A1] dark:text-amber-300">
-                  Update / Resubmit Seller Endorsement Document
-                </h3>
-                {sellerErr && <Alert tone="error">{sellerErr}</Alert>}
-                {sellerMsg && <Alert tone="success">{sellerMsg}</Alert>}
-                <Field id="resubmit-seller-type" label="Seller Category" icon="category">
-                  <select
-                    id="resubmit-seller-type"
-                    value={sellerTypeInput}
-                    onChange={(e) => setSellerTypeInput(e.target.value)}
-                    disabled={submittingSeller}
-                    className={`${inputBase} border-slate-200 dark:border-white/10 pl-10 pr-8 bg-white dark:bg-slate-900/90`}
-                  >
-                    {Object.entries(SELLER_TYPE_LABELS).map(([val, label]) => (
-                      <option key={val} value={val} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <ImageDropzone
-                  id="resubmit-seller-doc"
-                  label="Supporting Endorsement Document"
-                  hint={SELLER_DOC_HINTS[sellerTypeInput]}
-                  allowPdf
-                  file={sellerDocFile}
-                  disabled={submittingSeller}
-                  onChange={setSellerDocFile}
-                  onError={setSellerErr}
-                />
-                <button
-                  type="submit"
-                  disabled={submittingSeller || !sellerDocFile}
-                  className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center gap-2 disabled:opacity-60"
-                >
-                  {submittingSeller && <Spinner className="text-[16px]" />}
-                  <span>{submittingSeller ? 'Uploading…' : 'Resubmit Seller Endorsement'}</span>
-                </button>
-              </form>
-            )}
-          </div>
-        ) : profile.memberType === MEMBER_TYPES.STUDENT ? (
-          /* Apply for Seller Verification (POST /auth/seller-application) */
-          <form onSubmit={(e) => handleSellerSubmit(e, false)} className="space-y-3.5">
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Want to open a store on BizzyQCU? Select your seller category and upload your required endorsement document.
-            </p>
-            {sellerErr && <Alert tone="error">{sellerErr}</Alert>}
-            {sellerMsg && <Alert tone="success">{sellerMsg}</Alert>}
-            <Field id="apply-seller-type" label="Seller Category" icon="storefront">
-              <select
-                id="apply-seller-type"
-                value={sellerTypeInput}
-                onChange={(e) => setSellerTypeInput(e.target.value)}
-                disabled={submittingSeller}
-                className={`${inputBase} border-slate-200 dark:border-white/10 pl-10 pr-8 bg-white dark:bg-slate-900/90`}
-              >
-                {Object.entries(SELLER_TYPE_LABELS).map(([val, label]) => (
-                  <option key={val} value={val} className="bg-white text-slate-900 dark:bg-slate-900 dark:text-white">
-                    {label}
-                  </option>
+            {devices.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 dark:border-white/15 dark:bg-white/[0.02] p-5 text-center">
+                <Fingerprint className="w-8 h-8 mx-auto text-[#0284C7] dark:text-amber-400" aria-hidden="true" />
+                <p className="mt-2 text-sm text-slate-800 dark:text-slate-200 font-semibold">
+                  No passkey devices registered
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Register this device below to sign in with biometrics or PIN.
+                </p>
+              </div>
+            ) : (
+              <ul className="space-y-3">
+                {devices.map((dev) => (
+                  <DeviceRow
+                    key={dev.id}
+                    device={dev}
+                    isLast={devices.length === 1}
+                    onRename={handleRenameDevice}
+                    onDelete={handleDeleteDevice}
+                  />
                 ))}
-              </select>
-            </Field>
-            <ImageDropzone
-              id="apply-seller-doc"
-              label="Supporting Endorsement Document"
-              hint={SELLER_DOC_HINTS[sellerTypeInput]}
-              allowPdf
-              file={sellerDocFile}
-              disabled={submittingSeller}
-              onChange={setSellerDocFile}
-              onError={setSellerErr}
-            />
-            <button
-              type="submit"
-              disabled={submittingSeller || !sellerDocFile}
-              className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center gap-2 disabled:opacity-60"
-            >
-              {submittingSeller && <Spinner className="text-[16px]" />}
-              <span>{submittingSeller ? 'Submitting application…' : 'Submit Seller Application'}</span>
-            </button>
-          </form>
-        ) : (
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Faculty and Staff accounts are eligible for campus shopping (<code className="text-[#0369A1] dark:text-amber-300 font-semibold dark:font-normal">BUYER</code>). Only enrolled QCU students may register as sellers.
-          </p>
-        )}
-      </AuthCard>
+              </ul>
+            )}
 
-      {/* 3. Registered Devices & Passkey Management (GET/PATCH/DELETE /auth/devices/:id) */}
-      <AuthCard fixedHeight={false}>
-        <SectionTitle icon="key" title="Registered Devices &amp; Passkeys">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{devices.length} registered</span>
-        </SectionTitle>
-
-        {notice && (
-          <Alert tone="success" className="mb-4">
-            {notice}
-          </Alert>
-        )}
-
-        {devices.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 bg-[#F8FAFC] dark:border-white/15 dark:bg-transparent p-5 text-center mb-5">
-            <Icon name="fingerprint" className="text-3xl text-[#0284C7] dark:text-slate-500" />
-            <p className="mt-1 text-sm text-slate-800 dark:text-slate-300 font-semibold">No passkey devices registered</p>
-            <p className="text-xs text-slate-500">
-              Register this device below to sign in with biometrics or PIN.
-            </p>
-          </div>
-        ) : (
-          <ul className="space-y-3 mb-5">
-            {devices.map((dev) => (
-              <DeviceRow
-                key={dev.id}
-                device={dev}
-                isLast={devices.length === 1}
-                onRename={handleRenameDevice}
-                onDelete={handleDeleteDevice}
+            <div className="pt-5 border-t border-slate-100 dark:border-white/10">
+              <PasskeySetup
+                userId={profile.id}
+                onRegistered={async () => {
+                  setNotice(null)
+                  await reloadDevices()
+                }}
               />
-            ))}
-          </ul>
-        )}
+            </div>
+          </section>
 
-        <div className="pt-5 border-t border-slate-200 dark:border-white/10">
-          <PasskeySetup
-            userId={profile.id}
-            onRegistered={async () => {
-              setNotice(null)
-              await reloadDevices()
-            }}
-          />
+          {/* CAMPUS SELLER STATUS / APPLICATION */}
+          <section className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-white/10 p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-sky-50 dark:bg-amber-400/15 flex items-center justify-center text-[#0284C7] dark:text-amber-300 shrink-0">
+                  <Store className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-800 dark:text-white">Campus Seller Status</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Apply to open a campus store or track your seller endorsement status.
+                  </p>
+                </div>
+              </div>
+              <span className={`px-3 py-1 rounded-full border text-xs font-bold ${sellerBadge.cls}`}>
+                {sellerBadge.label}
+              </span>
+            </div>
+
+            {seller ? (
+              <div className="space-y-4">
+                <div className="rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400">Seller Category: </span>
+                    <span className="text-slate-800 dark:text-white font-semibold">
+                      {SELLER_TYPE_LABELS[seller.sellerType] || seller.sellerType}
+                    </span>
+                  </div>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${
+                      seller.isPaymongoVerified
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/30'
+                        : 'bg-white text-slate-600 border-slate-200 dark:bg-white/[0.06] dark:text-slate-300 dark:border-white/10'
+                    }`}
+                  >
+                    {seller.isPaymongoVerified ? 'GCash (PayMongo) Verified' : 'Cash on Delivery / Pickup'}
+                  </span>
+                </div>
+
+                {seller.verificationStatus === 'PENDING' && (
+                  <InlineBanner tone="warning">
+                    Your seller endorsement document is pending administrator review.
+                  </InlineBanner>
+                )}
+
+                {seller.verificationStatus === 'REJECTED' && (
+                  <InlineBanner tone="error">
+                    Your seller endorsement was rejected
+                    {sellerRejectionReason ? `: "${sellerRejectionReason}"` : '.'} Upload an updated endorsement
+                    document below.
+                  </InlineBanner>
+                )}
+
+                {seller.verificationStatus !== 'VERIFIED' && (
+                  <SellerEndorsementForm
+                    isResubmit
+                    sellerType={sellerTypeInput}
+                    onSellerTypeChange={setSellerTypeInput}
+                    docFile={sellerDocFile}
+                    onDocChange={setSellerDocFile}
+                    submitting={submittingSeller}
+                    error={sellerErr}
+                    message={sellerMsg}
+                    onError={setSellerErr}
+                    onSubmit={handleSellerSubmit}
+                  />
+                )}
+              </div>
+            ) : profile.memberType === MEMBER_TYPES.STUDENT ? (
+              <SellerEndorsementForm
+                isResubmit={false}
+                sellerType={sellerTypeInput}
+                onSellerTypeChange={setSellerTypeInput}
+                docFile={sellerDocFile}
+                onDocChange={setSellerDocFile}
+                submitting={submittingSeller}
+                error={sellerErr}
+                message={sellerMsg}
+                onError={setSellerErr}
+                onSubmit={handleSellerSubmit}
+              />
+            ) : (
+              <div className="rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 p-4 text-sm text-slate-600 dark:text-slate-300">
+                Faculty and Staff accounts are eligible for campus shopping (
+                <code className="text-[#0369A1] dark:text-amber-300 font-semibold">BUYER</code>). Only enrolled QCU
+                students may register as sellers.
+              </div>
+            )}
+          </section>
         </div>
-      </AuthCard>
+      </div>
 
-      {/* 4. Email & Password Settings (PATCH /auth/email & PATCH /auth/password) */}
-      <AuthCard fixedHeight={false}>
-        <SectionTitle icon="lock_reset" title="Email &amp; Password" />
+      {/* MODAL FOR EMAIL UPDATE */}
+      {emailModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !savingEmail) closeEmailModal()
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="change-email-modal-title"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+          >
+            <div className="p-6">
+              <h3 id="change-email-modal-title" className="text-xl font-bold text-slate-900 dark:text-white mb-2">
+                Change Email Address
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">
+                Login verification codes will be sent to your updated email address.
+              </p>
 
-        <div className="space-y-6">
-          <form onSubmit={handleUpdateEmail} className="space-y-3">
-            {emailErr && <Alert tone="error">{emailErr}</Alert>}
-            {emailMsg && <Alert tone="success">{emailMsg}</Alert>}
-            <div className="flex flex-col sm:flex-row gap-2 sm:items-end">
-              <div className="flex-1">
-                <Field id="account-email" label="Registered Email (for Login OTP)" icon="mail">
+              <form onSubmit={handleConfirmEmailModal}>
+                <div className="mb-6">
+                  <label
+                    htmlFor="modal-email-input"
+                    className="block text-xs font-bold text-slate-900 dark:text-slate-200 mb-2"
+                  >
+                    New Email Address
+                  </label>
                   <input
-                    id="account-email"
+                    id="modal-email-input"
                     type="email"
                     required
+                    autoFocus
                     disabled={savingEmail}
-                    value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
-                    className={`${inputBase} ${fieldBorder(emailErr)} pl-10 pr-3.5`}
+                    value={emailDraft}
+                    onChange={(e) => {
+                      setEmailDraft(e.target.value)
+                      setEmailModalError('')
+                    }}
+                    placeholder="Enter new email address"
+                    className={`w-full px-4 py-2.5 bg-slate-50 dark:bg-white/[0.04] border rounded-lg text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 outline-none ${
+                      emailModalError
+                        ? 'border-red-400 focus:ring-red-400'
+                        : 'border-slate-300 dark:border-white/15 focus:ring-[#0284C7] dark:focus:ring-amber-400'
+                    }`}
                   />
-                </Field>
-              </div>
-              <button
-                type="submit"
-                disabled={savingEmail || newEmail.trim() === profile.email}
-                className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-50 transition-all whitespace-nowrap"
-              >
-                {savingEmail && <Spinner className="text-[16px]" />}
-                <span>Update Email</span>
-              </button>
-            </div>
-          </form>
+                  {emailModalError && (
+                    <p
+                      role="alert"
+                      className="text-xs text-red-500 dark:text-rose-400 font-semibold mt-2 flex items-center gap-1.5"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{emailModalError}</span>
+                    </p>
+                  )}
+                </div>
 
-          <form onSubmit={handleChangePassword} className="pt-5 border-t border-slate-200 dark:border-white/10 space-y-3.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Change Password</h3>
-            {passErr && <Alert tone="error">{passErr}</Alert>}
-            {passMsg && <Alert tone="success">{passMsg}</Alert>}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Field
-                id="curr-password"
-                label="Current Password"
-                icon="lock"
-                required={false}
-                rightSlot={<PasswordToggle visible={showCurrPass} onToggle={() => setShowCurrPass((s) => !s)} />}
-              >
-                <input
-                  id="curr-password"
-                  type={showCurrPass ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  disabled={savingPass}
-                  value={passwords.currentPassword}
-                  onChange={(e) => setPasswords((p) => ({ ...p, currentPassword: e.target.value }))}
-                  placeholder="Current password"
-                  className={`${inputBase} border-slate-200 dark:border-white/10 pl-10 pr-9`}
-                />
-              </Field>
-              <Field
-                id="new-password"
-                label="New Password"
-                icon="key"
-                rightSlot={<PasswordToggle visible={showNewPass} onToggle={() => setShowNewPass((s) => !s)} />}
-              >
-                <input
-                  id="new-password"
-                  type={showNewPass ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  disabled={savingPass}
-                  value={passwords.newPassword}
-                  onChange={(e) => setPasswords((p) => ({ ...p, newPassword: e.target.value }))}
-                  placeholder="Min 8 chars"
-                  className={`${inputBase} border-slate-200 dark:border-white/10 pl-10 pr-9`}
-                />
-              </Field>
-              <Field id="confirm-new-password" label="Confirm Password" icon="key">
-                <input
-                  id="confirm-new-password"
-                  type={showNewPass ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  disabled={savingPass}
-                  value={passwords.confirmPassword}
-                  onChange={(e) => setPasswords((p) => ({ ...p, confirmPassword: e.target.value }))}
-                  placeholder="Repeat password"
-                  className={`${inputBase} border-slate-200 dark:border-white/10 pl-10 pr-3.5`}
-                />
-              </Field>
+                <div className="flex gap-3 justify-end pt-3 border-t border-slate-100 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={closeEmailModal}
+                    disabled={savingEmail}
+                    className="px-5 py-2.5 rounded-lg text-slate-600 dark:text-slate-300 font-semibold text-xs hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEmail || !!emailModalError}
+                    className={`px-5 py-2.5 rounded-lg font-semibold text-xs transition-colors ${
+                      savingEmail || !!emailModalError
+                        ? 'bg-slate-300 dark:bg-white/10 text-slate-600 dark:text-slate-400 cursor-not-allowed'
+                        : 'bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-slate-950'
+                    }`}
+                  >
+                    {savingEmail ? 'Saving…' : 'Confirm'}
+                  </button>
+                </div>
+              </form>
             </div>
-            <button
-              type="submit"
-              disabled={savingPass || !passwords.newPassword}
-              className="px-4 py-2.5 rounded-xl font-bold text-sm text-white dark:text-slate-950 bg-[#0284C7] hover:bg-[#0369A1] dark:bg-amber-400 dark:hover:bg-amber-300 shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-50 transition-all"
-            >
-              {savingPass && <Spinner className="text-[16px]" />}
-              <span>Save New Password</span>
-            </button>
-          </form>
+          </div>
         </div>
-      </AuthCard>
-
-      <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-        <Link to={returnDestination} className="text-[#0369A1] hover:text-[#0284C7] dark:text-amber-300 dark:hover:text-amber-200 font-semibold hover:underline">
-          {returnLabel}
-        </Link>
-      </p>
-    </main>
+      )}
+    </div>
   )
 }
