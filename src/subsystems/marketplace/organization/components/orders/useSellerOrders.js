@@ -292,10 +292,7 @@ export function useSellerOrders() {
       : rawOrders;
 
     for (const o of source) {
-      if (
-        o.orderStatus === "PENDING_PAYMENT" ||
-        o.orderStatus === "PENDING_CONFIRMATION"
-      ) {
+      if (o.orderStatus === "PENDING_CONFIRMATION") {
         newOrders += 1;
       } else if (
         o.orderStatus === "PREPARING" ||
