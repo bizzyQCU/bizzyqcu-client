@@ -94,7 +94,7 @@ export default function AuditLogTab() {
           page,
           limit: 15,
           subsystem: subsystemFilter || undefined,
-          action: debouncedAction || undefined,
+          search: debouncedAction || undefined,
           from: auditDateRange.from || undefined,
           to: auditDateRange.to || undefined,
           sort: auditSort || undefined,

@@ -11,6 +11,8 @@ const PUBLIC_PATHS = [
   '/',
   '/login',
   '/signup',
+  '/marketplace',
+  '/stores',
   '/seller-login-form',
   '/seller-login',
   '/seller-auth',
@@ -20,6 +22,12 @@ const PUBLIC_PATHS = [
   '/seller-signup/individual',
   '/seller-signup/organization',
 ];
+
+function isPublicPath(pathname) {
+  if (!pathname) return false;
+  if (PUBLIC_PATHS.includes(pathname)) return true;
+  return pathname.startsWith('/marketplace/') || pathname.startsWith('/stores/');
+}
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -113,7 +121,7 @@ apiClient.interceptors.response.use(
         // Safe fallback in test or non-browser environments
       }
 
-      if (hadToken && typeof window !== 'undefined' && !PUBLIC_PATHS.includes(window.location.pathname)) {
+      if (hadToken && typeof window !== 'undefined' && !isPublicPath(window.location.pathname)) {
         window.location.href = '/login';
       }
     }

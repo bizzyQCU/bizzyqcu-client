@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import ConfirmDialog from "../../components/Dialogs/ConfirmDialog.jsx";
 import OrderReasonDialog, { BUYER_CANCEL_REASONS } from "../../components/Dialogs/OrderReasonDialog.jsx";
 import { useToast } from "../../../../components/toast";
-import { cancelOrder } from "../../api.js";
+import { cancelOrder, updateOrderStatus } from "../../api.js";
 import { getErrorMessage } from "../../../../lib/api-client.js";
-import { canCancel, canReportIssue, getCancelRestrictionReason, hasPerishableItems } from "../../../../lib/orderRules.js";
+import { canCancel, canConfirmReceived, canReportIssue, getCancelRestrictionReason, hasPerishableItems } from "../../../../lib/orderRules.js";
 import { emitLiveSync } from "../../../../lib/liveSync.js";
 
 export const toneClass = {
@@ -27,14 +28,16 @@ function getPaymentToneClass(paymentStatusRaw) {
 export default function OrderCard({ order, rated, onRate, onUpdated }) {
   const toast = useToast();
   const [locallyCancelled, setLocallyCancelled] = useState(false);
+  const [locallyCompleted, setLocallyCompleted] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const status = locallyCancelled ? "Cancelled" : order.status;
-  const rawStatus = locallyCancelled ? "CANCELLED" : order.rawStatus;
-  const canBuyerCancel = !locallyCancelled && canCancel(order);
+  const status = locallyCancelled ? "Cancelled" : locallyCompleted ? "Completed" : order.status;
+  const rawStatus = locallyCancelled ? "CANCELLED" : locallyCompleted ? "COMPLETED" : order.rawStatus;
+  const canBuyerCancel = !locallyCancelled && !locallyCompleted && canCancel(order);
+  const canBuyerConfirmReceived = !locallyCancelled && !locallyCompleted && canConfirmReceived(order);
   const isPerishableOrder = hasPerishableItems(order);
-  const cancelRestrictionReason = !locallyCancelled ? getCancelRestrictionReason(order) : null;
+  const cancelRestrictionReason = !locallyCancelled && !locallyCompleted ? getCancelRestrictionReason(order) : null;
   const shortcut = "rounded-full border px-3 py-1 text-xs font-semibold transition";
   const paymentMethodShort =
     order.paymentMethod === "GCASH_PAYMONGO" ? "GCash" : "Cash";
@@ -70,8 +73,35 @@ export default function OrderCard({ order, rated, onRate, onUpdated }) {
     }
   }
 
+  async function handleConfirmReceived() {
+    setConfirmAction(null);
+    setBusy(true);
+    try {
+      await updateOrderStatus(order.id, "COMPLETED");
+      setLocallyCompleted(true);
+      emitLiveSync("orders", { orderId: order.id, action: "completed" });
+      window.dispatchEvent(new Event("bizzyqcu:notifs-updated"));
+      toast.success(`Order #${order.orderNumber} marked as received!`);
+      onUpdated?.();
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Unable to confirm order receipt."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
+      <ConfirmDialog
+        open={confirmAction === "receive"}
+        title={`Confirm receipt for #${order.orderNumber}?`}
+        message="Only confirm once you have physically received your items. This marks the order as Completed."
+        confirmLabel="Order Received"
+        tone="primary"
+        loading={busy}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={handleConfirmReceived}
+      />
       <OrderReasonDialog
         open={confirmAction === "cancel"}
         title={`Cancel order #${order.orderNumber}?`}
@@ -130,6 +160,16 @@ export default function OrderCard({ order, rated, onRate, onUpdated }) {
           >
             View details
           </Link>
+          {canBuyerConfirmReceived && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmAction("receive")}
+              className={`${shortcut} border-emerald-500 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50`}
+            >
+              Order Received
+            </button>
+          )}
           {canBuyerCancel && (
             <button
               type="button"
@@ -151,11 +191,10 @@ export default function OrderCard({ order, rated, onRate, onUpdated }) {
           {rawStatus === "COMPLETED" && (
             <button
               type="button"
-              disabled={rated}
               onClick={() => onRate(order)}
-              className={`${shortcut} border-amber-300 dark:border-amber-600/60 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/10 disabled:opacity-40`}
+              className={`${shortcut} border-amber-300 dark:border-amber-600/60 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-500/10`}
             >
-              {rated ? "Rated" : "★ Rate seller"}
+              {rated ? "★ Edit rating" : "★ Rate products"}
             </button>
           )}
         </div>

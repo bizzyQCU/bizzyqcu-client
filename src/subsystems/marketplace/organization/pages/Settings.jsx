@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
+import { Eye, EyeOff, LogOut } from 'lucide-react';
 import {
   getModalStackIndex,
   isTopModal,
@@ -26,6 +26,9 @@ export default function Settings() {
   const toast = useToast();
   const [confirmPasswordUpdate, setConfirmPasswordUpdate] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [paymongoStatus, setPaymongoStatus] = useState(null);
   const [paymongoLoading, setPaymongoLoading] = useState(true);
   const [paymongoSubmitting, setPaymongoSubmitting] = useState(false);
@@ -494,13 +497,23 @@ export default function Settings() {
                           </svg>
                         </div>
                         <input
-                          type="password"
+                          type={showCurrentPassword ? 'text' : 'password'}
+                          autoComplete="current-password"
                           value={currentPassword}
                           onChange={(e) => setCurrentPassword(e.target.value)}
                           disabled={timeLefts.password > 0 || isVerifying}
                           placeholder="Enter current password"
-                          className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
+                          className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
                         />
+                        <button
+                          type="button"
+                          onClick={() => setShowCurrentPassword((prev) => !prev)}
+                          aria-pressed={showCurrentPassword}
+                          aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
+                          className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none focus-visible:text-blue-600"
+                        >
+                          {showCurrentPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                        </button>
                       </div>
                     </div>
 
@@ -508,27 +521,51 @@ export default function Settings() {
                       {/* NEW PASSWORD */}
                       <div>
                         <label className="text-xs font-bold text-slate-700 mb-1 block">New Password</label>
-                        <input
-                          type="password"
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          disabled={timeLefts.password > 0 || isVerifying}
-                          placeholder="Create new password"
-                          className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
-                        />
+                        <div className="relative">
+                          <input
+                            type={showNewPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            disabled={timeLefts.password > 0 || isVerifying}
+                            placeholder="Create new password"
+                            className="w-full pl-4 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNewPassword((prev) => !prev)}
+                            aria-pressed={showNewPassword}
+                            aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                            className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none focus-visible:text-blue-600"
+                          >
+                            {showNewPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                          </button>
+                        </div>
                       </div>
 
                       {/* CONFIRM NEW PASSWORD */}
                       <div>
                         <label className="text-xs font-bold text-slate-700 mb-1 block">Confirm New Password</label>
-                        <input
-                          type="password"
-                          value={confirmPassword}
-                          onChange={(e) => setConfirmPassword(e.target.value)}
-                          disabled={timeLefts.password > 0 || isVerifying}
-                          placeholder="Repeat new password"
-                          className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
-                        />
+                        <div className="relative">
+                          <input
+                            type={showConfirmPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            disabled={timeLefts.password > 0 || isVerifying}
+                            placeholder="Repeat new password"
+                            className="w-full pl-4 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmPassword((prev) => !prev)}
+                            aria-pressed={showConfirmPassword}
+                            aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                            className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none focus-visible:text-blue-600"
+                          >
+                            {showConfirmPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                          </button>
+                        </div>
                       </div>
                     </div>
 
@@ -871,7 +908,7 @@ export default function Settings() {
                 {activeModal === 'location' || activeModal === 'bio'
                   ? 'Modifying your store info will set your store profile to Pending until verified by an administrator.'
                   : activeModal === 'email' || activeModal === 'contact'
-                    ? 'Modifying this credential starts a 7-day cooldown and requires administrator re-verification.'
+                    ? 'Modifying this credential starts a 7-day cooldown before you can change it again.'
                     : 'Modifying your store name starts a 7-day cooldown and submits your store profile for administrator verification.'}
               </p>
 

@@ -132,9 +132,11 @@ describe('Order Integration Rules & Constants', () => {
       assert.strictEqual(getCancelRestrictionReason(nonPerishableOrder), null);
     });
 
-    it('never allows buyer-side direct completion', () => {
-      assert.strictEqual(canConfirmReceived({ orderStatus: 'READY_FOR_PICKUP' }), false);
-      assert.strictEqual(canConfirmReceived({ orderStatus: 'OUT_FOR_DELIVERY' }), false);
+    it('allows buyer receipt confirmation only when ready for pickup or out for delivery', () => {
+      assert.strictEqual(canConfirmReceived({ orderStatus: 'READY_FOR_PICKUP' }), true);
+      assert.strictEqual(canConfirmReceived({ orderStatus: 'OUT_FOR_DELIVERY' }), true);
+      assert.strictEqual(canConfirmReceived({ orderStatus: 'PREPARING' }), false);
+      assert.strictEqual(canConfirmReceived({ orderStatus: 'COMPLETED' }), false);
     });
 
     it('allows issue/refund reporting only for completed or paid orders', () => {
@@ -182,7 +184,7 @@ describe('Order Integration Rules & Constants', () => {
       );
       assert.strictEqual(
         byId('topay').match({ rawStatus: 'FAILED', paymentStatusRaw: 'FAILED' }),
-        true
+        false
       );
       assert.strictEqual(
         byId('topay').match({ rawStatus: 'PENDING_CONFIRMATION', paymentStatusRaw: 'PAID' }),
@@ -199,6 +201,7 @@ describe('Order Integration Rules & Constants', () => {
       assert.strictEqual(byId('cancelled').match({ rawStatus: 'CANCELLED' }), true);
       assert.strictEqual(byId('cancelled').match({ rawStatus: 'REJECTED' }), true);
       assert.strictEqual(byId('cancelled').match({ rawStatus: 'EXPIRED' }), true);
+      assert.strictEqual(byId('cancelled').match({ rawStatus: 'FAILED' }), true);
       assert.strictEqual(byId('return').match({ paymentStatusRaw: 'REFUNDED' }), true);
       assert.strictEqual(byId('return').match({ paymentStatusRaw: 'PARTIALLY_REFUNDED' }), true);
       assert.strictEqual(byId('return').match({ hasRefundRequest: true }), true);

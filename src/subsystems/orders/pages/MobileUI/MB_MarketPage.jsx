@@ -138,7 +138,7 @@ export default function MB_MarketPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isAdmin } = useAuth();
   const { add } = useCart();
 
   const {
@@ -599,6 +599,13 @@ export default function MB_MarketPage() {
                   <h2 className="line-clamp-1 text-xs font-bold text-slate-900 dark:text-slate-100">
                     {p.name}
                   </h2>
+                  {p.reviewCount > 0 && (
+                    <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                      <Icon name="star" fill className="h-3 w-3 text-[#FFD444]" />
+                      <span>{Number(p.averageRating || 0).toFixed(1)}</span>
+                      <span className="font-normal text-slate-400">({p.reviewCount})</span>
+                    </div>
+                  )}
                   {storeId ? (
                     <Link
                       to={`/stores/${storeId}`}
@@ -615,32 +622,38 @@ export default function MB_MarketPage() {
                     <div className="text-sm font-extrabold tabular-nums text-slate-900 dark:text-amber-300">
                       ₱{Number(p.price || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </div>
-                    <div className="mt-2 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={addingId === p.id || isClosed || stockQty <= 0}
-                        aria-label={`Add ${p.name} to cart`}
-                        title="Add to Cart"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleAddToCart(p, e);
-                        }}
-                        className="flex h-8 w-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 text-[#0369A1] dark:text-sky-300 transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Icon name="cart" className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={addingId === p.id || isClosed || stockQty <= 0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleProductCheckout(p, 1);
-                        }}
-                        className="h-8 flex-1 rounded-full bg-[#0284C7] dark:bg-amber-400 px-2 text-[11px] font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        Buy Now
-                      </button>
-                    </div>
+                    {isAdmin ? (
+                      <p className="mt-2 rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-2 py-1 text-center text-[10px] font-semibold text-amber-800 dark:text-amber-200">
+                        Admin view only
+                      </p>
+                    ) : (
+                      <div className="mt-2 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={addingId === p.id || isClosed || stockQty <= 0}
+                          aria-label={`Add ${p.name} to cart`}
+                          title="Add to Cart"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAddToCart(p, e);
+                          }}
+                          className="flex h-8 w-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 text-[#0369A1] dark:text-sky-300 transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Icon name="cart" className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={addingId === p.id || isClosed || stockQty <= 0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleProductCheckout(p, 1);
+                          }}
+                          className="h-8 flex-1 rounded-full bg-[#0284C7] dark:bg-amber-400 px-2 text-[11px] font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Buy Now
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </article>

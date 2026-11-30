@@ -198,7 +198,7 @@ export default function Navbar({ sticky = false, scrollContainerRef = null }) {
 
           <ThemeToggleButton />
 
-          {!isMinimalNav && isAuthenticated && !isSeller && (
+          {!isMinimalNav && isAuthenticated && !isSeller && !isAdmin && (
             <button
               type="button"
               aria-label={`Cart (${count} items)`}

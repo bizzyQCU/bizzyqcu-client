@@ -46,8 +46,9 @@ export function canCancel(order) {
   );
 }
 
-export function canConfirmReceived() {
-  return false;
+export function canConfirmReceived(order) {
+  const rawStatus = getRawStatus(order);
+  return rawStatus === "READY_FOR_PICKUP" || rawStatus === "OUT_FOR_DELIVERY";
 }
 
 export function canReportIssue(order) {

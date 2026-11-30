@@ -6,7 +6,6 @@ import { SkeletonOrderList } from "../../../../components/Skeleton.jsx";
 import EmptyState from "../../../../components/EmptyState.jsx";
 import Pagination from "../../../../components/Pagination.jsx";
 import { useToast } from "../../../../components/toast";
-import { useRatings } from "../../../../lib/RatingContext.jsx";
 import OrderCard from "../OrderPage/OrderCard.jsx";
 import { categories } from "../OrderPage/orderCategories.js";
 import { getMyOrders } from "../../api.js";
@@ -18,7 +17,6 @@ import { useFilterParams } from "../../../../hooks/useFilterParams.js";
 import { filterAndSortOrders } from "../../../../lib/filterUtils.js";
 import { ActiveFilterChips, DateRangeSelect, FilterBar, FilterMenu } from "../../../../components/filters";
 
-const RATED_STORAGE_KEY = "bizzyqcu_rated_orders_v1";
 const PAGE_SIZE = 6;
 
 const ORDER_SORT_OPTIONS = [
@@ -84,6 +82,9 @@ function mapOrders(list) {
       paymentMethod: order.paymentMethod,
       refundedAmount: Number(order.payment?.refundedAmount || 0),
       hasRefundRequest: Array.isArray(order.refundRequests) && order.refundRequests.length > 0,
+      items: rawItems,
+      reviews: Array.isArray(order.reviews) ? order.reviews : [],
+      rated: Array.isArray(order.reviews) && order.reviews.length > 0,
       itemsSummary,
       itemNames: itemNames.join(" "),
       hasPerishableItems: hasPerishableItems(order),
@@ -97,7 +98,6 @@ function mapOrders(list) {
 }
 
 export default function MB_OrdersPage() {
-  const { addRating } = useRatings();
   const toast = useToast();
   const {
     values,
@@ -112,14 +112,6 @@ export default function MB_OrdersPage() {
   });
 
   const [ratingFor, setRatingFor] = useState(null);
-  const [rated, setRated] = useState(() => {
-    try {
-      const raw = localStorage.getItem(RATED_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  });
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -390,7 +382,7 @@ export default function MB_OrdersPage() {
               <OrderCard
                 key={o.id}
                 order={o}
-                rated={!!rated[o.id]}
+                rated={o.rated}
                 onRate={setRatingFor}
                 onUpdated={() => loadOrders({ silent: true })}
               />
@@ -408,6 +400,7 @@ export default function MB_OrdersPage() {
 
       {ratingFor && (
         <RatingModal
+          order={ratingFor}
           seller={ratingFor.seller}
           initials={ratingFor.seller
             .split(" ")
@@ -417,17 +410,10 @@ export default function MB_OrdersPage() {
             .slice(0, 2)}
           orderRef={`#${ratingFor.orderNumber}`}
           onClose={() => setRatingFor(null)}
-          onSubmit={({ rating, comment }) => {
-            addRating(ratingFor.seller, rating, comment);
-            const next = { ...rated, [ratingFor.id]: true };
-            setRated(next);
-            try {
-              localStorage.setItem(RATED_STORAGE_KEY, JSON.stringify(next));
-            } catch {
-              // ignore
-            }
-            toast.success(`Rated ${ratingFor.seller}!`);
+          onSubmitted={async () => {
+            toast.success("Product ratings saved!");
             setRatingFor(null);
+            await loadOrders({ silent: true, background: true });
           }}
         />
       )}

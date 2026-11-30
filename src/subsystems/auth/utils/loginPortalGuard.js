@@ -116,6 +116,10 @@ export function validateLoginPortal(user, expectedPortal) {
   }
 
   if (SELLER_PORTAL_META[expectedPortal]) {
+    if (kind === 'ADMIN') {
+      return { allowed: true, message: null, accountKind: kind, sellerType };
+    }
+
     if (kind === 'SELLER' && sellerType === expectedPortal) {
       return { allowed: true, message: null, accountKind: kind, sellerType };
     }
@@ -124,15 +128,6 @@ export function validateLoginPortal(user, expectedPortal) {
       return {
         allowed: false,
         message: 'This account is registered as a Buyer. Please sign in through the Buyer sign-in card.',
-        accountKind: kind,
-        sellerType,
-      };
-    }
-
-    if (kind === 'ADMIN') {
-      return {
-        allowed: false,
-        message: 'This account is registered as an Admin. Please sign in through the Buyer / Admin sign-in card.',
         accountKind: kind,
         sellerType,
       };
@@ -163,22 +158,12 @@ export function hasDefinitivePortalMismatch(partialUser, expectedPortal) {
   const { kind, sellerType } = resolveUserAccountType(partialUser);
 
   if (expectedPortal === LOGIN_PORTALS.BUYER) {
-    // Dual-role: SELLER accounts can also sign in through the buyer portal.
-    // Only block ADMIN from the buyer portal.
-    if (kind === 'ADMIN') {
-      return {
-        mismatch: true,
-        message: validateLoginPortal(partialUser, expectedPortal).message,
-      };
-    }
+    // Dual-role: SELLER accounts and ADMIN accounts can sign in through the buyer/admin portal.
     return { mismatch: false, message: null };
   }
 
   if (kind === 'ADMIN') {
-    return {
-      mismatch: true,
-      message: validateLoginPortal(partialUser, expectedPortal).message,
-    };
+    return { mismatch: false, message: null };
   }
 
   if (

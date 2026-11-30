@@ -176,7 +176,7 @@ function MarketDesktop() {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isAdmin } = useAuth();
   const { add } = useCart();
 
   const {
@@ -646,6 +646,13 @@ function MarketDesktop() {
                         <h2 className="line-clamp-1 text-sm font-bold text-slate-900 dark:text-slate-100" title={p.name}>
                           {p.name}
                         </h2>
+                        {p.reviewCount > 0 && (
+                          <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                            <Icon name="star" fill className="h-3.5 w-3.5 text-[#FFD444]" />
+                            <span>{Number(p.averageRating || 0).toFixed(1)}</span>
+                            <span className="font-normal text-slate-400 dark:text-slate-500">({p.reviewCount})</span>
+                          </div>
+                        )}
                         <p className="mt-1 line-clamp-2 min-h-[2rem] text-xs text-slate-500 dark:text-slate-400">
                           {p.description || "Verified campus marketplace item."}
                         </p>
@@ -678,31 +685,37 @@ function MarketDesktop() {
                             <div className="text-base font-extrabold tabular-nums text-slate-900 dark:text-amber-300">
                               ₱{Number(p.price || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </div>
-                            <div className="mt-2.5 grid grid-cols-2 gap-2">
-                              <button
-                                type="button"
-                                disabled={isBusy || isStoreClosed || stockQty <= 0}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleAddToCart(p, e);
-                                }}
-                                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-[11px] xl:text-xs font-bold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                <Icon name="cart" className="hidden xl:inline-block h-3.5 w-3.5 shrink-0" />
-                                <span>{isBusy ? "Adding…" : "Add to Cart"}</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy || isStoreClosed || stockQty <= 0}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleProductCheckout(p, 1);
-                                }}
-                                className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-2.5 py-2 text-[11px] xl:text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                Buy Now
-                              </button>
-                            </div>
+                            {isAdmin ? (
+                              <p className="mt-2 rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-1.5 text-center text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                                Admin view only
+                              </p>
+                            ) : (
+                              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                                <button
+                                  type="button"
+                                  disabled={isBusy || isStoreClosed || stockQty <= 0}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleAddToCart(p, e);
+                                  }}
+                                  className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-[#8ACFF8] dark:border-sky-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-[11px] xl:text-xs font-bold text-[#0369A1] dark:text-sky-300 transition hover:bg-sky-50 dark:hover:bg-sky-950/40 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  <Icon name="cart" className="hidden xl:inline-block h-3.5 w-3.5 shrink-0" />
+                                  <span>{isBusy ? "Adding…" : "Add to Cart"}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy || isStoreClosed || stockQty <= 0}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleProductCheckout(p, 1);
+                                  }}
+                                  className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-[#0369A1] hover:bg-[#075985] dark:bg-amber-400 dark:hover:bg-amber-300 px-2.5 py-2 text-[11px] xl:text-xs font-bold text-white dark:text-slate-950 shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                  Buy Now
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>

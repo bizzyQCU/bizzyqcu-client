@@ -188,19 +188,19 @@ export default function AppRoutes() {
           <Route path="/marketplace/support" element={<ContactAdmin embedded />} />
           <Route path="/stores" element={<StoresPage />} />
           <Route path="/stores/:id" element={<StorePage />} />
-          <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
-          <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
-          <Route path="/cart" element={<RequireAuth><CartPage /></RequireAuth>} />
-          <Route path="/checkout" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
-          <Route path="/checkout/success" element={<RequireAuth><CheckoutSuccessPage /></RequireAuth>} />
-          <Route path="/checkout/cancel" element={<RequireAuth><CheckoutCancelPage /></RequireAuth>} />
-          <Route path="/payment" element={<RequireAuth><PaymentPage /></RequireAuth>} />
-          <Route path="/payment/pending" element={<RequireAuth><PaymentPendingPage /></RequireAuth>} />
-          <Route path="/payment/confirmed" element={<RequireAuth><PaymentConfirmedPage /></RequireAuth>} />
-          <Route path="/payment/failed" element={<RequireAuth><PaymentFailedPage /></RequireAuth>} />
-          <Route path="/orders" element={<RequireAuth><OrdersPage /></RequireAuth>} />
-          <Route path="/orders/:id" element={<RequireAuth><OrderDetailPage /></RequireAuth>} />
-          <Route path="/messages" element={<RequireAuth><MessagesPage /></RequireAuth>} />
+          <Route path="/notifications" element={<RequireAuth disallowAdmin><NotificationsPage /></RequireAuth>} />
+          <Route path="/profile" element={<RequireAuth disallowAdmin><ProfilePage /></RequireAuth>} />
+          <Route path="/cart" element={<RequireAuth disallowAdmin><CartPage /></RequireAuth>} />
+          <Route path="/checkout" element={<RequireAuth disallowAdmin><CheckoutPage /></RequireAuth>} />
+          <Route path="/checkout/success" element={<RequireAuth disallowAdmin><CheckoutSuccessPage /></RequireAuth>} />
+          <Route path="/checkout/cancel" element={<RequireAuth disallowAdmin><CheckoutCancelPage /></RequireAuth>} />
+          <Route path="/payment" element={<RequireAuth disallowAdmin><PaymentPage /></RequireAuth>} />
+          <Route path="/payment/pending" element={<RequireAuth disallowAdmin><PaymentPendingPage /></RequireAuth>} />
+          <Route path="/payment/confirmed" element={<RequireAuth disallowAdmin><PaymentConfirmedPage /></RequireAuth>} />
+          <Route path="/payment/failed" element={<RequireAuth disallowAdmin><PaymentFailedPage /></RequireAuth>} />
+          <Route path="/orders" element={<RequireAuth disallowAdmin><OrdersPage /></RequireAuth>} />
+          <Route path="/orders/:id" element={<RequireAuth disallowAdmin><OrderDetailPage /></RequireAuth>} />
+          <Route path="/messages" element={<RequireAuth disallowAdmin><MessagesPage /></RequireAuth>} />
         </Route>
 
         {/* Redirect legacy /dashboard route to buyer Marketplace */}

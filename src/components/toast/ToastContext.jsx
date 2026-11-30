@@ -1,5 +1,8 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { ToastContainer } from './ToastContainer';
+import { getToastDedupeKey } from './toastDedupe';
+
+export { getToastDedupeKey };
 
 export const ToastContext = createContext(null);
 export const ToastStateContext = createContext([]);
@@ -59,33 +62,60 @@ export function ToastProvider({ children, maxToasts = 3 }) {
 
   const showToast = useCallback((type, message, options = {}) => {
     const opts = typeof options === 'object' && options !== null ? options : {};
-    const id = opts.id || `toast-${Date.now()}-${idCounter.current++}`;
+    const normalizedType = type || 'info';
     const duration = opts.persistent
       ? 0
-      : (opts.duration !== undefined ? opts.duration : getDefaultDuration(type));
-
-    const newToast = {
-      id,
-      type: type || 'info',
-      message,
-      title: opts.title,
-      description: opts.description,
-      duration,
-      action: opts.action,
-      persistent: Boolean(opts.persistent || duration <= 0),
-      icon: opts.icon,
-      createdAt: Date.now(),
-    };
+      : (opts.duration !== undefined ? opts.duration : getDefaultDuration(normalizedType));
+    const dedupeKey = getToastDedupeKey(normalizedType, opts.title, message, opts.description);
+    let resolvedId = opts.id || `toast-${Date.now()}-${idCounter.current++}`;
 
     setToasts((prev) => {
-      const filtered = prev.filter((t) => t.id !== id);
-      if (filtered.length >= maxToasts) {
-        return [...filtered.slice(filtered.length - maxToasts + 1), newToast];
+      const existingIndex = prev.findIndex(
+        (t) => (opts.id && t.id === opts.id) || (dedupeKey && t.dedupeKey === dedupeKey)
+      );
+
+      if (existingIndex !== -1) {
+        const existing = prev[existingIndex];
+        resolvedId = existing.id;
+        const updatedToast = {
+          ...existing,
+          type: normalizedType,
+          message,
+          title: opts.title,
+          description: opts.description,
+          duration,
+          action: opts.action,
+          persistent: Boolean(opts.persistent || duration <= 0),
+          icon: opts.icon,
+          dedupeKey,
+          createdAt: Date.now(),
+          resetCount: (existing.resetCount || 0) + 1,
+        };
+        return prev.map((t, idx) => (idx === existingIndex ? updatedToast : t));
       }
-      return [...filtered, newToast];
+
+      const newToast = {
+        id: resolvedId,
+        type: normalizedType,
+        message,
+        title: opts.title,
+        description: opts.description,
+        duration,
+        action: opts.action,
+        persistent: Boolean(opts.persistent || duration <= 0),
+        icon: opts.icon,
+        dedupeKey,
+        createdAt: Date.now(),
+        resetCount: 0,
+      };
+
+      if (prev.length >= maxToasts) {
+        return [...prev.slice(prev.length - maxToasts + 1), newToast];
+      }
+      return [...prev, newToast];
     });
 
-    return id;
+    return resolvedId;
   }, [maxToasts]);
 
   const success = useCallback((msg, opts) => showToast('success', msg, opts), [showToast]);
