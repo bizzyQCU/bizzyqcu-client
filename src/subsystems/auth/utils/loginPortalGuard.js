@@ -100,12 +100,11 @@ export function validateLoginPortal(user, expectedPortal) {
       return { allowed: true, message: null, accountKind: kind, sellerType };
     }
 
+    // Dual-role: a SELLER who applied from a buyer account can still sign in through
+    // the buyer portal to access the marketplace. The server's canPurchase middleware
+    // allows SELLER role on all order/cart endpoints.
     if (kind === 'SELLER') {
-      const meta = sellerType ? SELLER_PORTAL_META[sellerType] : null;
-      const message = meta
-        ? `This account is registered as ${meta.accountLabel}. Please sign in through ${meta.cardLabel}.`
-        : 'This account is registered as a Seller. Please sign in through the Seller Portal sign-in card.';
-      return { allowed: false, message, accountKind: kind, sellerType };
+      return { allowed: true, message: null, accountKind: kind, sellerType };
     }
 
     return {
@@ -164,7 +163,9 @@ export function hasDefinitivePortalMismatch(partialUser, expectedPortal) {
   const { kind, sellerType } = resolveUserAccountType(partialUser);
 
   if (expectedPortal === LOGIN_PORTALS.BUYER) {
-    if (kind === 'SELLER') {
+    // Dual-role: SELLER accounts can also sign in through the buyer portal.
+    // Only block ADMIN from the buyer portal.
+    if (kind === 'ADMIN') {
       return {
         mismatch: true,
         message: validateLoginPortal(partialUser, expectedPortal).message,

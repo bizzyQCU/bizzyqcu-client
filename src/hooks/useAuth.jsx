@@ -65,7 +65,11 @@ export const AuthProvider = ({ children }) => {
     loading,
     isAuthenticated: !!user,
     isVerified: user?.verificationStatus === 'VERIFIED',
+    // isSeller: true when the user's primary role is SELLER (accesses seller dashboard).
     isSeller: user?.role === 'SELLER',
+    // isBuyer: true for both BUYER-role users and SELLER-role users who applied from a buyer account.
+    // SELLER accounts retain marketplace/shopping access (server uses canPurchase which allows both roles).
+    isBuyer: user?.role === 'BUYER' || user?.role === 'SELLER',
     isAdmin: user?.role === 'ADMIN',
     login,
     logout,
