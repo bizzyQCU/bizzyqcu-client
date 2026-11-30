@@ -5,6 +5,7 @@ import { useToast } from "../../../components/toast";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonCard } from "../../../components/Skeleton.jsx";
 import { emitLiveSync } from "../../../lib/liveSync.js";
+import AdminModal from "./AdminModal.jsx";
 
 const STATUS_BADGE = {
   VERIFIED: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
@@ -39,15 +40,6 @@ export default function DuplicatesTab() {
   useEffect(() => {
     loadDuplicates();
   }, [loadDuplicates]);
-
-  useEffect(() => {
-    if (!reopenTarget) return undefined;
-    const onKey = (e) => {
-      if (e.key === "Escape") setReopenTarget(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [reopenTarget]);
 
   const filteredClusters = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -230,17 +222,15 @@ export default function DuplicatesTab() {
       )}
 
       {/* Reopen Modal */}
-      {reopenTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reopen-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setReopenTarget(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
+      <AdminModal
+        open={Boolean(reopenTarget)}
+        onClose={() => setReopenTarget(null)}
+        labelledBy="reopen-modal-title"
+        size="md"
+        panelClassName="p-6 space-y-4"
+      >
+        {reopenTarget && (
+          <>
             <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <h3 id="reopen-modal-title" className="text-lg font-black text-slate-900 dark:text-white">
@@ -302,9 +292,9 @@ export default function DuplicatesTab() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
     </div>
   );
 }

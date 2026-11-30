@@ -18,6 +18,7 @@ import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import { resolveMediaUrl } from "../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import AdminModal from "./AdminModal.jsx";
 
 const STATUS_CONFIG = {
   OPEN: {
@@ -127,20 +128,6 @@ export default function ComplaintsTab() {
     },
     { topics: ["complaints"], intervalMs: 8000 }
   );
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        if (resolvingComplaint) setResolvingComplaint(null);
-        else if (selectedComplaint) setSelectedComplaint(null);
-      }
-    };
-    if (resolvingComplaint || selectedComplaint) {
-      window.addEventListener("keydown", onKey);
-      return () => window.removeEventListener("keydown", onKey);
-    }
-    return undefined;
-  }, [resolvingComplaint, selectedComplaint]);
 
   const handleOpenResolveModal = (complaint) => {
     setResolvingComplaint(complaint);
@@ -448,17 +435,15 @@ export default function ComplaintsTab() {
       />
 
       {/* Detail Modal */}
-      {selectedComplaint && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="complaint-detail-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelectedComplaint(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5">
+      <AdminModal
+        open={Boolean(selectedComplaint)}
+        onClose={() => setSelectedComplaint(null)}
+        labelledBy="complaint-detail-title"
+        size="2xl"
+        panelClassName="p-6 space-y-5"
+      >
+        {selectedComplaint && (
+          <>
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <span className="text-xs font-mono text-[#0284C7] dark:text-amber-400 uppercase tracking-wider font-bold">
@@ -603,22 +588,20 @@ export default function ComplaintsTab() {
                 Update Resolution Status
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
 
       {/* Resolution Modal */}
-      {resolvingComplaint && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="resolve-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setResolvingComplaint(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
+      <AdminModal
+        open={Boolean(resolvingComplaint)}
+        onClose={() => setResolvingComplaint(null)}
+        labelledBy="resolve-modal-title"
+        size="lg"
+        panelClassName="p-6 space-y-4"
+      >
+        {resolvingComplaint && (
+          <>
             <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <h3 id="resolve-modal-title" className="text-lg font-black text-slate-900 dark:text-white">
@@ -722,9 +705,9 @@ export default function ComplaintsTab() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
         </>
       )}
     </div>

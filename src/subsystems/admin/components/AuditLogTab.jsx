@@ -6,6 +6,7 @@ import Pagination from "../../../components/Pagination.jsx";
 import EmptyState from "../../../components/EmptyState.jsx";
 import { SkeletonTableRows } from "../../../components/Skeleton.jsx";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import AdminModal from "./AdminModal.jsx";
 
 const SUBSYSTEM_CONFIG = {
   AUTH: {
@@ -138,20 +139,6 @@ export default function AuditLogTab() {
     },
     { topics: ["orders", "verifications", "complaints"], intervalMs: 10000 }
   );
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        setSelectedAuditLog(null);
-        setSelectedTx(null);
-      }
-    };
-    if (selectedAuditLog || selectedTx) {
-      window.addEventListener("keydown", onKey);
-      return () => window.removeEventListener("keydown", onKey);
-    }
-    return undefined;
-  }, [selectedAuditLog, selectedTx]);
 
   const handleInspectTx = async (tx) => {
     setInspectingTxId(tx.id);
@@ -508,17 +495,15 @@ export default function AuditLogTab() {
       )}
 
       {/* Audit Log Inspection Modal */}
-      {selectedAuditLog && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="audit-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelectedAuditLog(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
+      <AdminModal
+        open={Boolean(selectedAuditLog)}
+        onClose={() => setSelectedAuditLog(null)}
+        labelledBy="audit-modal-title"
+        size="xl"
+        panelClassName="p-6 space-y-4"
+      >
+        {selectedAuditLog && (
+          <>
             <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <span className="text-xs font-mono text-[#0284C7] dark:text-amber-400 uppercase font-bold">
@@ -601,22 +586,20 @@ export default function AuditLogTab() {
                 Close
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
 
       {/* Transaction Inspection Modal */}
-      {selectedTx && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="tx-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelectedTx(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
+      <AdminModal
+        open={Boolean(selectedTx)}
+        onClose={() => setSelectedTx(null)}
+        labelledBy="tx-modal-title"
+        size="2xl"
+        panelClassName="p-6 space-y-4"
+      >
+        {selectedTx && (
+          <>
             <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <span className="text-xs font-mono text-[#0284C7] dark:text-amber-400 uppercase font-bold">
@@ -713,9 +696,9 @@ export default function AuditLogTab() {
                 Close
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
     </div>
   );
 }

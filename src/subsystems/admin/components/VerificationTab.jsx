@@ -36,6 +36,7 @@ import ConfirmDialog from "../../orders/components/Dialogs/ConfirmDialog.jsx";
 import { isPdfUrl, resolveMediaUrl } from "../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import AdminModal from "./AdminModal.jsx";
 
 function MediaViewer({ url, alt, label, className = "", onInspect }) {
   const [failed, setFailed] = useState(false);
@@ -209,20 +210,6 @@ export default function VerificationTab() {
     { topics: ["verifications", "products"], intervalMs: 8000 }
   );
 
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        if (rejectionModal) setRejectionModal(null);
-        else if (inspectModal) setInspectModal(null);
-      }
-    };
-    if (rejectionModal || inspectModal) {
-      window.addEventListener("keydown", onKey);
-      return () => window.removeEventListener("keydown", onKey);
-    }
-    return undefined;
-  }, [rejectionModal, inspectModal]);
-
   const filteredItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return items;
@@ -370,16 +357,6 @@ export default function VerificationTab() {
 
   return (
     <div className="space-y-6">
-      <ConfirmDialog
-        open={Boolean(confirmApprove)}
-        title={`Approve ${confirmApprove?.name || "record"}?`}
-        message="This will grant verified marketplace access to this applicant or listing."
-        confirmLabel="Approve"
-        tone="success"
-        loading={Boolean(confirmApprove && processingId === confirmApprove.id)}
-        onCancel={() => setConfirmApprove(null)}
-        onConfirm={() => confirmApprove && handleApprove(confirmApprove.id, confirmApprove.type)}
-      />
       {/* Filter, Search & Refresh Toolbar */}
       <div className="bg-white/95 dark:bg-slate-900/85 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         <div
@@ -912,17 +889,16 @@ export default function VerificationTab() {
       />
 
       {/* Lightbox Modal */}
-      {inspectModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="inspect-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-md animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setInspectModal(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-4xl max-h-[92vh] overflow-y-auto shadow-2xl p-6 space-y-4">
+      <AdminModal
+        open={Boolean(inspectModal)}
+        onClose={() => setInspectModal(null)}
+        labelledBy="inspect-modal-title"
+        size="4xl"
+        backdropClassName="bg-slate-900/60 dark:bg-black/80 backdrop-blur-md"
+        panelClassName="max-h-[92vh] p-6 space-y-4"
+      >
+        {inspectModal && (
+          <>
             <div className="flex items-start justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <span className="text-xs font-mono text-emerald-600 dark:text-emerald-400 uppercase font-bold">
@@ -1113,22 +1089,20 @@ export default function VerificationTab() {
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
 
       {/* Rejection Modal */}
-      {rejectionModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reject-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setRejectionModal(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
+      <AdminModal
+        open={Boolean(rejectionModal)}
+        onClose={() => setRejectionModal(null)}
+        labelledBy="reject-modal-title"
+        size="md"
+        panelClassName="p-6 space-y-4"
+      >
+        {rejectionModal && (
+          <>
             <div className="flex justify-between items-start border-b border-slate-200 dark:border-slate-800 pb-3">
               <div>
                 <h3 id="reject-modal-title" className="text-lg font-black text-slate-900 dark:text-white">
@@ -1188,9 +1162,20 @@ export default function VerificationTab() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
+
+      <ConfirmDialog
+        open={Boolean(confirmApprove)}
+        title={`Approve ${confirmApprove?.name || "record"}?`}
+        message="This will grant verified marketplace access to this applicant or listing."
+        confirmLabel="Approve"
+        tone="success"
+        loading={Boolean(confirmApprove && processingId === confirmApprove.id)}
+        onCancel={() => setConfirmApprove(null)}
+        onConfirm={() => confirmApprove && handleApprove(confirmApprove.id, confirmApprove.type)}
+      />
     </div>
   );
 }

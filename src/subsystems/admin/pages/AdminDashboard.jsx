@@ -362,7 +362,7 @@ export default function AdminDashboard() {
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 pb-16">
-          <section className="animate-fade-in">
+          <section>
             {activeTab === "complaints" && <ComplaintsTab />}
             {activeTab === "verification" && <VerificationTab />}
             {activeTab === "audit" && <AuditLogTab />}

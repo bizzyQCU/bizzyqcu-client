@@ -9,6 +9,7 @@ import { REFUND_STATUS_LABELS } from "../../../lib/constants.js";
 import { resolveMediaUrl } from "../../../lib/mediaUrl.js";
 import { emitLiveSync } from "../../../lib/liveSync.js";
 import useLiveSync from "../../../hooks/useLiveSync.js";
+import AdminModal from "./AdminModal.jsx";
 
 const STATUS_BADGE = {
   REQUESTED: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30",
@@ -257,16 +258,15 @@ export default function AdminRefundsTab() {
         onPageChange={(nextPage) => fetchRefunds(nextPage)}
       />
 
-      {resolving && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setResolving(null);
-          }}
-        >
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-3xl w-full max-w-lg shadow-2xl p-6 space-y-4">
+      <AdminModal
+        open={Boolean(resolving)}
+        onClose={() => setResolving(null)}
+        label="Resolve Refund Request"
+        size="lg"
+        panelClassName="p-6 space-y-4"
+      >
+        {resolving && (
+          <>
             <h3 className="text-lg font-black text-slate-900 dark:text-white">
               Resolve Refund — Order #{resolving.order?.orderNumber}
             </h3>
@@ -363,9 +363,9 @@ export default function AdminRefundsTab() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AdminModal>
     </div>
   );
 }
