@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Icon from '../../components/Icon.jsx'
 import { SkeletonGrid } from '../../components/Skeleton.jsx'
 import { useToast } from '../../components/toast'
@@ -34,7 +34,6 @@ const navClass = ({ isActive }) =>
 export default function OrdersLayout({ children }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const [searchParams, setSearchParams] = useSearchParams()
   const toast = useToast()
   const { user, isAuthenticated, isSeller, isAdmin, loading: authLoading, logout } = useAuth()
   const { count } = useCart()
@@ -47,18 +46,11 @@ export default function OrdersLayout({ children }) {
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
-  const [navSearch, setNavSearch] = useState(() => searchParams.get('search') || '')
   const [unreadCount, setUnreadCount] = useState(0)
-
-  const urlSearch = searchParams.get('search') || ''
-
-  useEffect(() => {
-    setNavSearch(urlSearch)
-  }, [urlSearch])
 
   useEffect(() => {
     setMenuOpen(false)
-  }, [pathname, urlSearch])
+  }, [pathname])
 
   const computeUnread = useCallback(async () => {
     if (!isAuthenticated || isAdmin) {
@@ -85,30 +77,6 @@ export default function OrdersLayout({ children }) {
     intervalMs: 6000,
     enabled: isAuthenticated && !isAdmin,
   })
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault()
-    const q = navSearch.trim()
-    if (pathname.startsWith('/marketplace') || pathname === '/stores') {
-      const next = new URLSearchParams(searchParams)
-      if (q) next.set('search', q)
-      else next.delete('search')
-      setSearchParams(next, { replace: true })
-    } else {
-      navigate(q ? `/marketplace?search=${encodeURIComponent(q)}` : '/marketplace')
-    }
-  }
-
-  const clearSearch = () => {
-    setNavSearch('')
-    if (pathname.startsWith('/marketplace') || pathname === '/stores') {
-      const next = new URLSearchParams(searchParams)
-      next.delete('search')
-      setSearchParams(next, { replace: true })
-    } else {
-      navigate('/marketplace')
-    }
-  }
 
   // On phones, "Message seller" opens the full-screen messages page instead of the chat window.
   useEffect(() => {
@@ -353,28 +321,6 @@ export default function OrdersLayout({ children }) {
                 <NavLink to="/admin" className={navClass}>Admin</NavLink>
               )}
             </nav>
-
-            <form onSubmit={handleSearchSubmit} className="relative hidden md:block w-48 lg:w-64">
-              <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
-              <input
-                type="text"
-                placeholder="Search products or stores…"
-                aria-label="Search marketplace products or stores"
-                value={navSearch}
-                onChange={(e) => setNavSearch(e.target.value)}
-                className="w-full rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/90 py-1.5 pl-8 pr-8 text-xs placeholder:text-slate-600 dark:placeholder:text-slate-400 text-slate-800 dark:text-slate-100 focus:border-[#0369A1] dark:focus:border-amber-400 focus:outline-none focus:ring-1 focus:ring-[#0369A1] dark:focus:ring-amber-400"
-              />
-              {navSearch && (
-                <button
-                  type="button"
-                  onClick={clearSearch}
-                  aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-100"
-                >
-                  <Icon name="x" className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </form>
 
             <div className="flex shrink-0 items-center gap-2.5">
               {isAuthenticated ? (

@@ -14,7 +14,7 @@ import { resolveMediaUrl } from "../../../../lib/mediaUrl.js";
 import useLiveSync from "../../../../hooks/useLiveSync.js";
 import { useFilterParams } from "../../../../hooks/useFilterParams.js";
 import { buildMarketplaceCategoryOptions, resolveStoreCategories } from "../../../../lib/categories.js";
-import { ActiveFilterChips, FilterBar, FilterMenu } from "../../../../components/filters";
+import { ActiveFilterChips, FilterBar, FilterMenu, PriceRangeControl } from "../../../../components/filters";
 
 const SELLER_TYPE_LABELS = {
   STUDENT_ENTERPRISE: "Enterprise",
@@ -22,17 +22,12 @@ const SELLER_TYPE_LABELS = {
   INDEPENDENT_SELLER: "Independent Seller",
 };
 const SELLER_TYPE_ENUMS = ["STUDENT_ENTERPRISE", "RECOGNIZED_ORGANIZATION", "INDEPENDENT_SELLER"];
-const STORE_SORT_OPTIONS = [
-  { value: "newest", label: "Newest" },
-  { value: "name_asc", label: "Name A–Z" },
-  { value: "products_desc", label: "Most Products" },
-];
 const STORE_FILTER_DEFAULTS = {
   search: "",
   category: "",
   sellerType: "",
-  openOnly: false,
-  paymongoVerified: false,
+  minPrice: "",
+  maxPrice: "",
   sort: "newest",
   page: 1,
 };
@@ -77,6 +72,7 @@ function StoresDesktop() {
     setSearchInput,
     clearSearch,
     setFilter,
+    setFilters,
     resetFilters,
   } = useFilterParams(STORE_FILTER_DEFAULTS);
 
@@ -112,9 +108,10 @@ function StoresDesktop() {
       if (values.category && !categoriesLoaded) return;
       if (!silent && !background) setLoading(true);
 
+      const hasPriceFilter = values.minPrice !== "" || values.maxPrice !== "";
       const filters = {
-        page: values.page,
-        limit: PAGE_SIZE,
+        page: hasPriceFilter ? 1 : values.page,
+        limit: hasPriceFilter ? 50 : PAGE_SIZE,
         sort: values.sort,
       };
       if (values.search) filters.search = values.search;
@@ -122,8 +119,6 @@ function StoresDesktop() {
         filters.categoryId = activeCategoryObj.id;
       }
       if (values.sellerType) filters.sellerType = values.sellerType;
-      if (values.openOnly) filters.openOnly = "true";
-      if (values.paymongoVerified) filters.paymongoVerified = "true";
 
       try {
         const data = await getStores(filters);
@@ -131,9 +126,22 @@ function StoresDesktop() {
         const serverPag = data?.pagination || {};
         let mapped = mapServerStores(items);
 
-        if (values.category && !activeCategoryObj?.id) {
-          const catLower = values.category.toLowerCase();
-          mapped = mapped.filter((s) => s.category.toLowerCase().includes(catLower));
+        if (hasPriceFilter) {
+          const min = values.minPrice !== "" ? Number(values.minPrice) : null;
+          const max = values.maxPrice !== "" ? Number(values.maxPrice) : null;
+          mapped = mapped.filter((s) => {
+            if (s.productCount <= 0) return false;
+            if (min !== null && Number.isFinite(min) && s.minPrice < min) return false;
+            if (max !== null && Number.isFinite(max) && s.minPrice > max) return false;
+            return true;
+          });
+        }
+
+        if ((values.category && !activeCategoryObj?.id) || hasPriceFilter) {
+          if (values.category && !activeCategoryObj?.id) {
+            const catLower = values.category.toLowerCase();
+            mapped = mapped.filter((s) => s.category.toLowerCase().includes(catLower));
+          }
           setStores(mapped);
           setPaginationMeta({
             total: mapped.length,
@@ -164,8 +172,8 @@ function StoresDesktop() {
       values.search,
       values.category,
       values.sellerType,
-      values.openOnly,
-      values.paymongoVerified,
+      values.minPrice,
+      values.maxPrice,
       categoriesLoaded,
       activeCategoryObj,
       toast,
@@ -206,22 +214,21 @@ function StoresDesktop() {
         onRemove: () => setFilter("sellerType", ""),
       });
     }
-    if (values.openOnly) {
+    if (values.minPrice !== "" || values.maxPrice !== "") {
+      const priceLabel =
+        values.minPrice !== "" && values.maxPrice !== ""
+          ? `Price: ₱${values.minPrice} – ₱${values.maxPrice}`
+          : values.minPrice !== ""
+            ? `Price: ₱${values.minPrice}+`
+            : `Price: Up to ₱${values.maxPrice}`;
       list.push({
-        key: "openOnly",
-        label: "Open Only",
-        onRemove: () => setFilter("openOnly", false),
-      });
-    }
-    if (values.paymongoVerified) {
-      list.push({
-        key: "paymongoVerified",
-        label: "GCash Verified",
-        onRemove: () => setFilter("paymongoVerified", false),
+        key: "price",
+        label: priceLabel,
+        onRemove: () => setFilters({ minPrice: "", maxPrice: "" }),
       });
     }
     return list;
-  }, [values, clearSearch, setFilter]);
+  }, [values, clearSearch, setFilter, setFilters]);
 
   const totalPages = paginationMeta.totalPages;
   const totalItems = paginationMeta.total;
@@ -246,17 +253,6 @@ function StoresDesktop() {
         onClearSearch={clearSearch}
         searchPlaceholder="Search campus sellers by store name or description..."
         searchLabel="Search campus sellers"
-        sortControl={
-          <FilterMenu
-            prefix="Sort:"
-            label="Sort"
-            ariaLabel="Sort campus sellers"
-            value={values.sort}
-            options={STORE_SORT_OPTIONS}
-            onChange={(nextSort) => setFilter("sort", nextSort)}
-            align="right"
-          />
-        }
       >
         <FilterMenu
           label="Seller Type"
@@ -272,31 +268,11 @@ function StoresDesktop() {
           onChange={(val) => setFilter("sellerType", val)}
         />
 
-        <button
-          type="button"
-          aria-pressed={Boolean(values.openOnly)}
-          onClick={() => setFilter("openOnly", !values.openOnly)}
-          className={`h-10 inline-flex items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400 ${
-            values.openOnly
-              ? "bg-sky-50 border-[#0284C7]/50 text-[#0369A1] dark:bg-amber-400/15 dark:border-amber-400/40 dark:text-amber-300"
-              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-slate-950/80 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          }`}
-        >
-          Open Now
-        </button>
-
-        <button
-          type="button"
-          aria-pressed={Boolean(values.paymongoVerified)}
-          onClick={() => setFilter("paymongoVerified", !values.paymongoVerified)}
-          className={`h-10 inline-flex items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] dark:focus-visible:ring-amber-400 ${
-            values.paymongoVerified
-              ? "bg-sky-50 border-[#0284C7]/50 text-[#0369A1] dark:bg-amber-400/15 dark:border-amber-400/40 dark:text-amber-300"
-              : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-slate-950/80 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          }`}
-        >
-          GCash Verified
-        </button>
+        <PriceRangeControl
+          minPrice={values.minPrice}
+          maxPrice={values.maxPrice}
+          onApply={({ minPrice, maxPrice }) => setFilters({ minPrice, maxPrice })}
+        />
       </FilterBar>
 
       <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-4" role="group" aria-label="Store categories">
