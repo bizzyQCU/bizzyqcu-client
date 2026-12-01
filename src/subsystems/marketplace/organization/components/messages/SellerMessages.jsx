@@ -44,7 +44,7 @@ function mapConversation(conversation) {
   return {
     id: conversation.id,
     buyerName,
-    displayName,
+    displayName: buyerName,
     initials: initialsFromName(buyerName),
     orders,
     updatedTs: new Date(inline?.createdAt || conversation.updatedAt || conversation.createdAt || 0).getTime() || 0,
